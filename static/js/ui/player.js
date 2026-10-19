@@ -329,7 +329,7 @@ export function renderPlayer(root, tl, opts = {}) {
       if (isEnd) {
         endcard.replaceChildren(h('div', { class: 'box' },
           h('h2', { text: 'End of study' }),
-          h('p', { text: mode === 'test' ? 'Tap Complete Study in WATTS now. Then compare your study with the answer key or upload your export to grade it.' : `Total flow ${mmss(tEnd)} · ${tl.elements.length} elements.` }),
+          h('p', { text: mode === 'test' ? 'Tap Complete Study in WATTS now. Then review the answer key together.' : `Total flow ${mmss(tEnd)} · ${tl.elements.length} elements.` }),
           h('div', { class: 'row', style: { justifyContent: 'center' } },
             h('a', { class: 'btn primary', href: `#/key/${tl.id}${mode === 'test' ? '' : '?reveal=1'}` }, 'Answer key'),
             h('button', { class: 'btn', type: 'button', text: 'Replay', onclick: () => { stop(); play(); } }),

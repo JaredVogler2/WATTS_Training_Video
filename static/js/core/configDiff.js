@@ -4,7 +4,7 @@
  * Parts") and used to count a draft's changes.
  */
 import { catalogIndex } from './catalog.js';
-import { normalizeConfig, normalizeGrading } from './config.js';
+import { normalizeConfig, normalizeGrading, normalizeFeatures } from './config.js';
 import { contiguousSubs } from './mapping.js';
 
 export const GRADING_FIELDS = [
@@ -119,8 +119,15 @@ function elementChanges(from, to, bases) {
   return out;
 }
 
+const FEATURE_LABELS = { selfGrading: 'Self-grading (students upload a WATTS export to the answer key)' };
+
+function featureChanges(from, to) {
+  const a = normalizeFeatures(from.features), b = normalizeFeatures(to.features);
+  return Object.keys(a).filter((k) => a[k] !== b[k]).map((k) => ({ area: 'grading', text: `${FEATURE_LABELS[k] || k}: ${a[k] ? 'on' : 'off'} → ${b[k] ? 'on' : 'off'}` }));
+}
+
 /** Every difference between two configurations, as { area, text, scenario?, stepId? }. */
 export function describeChanges(from, to, bases) {
   const a = normalizeConfig(from), b = normalizeConfig(to);
-  return [...elementChanges(a, b, bases), ...catalogChanges(a, b), ...gradingChanges(a, b)];
+  return [...elementChanges(a, b, bases), ...catalogChanges(a, b), ...featureChanges(a, b), ...gradingChanges(a, b)];
 }

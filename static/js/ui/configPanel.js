@@ -1,91 +1,40 @@
 /**
- * Configuration panel (#/config): how every scenario is scored, without touching the animations.
+ * Configuration panel (#/config): the teacher's answer-key mapping, without touching the animations.
  *
- *   Elements    per scenario and element: label, WATTS element › sub-element (the button), lean
- *               type, accepted alternates, split into sub-steps (each with its own button and lean)
- *               or merge with the next element
- *   Catalogue   the WATTS buttons themselves: categories, task names and their lean types
- *   Grading     score weights, element-change tolerance and partial credits
- *   Publish     review the draft, publish it to everyone, download / import JSON, history
+ *   Element mapping  per scenario and element: label, WATTS element › sub-element (the button),
+ *                    lean classification, accepted alternates, split into sub-steps (each with its
+ *                    own button and lean) or merge with the next element
+ *   WATTS catalogue  the WATTS buttons themselves: categories, task names and their lean types
+ *   Self-grading     optional: students upload a WATTS export to the answer key; scoring rules
+ *   Save & share     save for everyone (server), download / import JSON, history
  *
- * Every edit is saved at once as a draft in this browser (configStore.js); "Preview" applies the
- * draft to this browser's player, answer keys and grader before it is published.
+ * Every edit applies at once in this browser — the answer key and the player's review labels
+ * follow immediately (configStore.js) — and can then be saved for everyone.
  */
 import { h } from './dom.js';
 import { LEAN, LEAN_ORDER, catalogIndex, defaultCatalogList } from '../core/catalog.js';
 import { mmss, pct } from '../core/format.js';
 import { SCENARIOS, getBaseTimeline, timelineFor } from '../scenarios/index.js';
-import { normalizeConfig, emptyConfig, setOverride, setSubOverride, resetOverrides, renameTaskEverywhere, configJson, normalizeGrading, DEFAULT_GRADING } from '../core/config.js';
+import { normalizeConfig, emptyConfig, setOverride, setSubOverride, resetOverrides, renameTaskEverywhere, configJson, normalizeGrading, normalizeFeatures, DEFAULT_GRADING } from '../core/config.js';
 import { contiguousSubs } from '../core/mapping.js';
 import { describeChanges, stepValues, GRADING_FIELDS } from '../core/configDiff.js';
 import { gradeStudy, sampleStudy } from '../core/grade.js';
 import * as store from './configStore.js';
+import { field, textInput, taskSelect, leanSelect, toggle, numInput, afterPointer } from './controls.js';
 
 const TABS = [
-  ['elements', 'Elements & lean'],
+  ['elements', 'Element mapping'],
   ['catalog', 'WATTS catalogue'],
-  ['grading', 'Grading rules'],
-  ['publish', 'Review & publish'],
+  ['grading', 'Self-grading'],
+  ['save', 'Save & share'],
 ];
 const KEY_STORE = 'watts-trainer.admin-key';
 const bases = () => SCENARIOS.map((s) => getBaseTimeline(s.id));
 const shortTitle = (tl) => tl.title.replace(/ — .*/, '');
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const sameList = (a, b) => (a || []).join('\n') === (b || []).join('\n');
-const leanName = (k) => LEAN[k].name.replace('Non-Value Added — ', 'NVA ');
 /** replaceChildren without the "null" text nodes it would make of skipped (null/false) parts. */
 const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
-
-// ── Small form controls (every control carries data-fk so focus survives a re-render) ─────────
-
-function field(label, control, hint) {
-  return h('label', { class: 'cfg-field' }, h('span', { class: 'cfg-label', text: label }), control, hint ? h('small', { class: 'help', text: hint }) : null);
-}
-
-function textInput(value, { fk, label, changed, title, placeholder, onChange, multiline = false }) {
-  const el = h(multiline ? 'textarea' : 'input', { class: `input${changed ? ' changed' : ''}`, 'data-fk': fk, 'aria-label': label, title, placeholder, rows: multiline ? 2 : null, type: multiline ? null : 'text' });
-  el.value = value || '';
-  el.addEventListener('change', () => onChange(el.value.trim()));
-  if (!multiline) el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') el.blur(); });
-  return el;
-}
-
-function taskSelect(index, value, { fk, label, changed, first = null, exclude = null, disabled = false, onChange }) {
-  const sel = h('select', { class: `select${changed ? ' changed' : ''}`, 'data-fk': fk, 'aria-label': label, disabled });
-  if (first) sel.append(h('option', { value: '', text: first }));
-  if (value && !index.tasks.has(value)) sel.append(h('option', { value, text: `⚠ ${value} (not in the catalogue)` }));
-  for (const c of index.list) {
-    const g = h('optgroup', { label: c.name });
-    for (const t of c.tasks) if (!exclude || !exclude.has(t.name)) g.append(h('option', { value: t.name, text: `${t.name} · ${t.lean}` }));
-    if (g.children.length) sel.append(g);
-  }
-  sel.value = value || '';
-  sel.addEventListener('change', () => onChange(sel.value));
-  return sel;
-}
-
-function leanSelect(value, fromLabel, { fk, label, changed, disabled = false, short = false, onChange }) {
-  const sel = h('select', { class: `select${changed ? ' changed' : ''}`, 'data-fk': fk, 'aria-label': label, disabled },
-    fromLabel ? h('option', { value: '', text: fromLabel }) : null,
-    LEAN_ORDER.map((k) => h('option', { value: k, text: short ? k : `${k} — ${leanName(k)}` })));
-  sel.value = value || '';
-  sel.addEventListener('change', () => onChange(sel.value));
-  return sel;
-}
-
-function toggle(text, on, { fk, disabled = false, title, wrap = false, onChange }) {
-  const box = h('input', { type: 'checkbox', 'data-fk': fk, disabled });
-  box.checked = !!on;
-  box.addEventListener('change', () => onChange(box.checked));
-  return h('label', { class: `toggle${on ? ' on' : ''}${disabled ? ' off' : ''}${wrap ? ' wrap' : ''}`, title }, box, h('span', { text: text }));
-}
-
-function numInput(value, { fk, label, min, max, step = 1, unit = '', changed, onChange }) {
-  const el = h('input', { class: `input num${changed ? ' changed' : ''}`, type: 'number', min, max, step, 'data-fk': fk, 'aria-label': label, inputmode: 'decimal' });
-  el.value = String(value);
-  el.addEventListener('change', () => { const v = Number(el.value); if (Number.isFinite(v)) onChange(v); else el.value = String(value); });
-  return h('span', { class: 'num-unit' }, el, unit ? h('span', { text: unit }) : null);
-}
 
 function leanBar(totals) {
   const bar = h('div', { class: 'mini-lean', role: 'img', 'aria-label': LEAN_ORDER.map((k) => `${k} ${pct(totals.pct[k], 0)}`).join(', ') });
@@ -126,8 +75,9 @@ function taskUsage(cfg) {
 // ── Page ──────────────────────────────────────────────────────────────────────────────────────
 
 export function renderConfigPanel(root, { tab = 'elements', scenario = null, step = null } = {}) {
+  if (tab === 'publish') tab = 'save';
   if (!TABS.some(([id]) => id === tab)) tab = 'elements';
-  const ctx = { cfg: store.workingConfig(), scenario, step, expanded: new Set(), render: () => {}, focusAfter: null };
+  const ctx = { cfg: store.effectiveConfig(), scenario, step, expanded: new Set(), render: () => {}, focusAfter: null };
   const page = h('div', { class: 'page cfg-page', 'data-config-tab': tab });
   const status = h('section', { class: 'card cfg-status' });
   const flash = h('div', { class: 'cfg-flash', role: 'status', 'aria-live': 'polite' });
@@ -137,7 +87,7 @@ export function renderConfigPanel(root, { tab = 'elements', scenario = null, ste
     h('div', { class: 'cfg-head' },
       h('div', {},
         h('h1', { text: 'Configuration' }),
-        h('p', { class: 'lede', text: 'Decide how each scenario is scored: the WATTS element and sub-element (button) and the lean type of every element and sub-step, which alternates are accepted, the WATTS catalogue itself and the grading rules. The animations never change — answer keys and grading follow these settings.' }))),
+        h('p', { class: 'lede', text: 'Set what the answer key shows for every element of the animations: its WATTS element and sub-element (the button students tap in WATTS) and its lean classification — and keep the WATTS catalogue in step with the real time-study elements. Changes show at once in the answer key and the player\'s review labels; the animations themselves never change.' }))),
     status, tabs, flash, body);
   root.append(page);
 
@@ -150,19 +100,14 @@ export function renderConfigPanel(root, { tab = 'elements', scenario = null, ste
 
   // Re-render after the browser has moved focus and finished any click, so a click on another
   // control in the same row is not lost when the row is rebuilt.
-  let pending = false, pointerDown = false;
-  const flushSoon = () => setTimeout(() => { if (pending && !pointerDown) { pending = false; renderAll(); } }, 0);
-  const onDown = () => { pointerDown = true; };
-  const onUp = () => { pointerDown = false; if (pending) flushSoon(); };
-  document.addEventListener('pointerdown', onDown, true);
-  document.addEventListener('pointerup', onUp, true);
-  document.addEventListener('pointercancel', onUp, true);
+  let pending = false, closed = false;
   ctx.commit = (next, message) => {
     ctx.cfg = normalizeConfig(next);
-    store.saveDraft(ctx.cfg);
+    store.saveLocal(ctx.cfg);
     if (message) ctx.flash(message);
+    if (pending) return;
     pending = true;
-    if (!pointerDown) flushSoon();
+    afterPointer(() => { pending = false; if (!closed) renderAll(); });
   };
 
   ctx.refresh = () => renderAll();
@@ -183,39 +128,33 @@ export function renderConfigPanel(root, { tab = 'elements', scenario = null, ste
   function renderStatus() {
     const st = store.configStatus();
     const changes = describeChanges(store.publishedConfig(), ctx.cfg, bases());
-    const server = st.server;
-    const who = !server ? 'No settings service here (static hosting): download the JSON to keep changes.'
-      : server.canPublish ? `You can publish${server.user ? ` (signed in as ${server.user})` : ''}.`
-        : server.authModes.includes('key') ? 'Publishing needs the admin key.'
-          : server.authModes.includes('posit') ? 'Only trainer administrators can publish.'
-            : 'Publishing is turned off on this server.';
-    const preview = toggle('Preview draft in this browser', st.previewing, {
-      fk: 'preview', disabled: !changes.length,
-      title: 'Use the draft for the player, answer keys and grading in this browser only',
-      onChange: (on) => { store.setPreview(on); renderStatus(); ctx.flash(on ? 'Previewing: the answer keys and grading in this browser now use your draft.' : 'Preview off: this browser uses the published configuration again.'); },
-    });
+    const access = store.saveAccess();
+    const who = access.available ? (access.needsKey ? 'Saving for everyone needs the admin key.' : `You can save for everyone${access.user ? ` (signed in as ${access.user})` : ''}.`)
+      : access.reason === 'static' ? 'No settings service here (static hosting): download the JSON to share changes.'
+        : access.reason === 'not-admin' ? 'Only trainer administrators can save for everyone.'
+          : 'Saving for everyone is turned off on this server.';
     put(status,
       h('div', { class: 'cfg-status-main' },
-        h('div', {}, h('span', { class: 'cfg-label', text: 'In use for everyone' }), h('b', { text: store.describeSource() }), h('div', { class: 'help', text: who })),
-        h('div', {}, h('span', { class: 'cfg-label', text: 'Your draft' }),
-          h('b', { class: changes.length ? 'draft-yes' : '', text: changes.length ? `${changes.length} unpublished change${changes.length > 1 ? 's' : ''}` : 'No changes' }),
-          h('div', { class: 'help', text: changes.length ? (st.stale ? 'The published configuration changed after you started this draft — review before publishing.' : 'Saved in this browser as you edit.') : 'Edits are saved as a draft in this browser.' }))),
-      h('div', { class: 'row' }, preview,
-        tab !== 'publish' ? h('a', { class: `btn small${changes.length ? ' primary' : ''}`, href: '#/config/publish', text: 'Review & publish' }) : null,
-        changes.length ? h('button', { class: 'btn small', type: 'button', text: 'Discard draft', onclick: () => {
-          if (!confirm('Discard all unpublished changes in this browser?')) return;
-          store.discardDraft();
-          ctx.cfg = store.workingConfig();
+        h('div', {}, h('span', { class: 'cfg-label', text: 'Shared mapping (everyone)' }), h('b', { text: store.describeShared() }), h('div', { class: 'help', text: who })),
+        h('div', {}, h('span', { class: 'cfg-label', text: 'This browser' }),
+          h('b', { class: changes.length ? 'draft-yes' : '', text: changes.length ? `${changes.length} change${changes.length > 1 ? 's' : ''} in use here` : 'Uses the shared mapping' }),
+          h('div', { class: 'help', text: changes.length ? (st.stale ? 'The shared mapping changed since you started editing — check before saving for everyone.' : 'The answer key and review labels in this browser already use them.') : 'Edits apply at once in this browser.' }))),
+      changes.length ? h('div', { class: 'row' },
+        tab !== 'save' ? h('a', { class: 'btn small primary', href: '#/config/save', text: access.available ? 'Save for everyone' : 'Save & share' }) : null,
+        h('button', { class: 'btn small', type: 'button', text: 'Discard changes', onclick: () => {
+          if (!confirm('Discard this browser\'s mapping changes and use the shared mapping again?')) return;
+          store.discardLocal();
+          ctx.cfg = store.effectiveConfig();
           renderAll();
-          ctx.flash('Draft discarded.');
-        } }) : null));
+          ctx.flash('Changes discarded — this browser uses the shared mapping again.');
+        } })) : null);
   }
 
   function renderTabs() {
     const changes = describeChanges(store.publishedConfig(), ctx.cfg, bases());
     const count = (area) => changes.filter((c) => c.area === area).length;
-    tabs.replaceChildren(...TABS.map(([id, label]) => {
-      const n = id === 'publish' ? changes.length : count(id);
+    put(tabs, TABS.map(([id, label]) => {
+      const n = id === 'save' ? changes.length : count(id);
       const href = id === 'elements' ? `#/config/elements/${ctx.scenario || SCENARIOS[0].id}` : `#/config/${id}`;
       return h('a', { href, 'aria-current': id === tab ? 'page' : null }, label, n ? h('span', { class: 'count', text: String(n) }) : null);
     }));
@@ -224,17 +163,15 @@ export function renderConfigPanel(root, { tab = 'elements', scenario = null, ste
   if (tab === 'elements') elementsTab(ctx, body);
   else if (tab === 'catalog') catalogTab(ctx, body);
   else if (tab === 'grading') gradingTab(ctx, body);
-  else publishTab(ctx, body);
+  else saveTab(ctx, body);
   renderStatus();
   renderTabs();
 
   const off = store.onConfigChange(() => { renderStatus(); renderTabs(); });
   return () => {
+    closed = true;
     off();
     clearTimeout(flashTimer);
-    document.removeEventListener('pointerdown', onDown, true);
-    document.removeEventListener('pointerup', onUp, true);
-    document.removeEventListener('pointercancel', onUp, true);
   };
 }
 
@@ -247,7 +184,7 @@ function elementsTab(ctx, body) {
   const picker = h('div', { class: 'seg-tabs', role: 'group', 'aria-label': 'Scenario' },
     SCENARIOS.map((s) => h('a', { class: 'btn small', href: `#/config/elements/${s.id}`, 'aria-current': s.id === scn.id ? 'true' : null, text: getBaseTimeline(s.id).title })));
   const list = h('div', { class: 'cfg-list' });
-  const colhead = h('div', { class: 'cfg-colhead', 'aria-hidden': 'true' }, h('span', { text: '#' }), h('span', { text: 'Element (what trainees see)' }), h('span', { text: 'WATTS element › sub-element (button)' }), h('span', { text: 'Lean classification' }));
+  const colhead = h('div', { class: 'cfg-colhead', 'aria-hidden': 'true' }, h('span', { text: '#' }), h('span', { text: 'Element (what the class sees)' }), h('span', { text: 'WATTS element › sub-element (button)' }), h('span', { text: 'Lean classification' }));
   const aside = h('aside', { class: 'card card-pad cfg-preview', 'aria-label': 'Answer key preview' });
   const tools = h('div', { class: 'row cfg-tools' },
     h('button', { class: 'btn small', type: 'button', text: 'Expand all', onclick: () => { base.baseElements.forEach((e) => ctx.expanded.add(e.id)); ctx.render(); } }),
@@ -259,7 +196,7 @@ function elementsTab(ctx, body) {
     } }));
   body.append(
     picker,
-    h('p', { class: 'sub cfg-intro', text: 'Each row is one element of the animation, in order. Choose the WATTS button trainees should tap (its category is the WATTS element, the button the sub-element) and, only if needed, a lean type that differs from the button\'s. Split an element to score its sub-steps separately, or merge it with the next one. Blue marks show what differs from the scenario script.' }),
+    h('p', { class: 'sub cfg-intro', text: 'Each row is one element of the animation, in order. Choose the WATTS button students should tap (its category is the WATTS element, the button the sub-element) and, only if needed, a lean classification that differs from the button\'s. Split an element to score its sub-steps separately, or merge it with the next one. Blue marks show what differs from the scenario script.' }),
     h('div', { class: 'cfg-layout' }, h('div', { class: 'cfg-main' }, tools, colhead, list), aside));
 
   ctx.render = () => {
@@ -346,7 +283,7 @@ function stepRow(ctx, scnId, base, e, i, tl, index) {
   const details = h('div', { class: 'cfg-details' },
     h('div', { class: 'cfg-block' },
       h('h4', { text: 'Also accepted when grading' }),
-      h('p', { class: 'help', text: 'Trainees who tap one of these instead get the "accepted" credit. An alternate with another lean type changes their lean totals, so the lean score still notices.' }),
+      h('p', { class: 'help', text: 'Shown in the answer key as also correct. An alternate with another lean classification gives different lean totals in WATTS.' }),
       h('div', { class: 'row' }, chips.length ? chips : h('span', { class: 'help', text: 'No alternates.' }), addAlt),
       h('div', { class: 'row', style: { marginTop: '8px' } }, anyLean),
       e.altLeanNote && !o.alt && !o.altLean ? h('p', { class: 'help', text: `Script note: ${e.altLeanNote}` }) : null));
@@ -365,7 +302,7 @@ function stepRow(ctx, scnId, base, e, i, tl, index) {
     });
     details.append(h('div', { class: 'cfg-block' },
       h('h4', { text: `Sub-steps (${subs.length})` }),
-      h('p', { class: 'help', text: o.split ? 'Each sub-step is scored as its own element. Give a sub-step its own button when trainees should tap a different one for it.' : 'Listed under the element in the answer key. Turn on Split to score each sub-step as its own element, with its own button and lean type.' }),
+      h('p', { class: 'help', text: o.split ? 'Each sub-step is scored as its own element. Give a sub-step its own button when students should tap a different one for it.' : 'Listed under the element in the answer key. Turn on Split to score each sub-step as its own element, with its own button and lean type.' }),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data cfg-subs' },
         h('thead', {}, h('tr', {}, h('th', { class: 'num', text: '#' }), h('th', { text: 'Sub-step' }), h('th', { class: 'num', text: 'Start · time' }), h('th', { text: 'WATTS element › sub-element' }), h('th', { text: 'Lean' }))),
         h('tbody', {}, rows)))));
@@ -392,10 +329,7 @@ function renderPreview(ctx, aside, scnId, base, tl) {
     const el = document.getElementById(`cfg-${id}`);
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); }
   };
-  const previewKey = h('button', { class: 'btn small', type: 'button', text: store.hasDraft() ? 'Preview in the answer key' : 'Open the answer key', onclick: () => {
-    if (store.hasDraft()) store.setPreview(true);
-    location.hash = `#/key/${scnId}?reveal=1`;
-  } });
+  const previewKey = h('a', { class: 'btn small', href: `#/key/${scnId}?reveal=1`, text: 'Open the answer key' });
   put(aside,
     h('h2', { text: 'Answer key as scored' }),
     h('p', { class: 'sub', text: `${tl.elements.length} elements${tl.elements.length !== base.baseElements.length ? ` (script: ${base.baseElements.length})` : ''} · flow ${mmss(tl.duration)}` }),
@@ -531,10 +465,19 @@ function catalogTab(ctx, body) {
 
 function gradingTab(ctx, body) {
   const wrap = h('div', { class: 'stack' });
-  body.append(h('p', { class: 'sub cfg-intro', text: 'How an uploaded WATTS study is scored against the answer key. The score combines three parts; the weights are relative (they do not need to add up to 100).' }), wrap);
+  body.append(h('p', { class: 'sub cfg-intro', text: 'Optional. The trainer is built for the teacher to review the answer key with the class; students\' studies stay in WATTS. If you also want students to check themselves, turn on self-grading: the answer key then offers an upload box for a WATTS Excel export (read in the browser only — nothing is sent to the server) and scores it with the rules below.' }), wrap);
   const tryState = { scenario: ctx.scenario || SCENARIOS[0].id };
 
   ctx.render = () => {
+    const features = normalizeFeatures(ctx.cfg.features);
+    const featureCard = h('section', { class: 'card card-pad' },
+      h('h2', { text: 'Self-grading on the answer key' }),
+      toggle('Show the "Grade your WATTS study" upload box on the answer key', features.selfGrading, {
+        fk: 'f-selfGrading', wrap: true,
+        onChange: (on) => ctx.commit({ ...ctx.cfg, features: { ...features, selfGrading: on } }, on ? 'Self-grading is on: the answer key shows the upload box.' : 'Self-grading is off.'),
+      }),
+      features.selfGrading ? null : h('p', { class: 'help', style: { marginTop: '8px' }, text: 'Off: the answer key shows the elements, times and lean breakdown only. The scoring rules appear here when self-grading is on.' }));
+    if (!features.selfGrading) { put(wrap, featureCard); return; }
     const g = normalizeGrading(ctx.cfg.grading);
     const pub = normalizeGrading(store.publishedConfig().grading);
     const setG = (path, value) => {
@@ -552,18 +495,18 @@ function gradingTab(ctx, body) {
     const edited = GRADING_FIELDS.filter(([p]) => get(g, p) !== get(DEFAULT_GRADING, p)).length;
 
     const repeat = toggle('Re-tapping the same button is not an extra element change', g.ignoreRepeatTaps, { fk: 'g-ignoreRepeatTaps', wrap: true, onChange: (on) => setG('ignoreRepeatTaps', on) });
-    put(wrap,
+    put(wrap, featureCard,
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Score weights' }),
         h('div', { class: 'form-grid' },
-          field('Lean agreement', h('div', {}, num('weights.lean', { label: 'Weight of lean agreement', min: 0, max: 100 }), share('lean')), 'Share of the flow time where the trainee\'s lean type matches the key.'),
-          field('Element matches', h('div', {}, num('weights.elements', { label: 'Weight of element matches', min: 0, max: 100 }), share('elements')), 'For each key element, the button the trainee recorded for most of it.'),
+          field('Lean agreement', h('div', {}, num('weights.lean', { label: 'Weight of lean agreement', min: 0, max: 100 }), share('lean')), 'Share of the flow time where the student\'s lean classification matches the key.'),
+          field('Element matches', h('div', {}, num('weights.elements', { label: 'Weight of element matches', min: 0, max: 100 }), share('elements')), 'For each key element, the button the student recorded for most of it.'),
           field('Element-change timing', h('div', {}, num('weights.boundaries', { label: 'Weight of element-change timing', min: 0, max: 100 }), share('boundaries')), 'Whether each change between elements was tapped on time.'))),
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Element changes' }),
         h('div', { class: 'form-grid' },
           field('Tolerance', num('boundaryTolerance', { label: 'Element-change tolerance in seconds', min: 0.5, max: 30, step: 0.5, unit: 's either side' }), 'A tap this close to a change counts. Full credit when on time, half at the limit.'),
-          field('Repeated taps', repeat, 'Trainees often tap the same button once per hole or fastener. When this is on, those taps are not penalised; other taps that match no change in the key cost half a change each.'))),
+          field('Repeated taps', repeat, 'Students often tap the same button once per hole or fastener. When this is on, those taps are not penalised; other taps that match no change in the key cost half a change each.'))),
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Element matches' }),
         h('div', { class: 'form-grid' },
@@ -574,7 +517,7 @@ function gradingTab(ctx, body) {
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Alignment' }),
         h('div', { class: 'form-grid' },
-          field('Start search', num('alignRange', { label: 'Start alignment search range in seconds', min: 0, max: 120, unit: 's either side' }), 'The grader lines up the trainee\'s first tap with START by searching this far either way (trainees press Begin Study a little early or late).')),
+          field('Start search', num('alignRange', { label: 'Start alignment search range in seconds', min: 0, max: 120, unit: 's either side' }), 'The grader lines up the student\'s first tap with START by searching this far either way (students press Begin Study a little early or late).')),
         edited ? h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn small ghost', type: 'button', text: 'Reset grading rules to the defaults', onclick: () => ctx.commit({ ...ctx.cfg, grading: normalizeGrading(null) }, 'Grading rules reset to the defaults.') })) : null),
       tryCard(ctx, tryState, pub, g));
   };
@@ -590,10 +533,10 @@ function tryCard(ctx, tryState, pubRules, draftRules) {
   const lookup = (n) => idx.tasks.get(n) || null;
   const studies = [
     ['Taps exactly the script\'s key', scriptTl.elements.map((e) => ({ ...e }))],
-    ['Taps exactly your draft\'s key', draftTl.elements.map((e) => ({ ...e }))],
-    ['Trainee A', sampleStudy(scriptTl, 3, lookup)],
-    ['Trainee B', sampleStudy(scriptTl, 7, lookup)],
-    ['Trainee C', sampleStudy(scriptTl, 11, lookup)],
+    ['Taps exactly the key in use here', draftTl.elements.map((e) => ({ ...e }))],
+    ['Student A', sampleStudy(scriptTl, 3, lookup)],
+    ['Student B', sampleStudy(scriptTl, 7, lookup)],
+    ['Student C', sampleStudy(scriptTl, 11, lookup)],
   ];
   const sel = h('select', { class: 'select', 'data-fk': 'try-scn', 'aria-label': 'Scenario to try', style: { maxWidth: '320px' } }, SCENARIOS.map((s) => h('option', { value: s.id, text: getBaseTimeline(s.id).title })));
   sel.value = tryState.scenario;
@@ -601,10 +544,10 @@ function tryCard(ctx, tryState, pubRules, draftRules) {
   const cell = (g) => h('td', { class: 'num' }, h('b', { text: String(g.score) }), h('div', { class: 'el-detail', text: `lean ${pct(g.leanAgreement, 0)} · ${g.counts.exact + g.counts.accepted}/${g.keyCount} el. · ${g.changes.matched}/${g.changes.total} changes` }));
   return h('section', { class: 'card card-pad' },
     h('h2', { text: 'Try the rules' }),
-    h('p', { class: 'sub', text: 'Simulated studies (taps a second or so late, the odd slip or lumped walk) graded with the published configuration and with your draft — including any element mapping changes.' }),
+    h('p', { class: 'sub', text: 'Simulated studies (taps a second or so late, the odd slip or lumped walk) graded with the shared configuration and with the one in use in this browser — including any element mapping changes.' }),
     sel,
     h('div', { class: 'table-wrap', style: { marginTop: '10px' } }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, h('th', { text: 'Study' }), h('th', { class: 'num', text: 'Published' }), h('th', { class: 'num', text: 'Your draft' }))),
+      h('thead', {}, h('tr', {}, h('th', { text: 'Study' }), h('th', { class: 'num', text: 'Shared' }), h('th', { class: 'num', text: 'This browser' }))),
       h('tbody', {}, studies.map(([name, study]) => {
         const a = gradeStudy(pubTl, study, { settings: pubRules });
         const b = gradeStudy(draftTl, study, { settings: draftRules });
@@ -612,9 +555,9 @@ function tryCard(ctx, tryState, pubRules, draftRules) {
       })))));
 }
 
-// ── Review & publish ──────────────────────────────────────────────────────────────────────────
+// ── Save & share ──────────────────────────────────────────────────────────────────────────────
 
-function publishTab(ctx, body) {
+function saveTab(ctx, body) {
   const wrap = h('div', { class: 'stack' });
   body.append(wrap);
   let lastResult = null;
@@ -626,76 +569,75 @@ function publishTab(ctx, body) {
 
   ctx.render = () => {
     const st = store.configStatus();
-    const server = st.server;
+    const access = store.saveAccess();
     const published = store.publishedConfig();
     const changes = describeChanges(published, ctx.cfg, bases());
     const scnTitle = new Map(bases().map((tl) => [tl.id, tl.title]));
     const allProblems = SCENARIOS.flatMap((s) => timelineFor(s.id, ctx.cfg).problems.map((p) => ({ ...p, scenario: s.id })));
     const errors = allProblems.filter((p) => p.level === 'error');
 
-    // What changes
-    const groups = [['elements', 'Elements'], ['catalog', 'WATTS catalogue'], ['grading', 'Grading rules']];
+    // What this browser changed
+    const groups = [['elements', 'Element mapping'], ['catalog', 'WATTS catalogue'], ['grading', 'Self-grading']];
     const changeCard = h('section', { class: 'card card-pad' },
-      h('h2', { text: changes.length ? `Your draft: ${changes.length} change${changes.length > 1 ? 's' : ''}` : 'Your draft: no changes' }),
-      h('p', { class: 'sub', text: changes.length ? 'Compared with the configuration everyone uses now.' : 'Make changes on the other tabs; they are saved here as a draft until you publish them.' }),
-      st.stale ? problemLine({ level: 'warning', message: 'The published configuration changed after you started this draft. Check the list below — publishing replaces the published version with your draft.' }) : null,
+      h('h2', { text: changes.length ? `Changes in this browser: ${changes.length}` : 'No changes in this browser' }),
+      h('p', { class: 'sub', text: changes.length ? 'Compared with the shared mapping. They are already in use in this browser.' : 'This browser uses the shared mapping. Edits made on the other tabs apply here at once and are listed here.' }),
+      st.stale ? problemLine({ level: 'warning', message: 'The shared mapping changed after you started editing. Check the list below — saving for everyone replaces the shared mapping with this one.' }) : null,
       groups.map(([area, label]) => {
         const items = changes.filter((c) => c.area === area);
         if (!items.length) return null;
         return h('div', { class: 'cfg-block' }, h('h4', { text: `${label} (${items.length})` }),
           h('ul', { class: 'change-list' }, items.map((c) => h('li', {}, c.text, c.stepId ? h('a', { class: 'tog edit-link', href: `#/config/elements/${c.scenario}?step=${encodeURIComponent(c.stepId)}`, text: 'edit' }) : null))));
       }),
-      errors.length ? h('div', { class: 'cfg-block' }, h('h4', { text: `Errors to fix before publishing (${errors.length})` }),
+      errors.length ? h('div', { class: 'cfg-block' }, h('h4', { text: `Errors to fix before saving (${errors.length})` }),
         errors.map((p) => problemLine({ ...p, message: `${scnTitle.get(p.scenario)}: ${p.message}` }))) : null);
 
-    // Publish
+    // Save for everyone
     const comment = h('textarea', { class: 'input', rows: 2, 'data-fk': 'pub-comment', placeholder: 'What changed and why (shown in the history)', 'aria-label': 'Change comment' });
     comment.value = commentText;
     comment.addEventListener('input', () => { commentText = comment.value; });
     const keyInput = h('input', { class: 'input', type: 'password', autocomplete: 'off', 'data-fk': 'pub-key', placeholder: 'Admin key', 'aria-label': 'Admin key', style: { maxWidth: '360px' } });
     keyInput.value = keyText;
     keyInput.addEventListener('input', () => { keyText = keyInput.value; });
-    const needKey = server && !server.canPublish && server.authModes.includes('key');
-    const canTry = server && (server.canPublish || server.authModes.includes('key'));
-    const publishBtn = h('button', { class: 'btn primary', type: 'button', 'data-fk': 'pub-go', disabled: !changes.length || !canTry || errors.length > 0, text: 'Publish to everyone' });
+    const saveBtn = h('button', { class: 'btn primary', type: 'button', 'data-fk': 'pub-go', disabled: !changes.length || errors.length > 0, text: 'Save for everyone' });
     const result = h('div', { 'aria-live': 'polite' }, lastResult ? problemLine({ level: lastResult.ok ? 'info' : 'error', message: lastResult.message }) : null);
-    publishBtn.addEventListener('click', async () => {
+    saveBtn.addEventListener('click', async () => {
       const key = keyInput.value.trim();
-      publishBtn.disabled = true;
-      publishBtn.textContent = 'Publishing…';
-      const res = await store.publishConfig(ctx.cfg, { comment: comment.value.trim(), adminKey: key });
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+      const res = await store.saveForEveryone(ctx.cfg, { comment: comment.value.trim(), adminKey: key });
       try { if (res.ok && key) sessionStorage.setItem(KEY_STORE, key); else if (res.status === 403 && key) sessionStorage.removeItem(KEY_STORE); } catch { /* ignore */ }
       if (res.status === 409) {
-        lastResult = { ok: false, message: `${res.message} Your draft is kept: review the list of changes (now compared with their version) and publish again if it is still right.` };
+        lastResult = { ok: false, message: `${res.message} Your changes are kept in this browser: check the list (now compared with their version) and save again if it is still right.` };
         await store.reloadPublished();
       } else lastResult = res;
       if (res.ok) {
-        ctx.cfg = store.workingConfig();
+        ctx.cfg = store.effectiveConfig();
         commentText = '';
         store.fetchHistory().then((items) => { history = items; historyLoaded = true; ctx.refresh(); });
       }
       ctx.refresh();
-      if (res.ok) ctx.flash('Published.');
+      if (res.ok) ctx.flash('Saved for everyone.');
     });
-    let publishBody;
-    if (!server) {
-      publishBody = h('div', {},
-        h('p', { text: 'This copy of the trainer is served as static files, so there is no settings service to publish to. Download the configuration and add it to the app instead (see "Keep it with the app" below).' }),
+    let saveBody;
+    if (access.reason === 'static') {
+      saveBody = h('div', {},
+        h('p', { text: 'This copy of the trainer is served as static files, so there is no settings service to save to. Your changes stay in this browser; to share them, download the configuration and add it to the app (see "Keep it with the app" below).' }),
         h('button', { class: 'btn primary', type: 'button', text: 'Download trainer-config.json', onclick: () => download('trainer-config.json', configJson(ctx.cfg)) }));
-    } else if (!canTry) {
-      publishBody = h('p', { text: server.authModes.includes('posit') ? `Only trainer administrators can publish${server.user ? ` — you are signed in as ${server.user}` : ''}. Ask to be added to WATTS_TRAINER_ADMINS (or a group in WATTS_TRAINER_ADMIN_GROUPS), or download the JSON and send it to an administrator.` : 'Publishing is turned off on this server. An administrator can turn it on by setting WATTS_TRAINER_ADMIN_KEY (or WATTS_TRAINER_ADMINS on Posit Connect) in the content\'s environment variables. You can still download the JSON.' });
+    } else if (!access.available) {
+      saveBody = h('p', { text: access.reason === 'not-admin' ? `Only trainer administrators can save for everyone${access.user ? ` — you are signed in as ${access.user}` : ''}. Your changes still apply in this browser. To share them, ask to be added to WATTS_TRAINER_ADMINS (or a group in WATTS_TRAINER_ADMIN_GROUPS), or download the JSON and send it to an administrator.` : 'Saving for everyone is turned off on this server, so your changes apply in this browser only. To allow it, set WATTS_TRAINER_ADMIN_KEY (or WATTS_TRAINER_ADMINS on Posit Connect) in the content\'s environment variables. You can also download the JSON.' });
     } else {
-      publishBody = h('div', { class: 'stack', style: { gap: '10px' } },
+      saveBody = h('div', { class: 'stack', style: { gap: '10px' } },
+        h('p', { class: 'help', style: { margin: 0 }, text: 'Saves the mapping on the server, so every computer that opens the trainer — the classroom PC, other teachers — shows the same answer key.' }),
         field('Comment', comment),
-        needKey ? field('Admin key', keyInput, 'Set by the server administrator (WATTS_TRAINER_ADMIN_KEY). Kept for this browser tab only.') : null,
-        h('div', { class: 'row' }, publishBtn, errors.length ? h('span', { class: 'help', text: 'Fix the errors above first.' }) : !changes.length ? h('span', { class: 'help', text: 'Nothing to publish.' }) : null),
+        access.needsKey ? field('Admin key', keyInput, 'Set by the server administrator (WATTS_TRAINER_ADMIN_KEY). Kept for this browser tab only.') : null,
+        h('div', { class: 'row' }, saveBtn, errors.length ? h('span', { class: 'help', text: 'Fix the errors above first.' }) : !changes.length ? h('span', { class: 'help', text: 'Nothing to save.' }) : null),
         result);
     }
-    const persist = server && !server.persistent ? problemLine({ level: 'warning', message: 'This server keeps published settings in the app folder, which is replaced when the app is redeployed. Set WATTS_TRAINER_DATA_DIR to a persistent folder, or also commit the downloaded JSON to the repository.' }) : null;
-    const publishCard = h('section', { class: 'card card-pad' },
-      h('h2', { text: 'Publish' }),
-      h('p', { class: 'sub', text: `In use now: ${store.describeSource()}.${published.meta && published.meta.comment ? ` “${published.meta.comment}”` : ''}` }),
-      persist, publishBody);
+    const persist = st.server && !st.server.persistent ? problemLine({ level: 'warning', message: 'This server keeps saved settings in the app folder, which is replaced when the app is redeployed. Set WATTS_TRAINER_DATA_DIR to a persistent folder, or also commit the downloaded JSON to the repository.' }) : null;
+    const saveCard = h('section', { class: 'card card-pad' },
+      h('h2', { text: 'Save for everyone' }),
+      h('p', { class: 'sub', text: `Shared mapping now: ${store.describeShared()}.${published.meta && published.meta.comment ? ` “${published.meta.comment}”` : ''}` }),
+      persist, saveBody);
 
     // Files
     const fileIn = h('input', { type: 'file', accept: '.json,application/json', class: 'sr-only', id: 'cfg-import' });
@@ -705,51 +647,51 @@ function publishTab(ctx, body) {
       if (!f) return;
       try {
         const cfg = normalizeConfig(JSON.parse(await f.text()));
-        if (store.hasDraft() && !confirm('Replace your current draft with the imported configuration?')) return;
-        ctx.commit(cfg, `Imported ${f.name} as your draft.`);
+        if (store.hasLocalChanges() && !confirm('Replace this browser\'s changes with the imported configuration?')) return;
+        ctx.commit(cfg, `Imported ${f.name} — it is now in use in this browser.`);
       } catch (err) {
         ctx.flash(`Could not read ${f.name}: ${err.message}`, 'bad');
       }
     });
     const filesCard = h('section', { class: 'card card-pad' },
       h('h2', { text: 'Files' }),
-      h('p', { class: 'sub', text: 'Configurations are plain JSON: keep a copy, send it to someone, or move it between servers.' }),
+      h('p', { class: 'sub', text: 'Configurations are plain JSON: keep a copy, send it to another teacher, or move it between servers.' }),
       h('div', { class: 'row' },
-        h('button', { class: 'btn', type: 'button', text: changes.length ? 'Download draft' : 'Download configuration', onclick: () => download('trainer-config.json', configJson(ctx.cfg)) }),
-        changes.length ? h('button', { class: 'btn', type: 'button', text: 'Download published', onclick: () => download('trainer-config.published.json', configJson(published)) }) : null,
+        h('button', { class: 'btn', type: 'button', text: 'Download the mapping in use', onclick: () => download('trainer-config.json', configJson(ctx.cfg)) }),
+        changes.length ? h('button', { class: 'btn', type: 'button', text: 'Download the shared mapping', onclick: () => download('trainer-config.shared.json', configJson(published)) }) : null,
         h('label', { class: 'btn', for: 'cfg-import', text: 'Import JSON…' }), fileIn,
         h('button', { class: 'btn ghost', type: 'button', text: 'Start from the built-in defaults', onclick: () => {
-          if (!confirm('Replace your draft with the built-in defaults (the scenario scripts as written, the built-in WATTS catalogue and default grading)?')) return;
-          ctx.commit(emptyConfig(), 'Draft set to the built-in defaults.');
+          if (!confirm('Use the built-in defaults in this browser (the scenario scripts as written, the built-in WATTS catalogue, self-grading off)?')) return;
+          ctx.commit(emptyConfig(), 'This browser now uses the built-in defaults.');
         } })));
 
     // History
-    const historyCard = server && server.history ? h('section', { class: 'card card-pad' }, h('h2', { text: 'History' }),
-      h('p', { class: 'sub', text: 'Every published version. Load one into your draft to compare it or publish it again.' }),
+    const historyCard = st.server && st.server.history ? h('section', { class: 'card card-pad' }, h('h2', { text: 'History' }),
+      h('p', { class: 'sub', text: 'Every version saved for everyone. Load one to use it in this browser, compare it or save it again.' }),
       !historyLoaded ? h('p', { class: 'help', text: 'Loading…' })
-        : !history || !history.length ? h('p', { class: 'help', text: 'Nothing has been published on this server yet.' })
+        : !history || !history.length ? h('p', { class: 'help', text: 'Nothing has been saved on this server yet.' })
           : h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
-            h('thead', {}, h('tr', {}, h('th', { text: 'Published' }), h('th', { text: 'By' }), h('th', { text: 'Comment' }), h('th', { text: '' }))),
+            h('thead', {}, h('tr', {}, h('th', { text: 'Saved' }), h('th', { text: 'By' }), h('th', { text: 'Comment' }), h('th', { text: '' }))),
             h('tbody', {}, history.map((it) => h('tr', {},
               h('td', { class: 'num', text: it.updatedAt ? store.formatWhen(it.updatedAt) : it.id }),
               h('td', { text: it.updatedBy || '—' }),
               h('td', { text: it.comment || '' }),
-              h('td', {}, it.current ? h('span', { class: 'chip ok', text: 'in use' }) : h('button', { class: 'btn small', type: 'button', text: 'Load into draft', onclick: async () => {
+              h('td', {}, it.current ? h('span', { class: 'chip ok', text: 'shared now' }) : h('button', { class: 'btn small', type: 'button', text: 'Load', onclick: async () => {
                 const cfg = await store.fetchHistoryItem(it.id);
                 if (!cfg) { ctx.flash('Could not load that version.', 'bad'); return; }
-                if (store.hasDraft() && !confirm('Replace your current draft with this version?')) return;
-                ctx.commit(cfg, `Loaded the version from ${it.updatedAt ? store.formatWhen(it.updatedAt) : it.id} into your draft.`);
+                if (store.hasLocalChanges() && !confirm('Replace this browser\'s changes with this version?')) return;
+                ctx.commit(cfg, `Loaded the version from ${it.updatedAt ? store.formatWhen(it.updatedAt) : it.id} — it is now in use in this browser.`);
               } })))))))) : null;
 
     const repoCard = h('section', { class: 'card card-pad' },
       h('h2', { text: 'Keep it with the app' }),
-      h('p', { class: 'sub', text: 'To make a configuration part of the deployed app (or to use one with static hosting):' }),
+      h('p', { class: 'sub', text: 'To make a mapping part of the deployed app (or to share one with static hosting):' }),
       h('ol', { class: 'obs' },
         h('li', {}, 'Download it (above) and save it in the repository as ', h('code', { text: 'static/config/trainer-config.json' }), '.'),
         h('li', {}, 'Run ', h('code', { text: 'python scripts/write_manifest.py' }), ', commit and redeploy.'),
-        h('li', { text: 'The app then uses it whenever nothing has been published on the server.' })));
+        h('li', { text: 'The app then uses it whenever nothing has been saved on the server.' })));
 
-    put(wrap, changeCard, publishCard, filesCard, historyCard, repoCard);
+    put(wrap, changeCard, saveCard, filesCard, historyCard, repoCard);
   };
   ctx.render();
   if (store.configStatus().server && store.configStatus().server.history) {

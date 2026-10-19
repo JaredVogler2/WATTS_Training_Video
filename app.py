@@ -453,11 +453,14 @@ def validate_config(cfg):
     errs = []
     if not isinstance(cfg, dict):
         return ["config must be a JSON object"]
-    unknown = sorted(set(cfg) - {"schema", "catalog", "grading", "scenarios", "meta"})
+    unknown = sorted(set(cfg) - {"schema", "features", "catalog", "grading", "scenarios", "meta"})
     if unknown:
         errs.append("unknown settings: " + ", ".join(unknown))
     if cfg.get("schema", 1) != 1:
         errs.append("schema must be 1")
+    features = cfg.get("features", {})
+    if not isinstance(features, dict) or not all(isinstance(v, bool) for v in features.values()):
+        errs.append("features must hold true/false values")
     if cfg.get("catalog") is not None:
         _validate_catalog(cfg["catalog"], errs)
     if cfg.get("grading") is not None:

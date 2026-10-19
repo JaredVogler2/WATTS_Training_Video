@@ -85,6 +85,8 @@ body.playing .topbar { display: none; }
 .btn.ghost { background: transparent; }
 .btn.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .btn[disabled] { opacity: .5; cursor: default; }
+.btn.on { background: var(--blue-light); border-color: var(--blue); color: var(--blue-dark); }
+.print-only { display: none !important; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 /* ── Library ─────────────────────────────────────────── */
@@ -302,6 +304,14 @@ table.data tbody tr:hover td { background: #f3f7fd; }
 .gate h1 { font-size: 24px; }
 .formula { font-size: 13px; color: var(--text-2); background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
 
+/* Edit mapping (answer key) */
+.edit-note { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--blue-light); border: 1px solid var(--blue-mid); font-size: 13.5px; color: var(--blue-dark); }
+.key-editing tr.editing td { vertical-align: middle; }
+.key-editing tr.editing .select { min-width: 210px; }
+.key-editing tr.editing td:nth-child(4) .select { min-width: 150px; }
+.key-editing tr.editing .input { min-width: 180px; margin-bottom: 2px; }
+.key-src.local b { color: var(--blue); }
+
 /* Grading */
 #grade, #grade > div { scroll-margin-top: 72px; }
 .drop { border: 2px dashed var(--blue-mid); border-radius: 12px; padding: 22px; text-align: center; background: var(--blue-light); color: var(--text-2); }
@@ -473,7 +483,8 @@ code { font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: .92e
 
 /* ── Print (answer key) ──────────────────────────────── */
 @media print {
-  .topbar, .no-print, .scn-actions { display: none !important; }
+  .topbar, .banner, .no-print, .scn-actions, .key-editing select, .key-editing .input { display: none !important; }
+  .print-only { display: inline-block !important; }
   body { background: #fff; font-size: 12px; }
   .page { padding: 0; max-width: none; }
   .card { box-shadow: none; break-inside: avoid; }

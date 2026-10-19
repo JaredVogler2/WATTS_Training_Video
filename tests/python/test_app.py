@@ -17,6 +17,7 @@ import app as trainer  # noqa: E402
 
 CONFIG = {
     "schema": 1,
+    "features": {"selfGrading": False},
     "catalog": None,
     "grading": {"boundaryTolerance": 5, "weights": {"lean": 60, "elements": 20, "boundaries": 20}},
     "scenarios": {"level-1": {"elements": {"cure-wait": {"task": "Waiting for Parts", "alt": ["Sealant Cure Check"]},
@@ -150,6 +151,7 @@ class AdminKey(Base):
             {"scenarios": {"level-1": {"elements": {"x": {"split": "yes"}}}}},
             {"scenarios": {"level-1": {"elements": {"x": {"subs": {"a": {"label": "q"}}}}}}},
             {"scenarios": {"level-1": {"elements": {"x": {"colour": "red"}}}}},
+            {"features": {"selfGrading": "yes"}},
         ]
         for cfg in bad:
             r = self.put(cfg, key="s3cret-key")

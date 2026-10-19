@@ -10,7 +10,7 @@ import level2 from './level2.js';
 import level3 from './level3.js';
 import { compileScenario } from '../core/timeline.js';
 import { effectiveTimeline } from '../core/mapping.js';
-import { normalizeConfig, normalizeGrading } from '../core/config.js';
+import { normalizeConfig, normalizeGrading, normalizeFeatures } from '../core/config.js';
 import { setActiveCatalog, activeCatalog, catalogIndex } from '../core/catalog.js';
 
 export const SCENARIOS = [level1, level2, level3];
@@ -48,6 +48,11 @@ export function configVersion() {
 
 export function activeGrading() {
   return normalizeGrading(current && current.grading);
+}
+
+/** Optional features of the active configuration (e.g. { selfGrading }). */
+export function activeFeatures() {
+  return normalizeFeatures(current && current.features);
 }
 
 /** The scenario as scored under the active configuration. */

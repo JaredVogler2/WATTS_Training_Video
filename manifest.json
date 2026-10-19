@@ -19,7 +19,7 @@
   },
   "files": {
     "app.py": {
-      "checksum": "3b164e51cafccd5575fc841021d35dca"
+      "checksum": "dbef9ed2dd1a50a9a353dd969afa6894"
     },
     "requirements.txt": {
       "checksum": "f3ca23377f516f26c814b288e489d8c7"
@@ -28,7 +28,7 @@
       "checksum": "eafdf3c39f857f9ac9a2351866beb8d1"
     },
     "static/css/app.css": {
-      "checksum": "9607615c497b82dd6ca494472491c635"
+      "checksum": "f0b73df31ea801ecaaffe2fbc81ee6ac"
     },
     "static/img/icon.svg": {
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
@@ -43,16 +43,16 @@
       "checksum": "f0763721de361bf06ca132e7460958ce"
     },
     "static/js/main.js": {
-      "checksum": "5156accda516e58c0fcb1ddd144e9b29"
+      "checksum": "ce40ce8173102f499d98ad702aabc40a"
     },
     "static/js/core/catalog.js": {
       "checksum": "b2048422987c9552b61cabb5ea6cde8d"
     },
     "static/js/core/config.js": {
-      "checksum": "a71dbd535bc27abec571438651f98f30"
+      "checksum": "b02d79eacaf20ce6a58770d4d6997bc7"
     },
     "static/js/core/configDiff.js": {
-      "checksum": "11f28b7e577ef677d32ebc0738c20ba6"
+      "checksum": "32e894855e05f7bd3d116704af51740a"
     },
     "static/js/core/format.js": {
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
@@ -64,7 +64,7 @@
       "checksum": "13ce5a80de9b2b88c8c61328c26fb071"
     },
     "static/js/core/mapping.js": {
-      "checksum": "a22966c4bcd56d1bd938c523a8daf40a"
+      "checksum": "e7861d11e6a0ff2c5d7904d441aabd6e"
     },
     "static/js/core/path.js": {
       "checksum": "fbbc3037c1e9a16c89bf9be34a6a48a1"
@@ -112,7 +112,7 @@
       "checksum": "dceac911f8ffaa1aef3bfd612ab9b171"
     },
     "static/js/scenarios/index.js": {
-      "checksum": "e6391a94d4699000ecdf990a2e760a8e"
+      "checksum": "852598f0f8bf07011139f49478e4676e"
     },
     "static/js/scenarios/level1.js": {
       "checksum": "8755c4886c4c001ff2d31a398e579b8b"
@@ -124,7 +124,7 @@
       "checksum": "bb8943ea9868247807e1aad42432b1ea"
     },
     "static/js/ui/answerKey.js": {
-      "checksum": "dd4a7b6ea6cc04caf4975f8fa56a68d4"
+      "checksum": "653076c080308f7d5635fef8ba17d863"
     },
     "static/js/ui/audio.js": {
       "checksum": "52978c1505e58201b5b5921178fa334b"
@@ -133,25 +133,28 @@
       "checksum": "3083b8d56ea3a130e059f4f9e685aa4e"
     },
     "static/js/ui/configPanel.js": {
-      "checksum": "d3118c3ac9741393311a5cb73557932f"
+      "checksum": "09c4dbb23de35050db0cc39465475a34"
     },
     "static/js/ui/configStore.js": {
-      "checksum": "3cd7848bdf4af0a337020310a0443d0e"
+      "checksum": "ce583ac649d4ba737e2e2cc7f1bb2b40"
+    },
+    "static/js/ui/controls.js": {
+      "checksum": "f7085d09b23af0c7666d386eb9e64c34"
     },
     "static/js/ui/dom.js": {
       "checksum": "5f575be2a975e95803f6b793b9904670"
     },
     "static/js/ui/guide.js": {
-      "checksum": "ec87dbdadc17976845235b0baf097530"
+      "checksum": "31777a116022f7a64b3ca6dfbb7e6b7c"
     },
     "static/js/ui/library.js": {
-      "checksum": "ecae2669c9541a51ec5a8bf448b87047"
+      "checksum": "9468cf09464b5fdcb9224dd7eebd5539"
     },
     "static/js/ui/minimap.js": {
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "17c4ad4049d040fca55bf45df1179c05"
+      "checksum": "d43cc4927808ac1bfac183a9d143b255"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"

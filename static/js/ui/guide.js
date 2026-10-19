@@ -1,4 +1,4 @@
-/** How-to-use page: running a session, player controls, lean categories, grading. */
+/** How-to-use page: running a session, player controls, lean categories, answer-key mapping. */
 import { h } from './dom.js';
 import { LEAN, LEAN_ORDER } from '../core/catalog.js';
 
@@ -12,11 +12,11 @@ export function renderGuide(root) {
     h('div', { class: 'guide-grid' },
       card('Running a session',
         h('ol', {},
-          li('Project the trainer (or open it on each trainee\'s screen) and pick a level.'),
-          li('Trainees open WATTS → Perform Time Study, enter a training SOI/line and add the mechanics: the red shirt is the Primary Mechanic; in Level 2 the orange shirt is a Partial Assist.'),
+          li('Project the trainer and pick a level.'),
+          li('Students open WATTS → Perform Time Study on their own device, enter a training SOI/line and add the mechanics: the red shirt is the Primary Mechanic; in Level 2 the orange shirt is a Partial Assist. Their studies stay in WATTS — nothing is linked to the trainer.'),
           li('Press Start test. A 6-second countdown runs; everyone taps Begin Study in WATTS at START.'),
-          li('Record every element as it happens, at 1× speed. The study ends when the END OF STUDY card appears.'),
-          li('Open the answer key to review, or upload WATTS exports to grade them.'))),
+          li('Students record every element as it happens, at 1× speed. The study ends when the END OF STUDY card appears.'),
+          li('Show the answer key and walk through it together; Watch with answers replays any element with its WATTS element, sub-element and lean labelled.'))),
       card('Player controls',
         h('ul', {},
           li(h('kbd', { text: 'Space' }), ' play / pause · ', h('kbd', { text: '←' }), ' ', h('kbd', { text: '→' }), ' back / forward 10 s'),
@@ -28,12 +28,12 @@ export function renderGuide(root) {
       card('Lean categories (as WATTS records them)',
         h('ul', {}, LEAN_ORDER.map((k) => li(h('span', { class: `lean ${k}`, text: k }), ' ', h('b', { text: LEAN[k].name }), ' — ', LEAN[k].help))),
         h('p', { class: 'sub', style: { marginTop: '10px' }, text: 'WATTS fixes the lean type of every task button. The answer key lists the expected button for each element and any accepted alternates, so your WATTS analysis can match the key exactly.' })),
-      card('Grading a WATTS study',
+      card('Changing the answer-key mapping',
         h('ul', {},
-          li('In WATTS, complete the study and choose Export Excel. Upload the .xlsx on the scenario\'s answer key page (CSV exports work too).'),
-          li('The grader aligns your first tap with the video, merges repeated taps of the same task, and compares every element: exact button, accepted alternate, same lean, wrong, or missed.'),
-          li('Score = 50% lean agreement over time + 30% element matches + 20% boundary timing (within ±4 s).'),
-          li('Files are read in your browser only — nothing is uploaded to a server.'))),
+          li('On an answer key, press Edit mapping to change any element\'s WATTS element › sub-element (the button) or its lean classification. The key, its charts and the player\'s review labels update at once.'),
+          li('Configuration (top right) has the full set: element labels, accepted alternates, splitting an element into its sub-steps or merging it with the next one, and the WATTS catalogue itself — rename a button, change its lean, add or move buttons when the real time-study elements change.'),
+          li('Changes apply in the browser you make them in. Save for everyone (Configuration → Save & share) to show the same key on every computer; it asks for the admin key unless your Posit Connect account is a trainer administrator.'),
+          li('Optional: Configuration → Self-grading adds an upload box to the answer key so students can score their own WATTS Excel export (read in the browser only).'))),
     ),
   );
   root.append(page);

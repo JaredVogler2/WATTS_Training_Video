@@ -72,8 +72,16 @@ test('answer key is gated, then shows every element and the charts', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('grades an uploaded WATTS Excel export', async ({ page }) => {
+test('answer key has no upload box unless self-grading is turned on', async ({ page }) => {
+  await page.goto('./#/key/level-2?reveal=1');
+  await expect(page.locator('tr[data-seq]')).toHaveCount(19);
+  await expect(page.locator('#grade')).toHaveCount(0);
+});
+
+test('grades an uploaded WATTS Excel export (optional self-grading)', async ({ page }) => {
   const errors = errorsOf(page);
+  // Turn self-grading on for this browser, as the Configuration → Self-grading switch does.
+  await page.addInitScript(() => localStorage.setItem('watts-trainer.config-draft', JSON.stringify({ config: { schema: 1, features: { selfGrading: true } } })));
   await page.goto('./#/key/level-2?reveal=1');
   await expect(page.locator('tr[data-seq]')).toHaveCount(19);
   // Build a WATTS-format workbook (TimeStudyElements sheet) from a simulated study in the page.

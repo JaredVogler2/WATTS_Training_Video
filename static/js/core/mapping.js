@@ -48,7 +48,7 @@ export function applyMapping(base, scnCfg, catalog) {
     const catalogLean = ti ? ti.lean : null;
     const lean = o.lean || catalogLean || e.lean;
     if (o.lean && catalogLean && o.lean !== catalogLean) {
-      add('warning', e.id, `Lean set to ${o.lean}, but WATTS records "${task}" as ${catalogLean} — trainees' WATTS lean totals will not match the key.`);
+      add('warning', e.id, `Lean set to ${o.lean}, but WATTS records "${task}" as ${catalogLean} — students' WATTS lean totals will differ from the key here.`);
     }
     const altNames = o.alt || e.alt.map((a) => a.task);
     const alt = altNames.map((name) => {
@@ -126,7 +126,7 @@ export function applyMapping(base, scnCfg, catalog) {
   }));
   for (let k = 1; k < elements.length; k++) {
     if (elements[k].task === elements[k - 1].task) {
-      add('info', elements[k].id, `Elements ${k} and ${k + 1} both use "${elements[k].task}" — trainees must tap it again at the change (WATTS starts a new element on every tap).`);
+      add('info', elements[k].id, `Elements ${k} and ${k + 1} both use "${elements[k].task}" — students tap it again at the change (WATTS starts a new element on every tap).`);
     }
   }
   for (const e of elements) if (!LEAN_ORDER.includes(e.lean)) add('error', e.id, `"${e.element}" has no valid lean type.`);

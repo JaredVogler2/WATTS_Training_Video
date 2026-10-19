@@ -1,30 +1,27 @@
 /**
- * Where the trainer configuration comes from, and the draft an administrator is editing.
+ * Where the trainer configuration (answer-key mapping, WATTS catalogue, options) comes from.
  *
- * Published configuration, first that answers:
- *   1. GET api/config               the Flask app (Posit Connect) — editable from the panel
+ * Shared configuration, first that answers:
+ *   1. GET api/config               the Flask app (Posit Connect) — "Save for everyone" writes here
  *   2. config/trainer-config.json   a file committed with the app (static hosting)
  *   3. built-in defaults            the scenario scripts as written
  *
- * The draft lives in this browser (localStorage) until it is published, downloaded or discarded.
- * "Preview" applies the draft in this browser only, so a change can be checked in the player,
- * answer key and grader before everyone gets it.
+ * The teacher's edits apply at once in this browser (the answer key, the player's review labels)
+ * and are kept here (localStorage) until they are saved for everyone, downloaded or discarded.
  */
 import { normalizeConfig, emptyConfig, sameConfig, configJson } from '../core/config.js';
 import { useConfig } from '../scenarios/index.js';
 
-const DRAFT_KEY = 'watts-trainer.config-draft';
-const PREVIEW_KEY = 'watts-trainer.config-preview';
+const LOCAL_KEY = 'watts-trainer.config-draft';
 const API = 'api/config';
 const REPO_FILE = 'config/trainer-config.json';
 
 const state = {
   published: emptyConfig(),
   source: 'defaults', // 'server' | 'repository' | 'defaults'
-  server: null, // what api/config says about publishing (null when there is no API)
-  draft: null,
-  draftBase: null,
-  preview: false,
+  server: null, // what api/config says about saving (null when there is no API)
+  local: null, // this browser's changes (null = uses the shared configuration)
+  localBase: null,
 };
 const listeners = new Set();
 
@@ -33,7 +30,7 @@ const store = {
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } },
 };
 
-/** Short fingerprint of a configuration (to notice that the published one changed under a draft). */
+/** Short fingerprint of a configuration (to notice that the shared one changed under local edits). */
 export function fingerprint(cfg) {
   const s = configJson(cfg, { withMeta: false });
   let h = 0x811c9dc5;
@@ -60,11 +57,11 @@ function adoptServer(res) {
   state.published = normalizeConfig(res.config || {});
   state.server = {
     canPublish: !!res.canPublish, authModes: Array.isArray(res.authModes) ? res.authModes : [], user: res.user || null,
-    persistent: !!res.persistent, version: res.version || null, dataDir: res.dataDir || null, history: !!res.history,
+    persistent: !!res.persistent, version: res.version || null, history: !!res.history,
   };
 }
 
-/** Load the published configuration (and this browser's draft) and make it active. */
+/** Load the shared configuration (and this browser's changes) and make it active. */
 export async function loadConfig() {
   const early = window.__trainerConfig; // fetch started in index.html, in parallel with the scripts
   const res = (early && await early.catch(() => null)) || await getJson(API);
@@ -76,15 +73,14 @@ export async function loadConfig() {
     else { state.published = emptyConfig(); state.source = 'defaults'; }
   }
   try {
-    const saved = JSON.parse(store.get(DRAFT_KEY) || 'null');
-    if (saved && saved.config) { state.draft = normalizeConfig(saved.config); state.draftBase = saved.base || null; }
-  } catch { state.draft = null; }
-  if (state.draft && sameConfig(state.draft, state.published)) clearDraft();
-  state.preview = store.get(PREVIEW_KEY) === '1' && !!state.draft;
+    const saved = JSON.parse(store.get(LOCAL_KEY) || 'null');
+    if (saved && saved.config) { state.local = normalizeConfig(saved.config); state.localBase = saved.base || null; }
+  } catch { state.local = null; }
+  if (state.local && sameConfig(state.local, state.published)) clearLocal();
   apply();
 }
 
-/** Re-read the published configuration (after a publish elsewhere, or to resolve a conflict). */
+/** Re-read the shared configuration (after someone else saved, or to resolve a conflict). */
 export async function reloadPublished() {
   const res = await getJson(API);
   if (res && res.api === 'watts-trainer/config') adoptServer(res);
@@ -97,62 +93,69 @@ function apply() {
   for (const fn of listeners) { try { fn(); } catch (e) { console.error(e); } }
 }
 
-function clearDraft() {
-  state.draft = null;
-  state.draftBase = null;
-  store.set(DRAFT_KEY, null);
+function clearLocal() {
+  state.local = null;
+  state.localBase = null;
+  store.set(LOCAL_KEY, null);
 }
 
-/** Call `fn` whenever the active configuration changes; returns an unsubscribe function. */
+/** Call `fn` whenever the configuration in use changes; returns an unsubscribe function. */
 export function onConfigChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
+/** The configuration everyone gets (saved on the server, the repository file, or the defaults). */
 export function publishedConfig() { return state.published; }
-export function effectiveConfig() { return state.preview && state.draft ? state.draft : state.published; }
-/** The configuration being edited: the draft, or the published one when there is no draft. */
-export function workingConfig() { return state.draft || state.published; }
-export function hasDraft() { return !!state.draft; }
-export function isPreviewing() { return state.preview && !!state.draft; }
-/** True when the published configuration changed since this draft was started. */
-export function draftIsStale() { return !!(state.draft && state.draftBase && state.draftBase !== fingerprint(state.published)); }
+/** The configuration this browser uses: its own changes, or the shared one. */
+export function effectiveConfig() { return state.local || state.published; }
+export function hasLocalChanges() { return !!state.local; }
+/** True when the shared configuration changed after this browser's changes were started. */
+export function localIsStale() { return !!(state.local && state.localBase && state.localBase !== fingerprint(state.published)); }
 
-/** Save an edited configuration as the draft (identical to the published one = no draft). */
-export function saveDraft(cfg) {
+/** Apply an edited configuration in this browser now (identical to the shared one = no changes). */
+export function saveLocal(cfg) {
   const c = normalizeConfig(cfg);
-  if (sameConfig(c, state.published)) { clearDraft(); state.preview = false; store.set(PREVIEW_KEY, null); apply(); return; }
-  if (!state.draft) state.draftBase = fingerprint(state.published);
-  state.draft = c;
-  store.set(DRAFT_KEY, JSON.stringify({ config: c, base: state.draftBase, savedAt: new Date().toISOString() }));
-  if (state.preview) apply(); else for (const fn of listeners) { try { fn(); } catch (e) { console.error(e); } }
-}
-
-export function discardDraft() {
-  clearDraft();
-  state.preview = false;
-  store.set(PREVIEW_KEY, null);
+  if (sameConfig(c, state.published)) clearLocal();
+  else {
+    if (!state.local) state.localBase = fingerprint(state.published);
+    state.local = c;
+    store.set(LOCAL_KEY, JSON.stringify({ config: c, base: state.localBase, savedAt: new Date().toISOString() }));
+  }
   apply();
 }
 
-export function setPreview(on) {
-  state.preview = !!on && !!state.draft;
-  store.set(PREVIEW_KEY, state.preview ? '1' : null);
+/** Forget this browser's changes and use the shared configuration again. */
+export function discardLocal() {
+  clearLocal();
   apply();
 }
 
-/** What the published configuration is and who may change it. */
+/** Whether "Save for everyone" can work here, and what it needs. */
+export function saveAccess() {
+  const s = state.server;
+  if (!s) return { available: false, reason: 'static' };
+  if (s.canPublish) return { available: true, needsKey: false, user: s.user };
+  if (s.authModes.includes('key')) return { available: true, needsKey: true, user: s.user };
+  if (s.authModes.includes('posit')) return { available: false, reason: 'not-admin', user: s.user };
+  return { available: false, reason: 'off' };
+}
+
 export function configStatus() {
-  const meta = state.published.meta || {};
-  return { source: state.source, meta, server: state.server, hasDraft: !!state.draft, previewing: isPreviewing(), stale: draftIsStale() };
+  return { source: state.source, meta: state.published.meta || {}, server: state.server, local: !!state.local, stale: localIsStale() };
 }
 
-/** One line for page footers and the answer key: where the scoring rules come from. */
+/** One line for the answer key and the panel: where the mapping in use comes from. */
 export function describeSource({ short = false } = {}) {
+  if (state.local) return short ? 'Changed in this browser' : 'Changed in this browser (not saved for everyone)';
+  return describeShared({ short });
+}
+
+/** Where the shared configuration comes from. */
+export function describeShared({ short = false } = {}) {
   const meta = state.published.meta || {};
   const when = meta.updatedAt ? formatWhen(meta.updatedAt) : '';
-  if (isPreviewing()) return short ? 'Unpublished draft (preview)' : 'Unpublished draft — previewing in this browser only';
-  if (state.source === 'server') return `Published ${when}${meta.updatedBy ? ` by ${meta.updatedBy}` : ''}`.trim();
+  if (state.source === 'server') return `Saved ${when}${meta.updatedBy ? ` by ${meta.updatedBy}` : ''}`.trim();
   if (state.source === 'repository') return short ? 'Configuration file' : `Configuration file (${REPO_FILE})${when ? ` · ${when}` : ''}`;
   return short ? 'Built-in defaults' : 'Built-in defaults (as written in the scenario scripts)';
 }
@@ -164,12 +167,12 @@ export function formatWhen(iso) {
 }
 
 /**
- * Publish a configuration to the server. Resolves to { ok, status, message, current? }.
- * 409 means someone else published first (their configuration is returned as `current`).
+ * Save a configuration on the server for everyone. Resolves to { ok, status, message }.
+ * 409 means someone else saved first (their version is then loaded as the shared one).
  */
-export async function publishConfig(cfg, { comment = '', adminKey = '', force = false } = {}) {
+export async function saveForEveryone(cfg, { comment = '', adminKey = '' } = {}) {
   if (!state.server) return { ok: false, status: 0, message: 'This copy of the trainer has no settings service (static hosting). Download the JSON and commit it instead.' };
-  const body = JSON.stringify({ config: normalizeConfig(cfg), comment, baseVersion: force ? null : state.server.version });
+  const body = JSON.stringify({ config: normalizeConfig(cfg), comment, baseVersion: state.server.version });
   let r;
   try {
     r = await fetch(API, { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(adminKey ? { 'X-Admin-Key': adminKey } : {}) }, body });
@@ -180,14 +183,12 @@ export async function publishConfig(cfg, { comment = '', adminKey = '', force = 
   try { res = await r.json(); } catch { /* not JSON */ }
   if (r.ok && res && res.api === 'watts-trainer/config') {
     adoptServer(res);
-    clearDraft();
-    state.preview = false;
-    store.set(PREVIEW_KEY, null);
+    clearLocal();
     apply();
-    return { ok: true, status: r.status, message: 'Published. Everyone now gets these answer keys and grading rules (reload open pages).' };
+    return { ok: true, status: r.status, message: 'Saved for everyone. Other computers get this mapping when they next open or reload the trainer.' };
   }
   const message = (res && (res.message || (res.errors && res.errors.join(' ')))) || `The server refused the change (HTTP ${r.status}).`;
-  return { ok: false, status: r.status, message, current: res && res.config ? normalizeConfig(res.config) : null };
+  return { ok: false, status: r.status, message };
 }
 
 export async function fetchHistory() {

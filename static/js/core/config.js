@@ -10,6 +10,7 @@
  *
  *   {
  *     schema: 1,
+ *     features: { selfGrading: false },                           // optional answer-key extras
  *     catalog: null | [{ name, tasks: [{ name, lean }] }],         // null = built-in WATTS catalogue
  *     grading: { weights: { lean, elements, boundaries }, boundaryTolerance, minCoverage,
  *                credits: { accepted, sameLean, lumped }, alignRange, ignoreRepeatTaps },
@@ -36,11 +37,19 @@ export const DEFAULT_GRADING = Object.freeze({
   ignoreRepeatTaps: true, // re-tapping the same task is not an "extra" element change
 });
 
+/** Optional parts of the app. Self-grading (uploading a WATTS export) is off: the teacher reviews the key. */
+export const DEFAULT_FEATURES = Object.freeze({ selfGrading: false });
+
 const OVERRIDE_TEXT = ['label', 'phase', 'detail', 'note'];
 const MAX_TEXT = 400;
 
 export function emptyConfig() {
-  return { schema: CONFIG_SCHEMA, catalog: null, grading: cloneGrading(DEFAULT_GRADING), scenarios: {}, meta: {} };
+  return { schema: CONFIG_SCHEMA, features: { ...DEFAULT_FEATURES }, catalog: null, grading: cloneGrading(DEFAULT_GRADING), scenarios: {}, meta: {} };
+}
+
+export function normalizeFeatures(f) {
+  const src = f && typeof f === 'object' ? f : {};
+  return Object.fromEntries(Object.entries(DEFAULT_FEATURES).map(([k, d]) => [k, src[k] == null ? d : !!src[k]]));
 }
 
 function cloneGrading(g) {
@@ -119,6 +128,7 @@ function normalizeCatalog(cat) {
 export function normalizeConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const out = emptyConfig();
+  out.features = normalizeFeatures(src.features);
   out.catalog = normalizeCatalog(src.catalog);
   out.grading = normalizeGrading(src.grading);
   if (src.scenarios && typeof src.scenarios === 'object') {
