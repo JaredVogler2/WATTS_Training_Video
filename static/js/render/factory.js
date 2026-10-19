@@ -10,7 +10,7 @@ export function buildFactory(quality) {
   g.name = 'factory';
 
   // Floor
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42, metalness: 0.05, color: '#ffffff' });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42, metalness: 0.05, color: '#d5dade' });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(H.x1 - H.x0, H.z1 - H.z0), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set((H.x0 + H.x1) / 2, 0, (H.z0 + H.z1) / 2);

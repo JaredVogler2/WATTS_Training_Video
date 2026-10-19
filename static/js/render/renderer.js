@@ -6,6 +6,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { mergeGeometries, RoomEnvironment } from '../../vendor/three.min.js';
 import { buildFactory } from './factory.js';
+import { buildFloorDecals } from './decals.js';
 import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
 import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighbourJob } from './fixtures.js';
 import { buildTool } from './tools.js';
@@ -32,8 +33,10 @@ export class SceneRenderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // Neutral tone mapping keeps the shirt colours true (red vs orange is how teammates are told
+    // apart); ACES pushed the red toward salmon and the orange toward yellow.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.9;
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
@@ -45,16 +48,57 @@ export class SceneRenderer {
     this.buildMs = performance.now() - t0;
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
+    this.ready = false;
+  }
+
+  /**
+   * Get every shader ready before the first frame — including those of things that only appear
+   * later (drill chips, sealant, QA tags, the flashlight beam, tools in a pouch) — so nothing
+   * stalls mid-test. Shaders compile in parallel without blocking the page where the browser
+   * supports it; then everything is drawn once into a single pixel, so the graphics driver's
+   * own first-use work also happens now.
+   */
+  async prepare() {
+    const t0 = performance.now();
+    const hidden = [];
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    let compiling;
+    try {
+      compiling = this.renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      for (const o of hidden) o.visible = false;
+    }
+    await compiling;
+    this.warmUp();
+    this.prepareMs = performance.now() - t0;
+    this.ready = true;
+  }
+
+  warmUp() {
+    const r = this.renderer;
+    const saved = [];
+    this.scene.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    const autoShadows = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.setScissorTest(true);
+    r.setScissor(0, 0, 1, 1);
+    try {
+      r.render(this.scene, this.camera);
+    } finally {
+      r.setScissorTest(false);
+      r.shadowMap.autoUpdate = autoShadows;
+      for (const [o, visible, culled] of saved) { o.visible = visible; o.frustumCulled = culled; }
+    }
   }
 
   build() {
     const s = this.scene;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.55;
+    s.environmentIntensity = 0.45;
     pmrem.dispose();
-    s.add(new THREE.HemisphereLight('#f4f8ff', '#8d949b', 1.15));
-    const sun = new THREE.DirectionalLight('#fff6e8', 2.4);
+    s.add(new THREE.HemisphereLight('#f4f8ff', '#8d949b', 0.85));
+    const sun = new THREE.DirectionalLight('#fff6e8', 2.6);
     sun.position.set(-8, 30, 16);
     sun.castShadow = this.q.shadows;
     if (this.q.shadows) {
@@ -74,6 +118,7 @@ export class SceneRenderer {
 
     const quality = this.qualityName;
     s.add(mergeStatic(buildFactory(quality)));
+    s.add(buildFloorDecals(this.tl));
     const aircraft = buildAircraft();
     s.add(aircraft);
     s.add(buildWorkpieceBase(this.tl.workpiece));

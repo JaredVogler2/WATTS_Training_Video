@@ -25,7 +25,7 @@
       "checksum": "f3ca23377f516f26c814b288e489d8c7"
     },
     "static/index.html": {
-      "checksum": "eafdf3c39f857f9ac9a2351866beb8d1"
+      "checksum": "d4862a9a4150ac485628b0e64ad721e6"
     },
     "static/css/app.css": {
       "checksum": "f0b73df31ea801ecaaffe2fbc81ee6ac"
@@ -85,10 +85,13 @@
       "checksum": "fc78b15827290922c3a9acadac7a3701"
     },
     "static/js/render/character.js": {
-      "checksum": "638326613338af35b3994641bee1e0fb"
+      "checksum": "e9674729c14b1f2e86859b4d2f88afb0"
+    },
+    "static/js/render/decals.js": {
+      "checksum": "0706127a67d7d776e3434d8edff1c3df"
     },
     "static/js/render/factory.js": {
-      "checksum": "6d89556ae0344d4d38da780208aebf8c"
+      "checksum": "ed1b75505bbac189ba0b90b5e50fb707"
     },
     "static/js/render/fixtures.js": {
       "checksum": "852008d86bcdb3f010446896c885b27e"
@@ -97,7 +100,7 @@
       "checksum": "c807910644192c0233de8a6fd1513717"
     },
     "static/js/render/renderer.js": {
-      "checksum": "709744be5de8fdca51029e58b3473583"
+      "checksum": "faf0cbcd09d1e04eaef4496c550f107e"
     },
     "static/js/render/screens.js": {
       "checksum": "61ff4af57301c663d595bfb89227b372"
@@ -109,7 +112,7 @@
       "checksum": "a114657c629a31cf1a3b9ce60783c58d"
     },
     "static/js/scenarios/common.js": {
-      "checksum": "dceac911f8ffaa1aef3bfd612ab9b171"
+      "checksum": "4b111c0ba76b80f49b56f025da113305"
     },
     "static/js/scenarios/index.js": {
       "checksum": "852598f0f8bf07011139f49478e4676e"
@@ -154,7 +157,7 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "d43cc4927808ac1bfac183a9d143b255"
+      "checksum": "2a2bc435e3c05f5eecf6170964c4fd0f"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"
@@ -163,7 +166,7 @@
       "checksum": "b3fc5f5e1fb66bb4c7e45d1a905627e5"
     },
     "static/vendor/three.min.js": {
-      "checksum": "f2ff7b27afec60ed433fa566637bba51"
+      "checksum": "b8e741924261771d41cfcf79b2c0db22"
     },
     "static/vendor/xlsx.mini.min.js": {
       "checksum": "8fceb25ea7e4effe0c2b378e11d9a1f5"

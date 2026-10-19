@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WATTS Time Study Trainer</title>
-  <meta name="description" content="Animated work scenarios for practising WATTS time studies, with answer keys and automatic grading.">
+  <meta name="description" content="Animated work scenarios for practising WATTS time studies, with answer keys the teacher can map to the WATTS elements in use.">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/app.css">
   <script>
@@ -13,14 +13,31 @@
       .then(function (r) { return r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null; })
       .catch(function () { return null; });
   </script>
+  <!-- modulepreload:start (scripts/preload.mjs) -->
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="js/scenarios/index.js">
+  <link rel="modulepreload" href="js/ui/library.js">
+  <link rel="modulepreload" href="js/ui/guide.js">
+  <link rel="modulepreload" href="js/ui/answerKey.js">
+  <link rel="modulepreload" href="js/ui/dom.js">
+  <link rel="modulepreload" href="js/ui/controls.js">
+  <link rel="modulepreload" href="js/ui/configStore.js">
+  <link rel="modulepreload" href="js/scenarios/level1.js">
+  <link rel="modulepreload" href="js/scenarios/level2.js">
+  <link rel="modulepreload" href="js/scenarios/level3.js">
   <link rel="modulepreload" href="js/core/timeline.js">
   <link rel="modulepreload" href="js/core/mapping.js">
   <link rel="modulepreload" href="js/core/config.js">
   <link rel="modulepreload" href="js/core/catalog.js">
-  <link rel="modulepreload" href="js/ui/answerKey.js">
-  <link rel="modulepreload" href="js/ui/configStore.js">
+  <link rel="modulepreload" href="js/core/format.js">
+  <link rel="modulepreload" href="js/ui/charts.js">
+  <link rel="modulepreload" href="js/core/grade.js">
+  <link rel="modulepreload" href="js/core/layout.js">
+  <link rel="modulepreload" href="js/scenarios/common.js">
+  <link rel="modulepreload" href="js/core/poses.js">
+  <link rel="modulepreload" href="js/core/path.js">
+  <link rel="modulepreload" href="js/core/vec.js">
+  <!-- modulepreload:end -->
 </head>
 <body>
   <header class="topbar">

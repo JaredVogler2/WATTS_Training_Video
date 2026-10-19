@@ -156,7 +156,10 @@ export function renderPlayer(root, tl, opts = {}) {
     r.director.onUserTakeover = () => syncCam();
     if (!minimap) minimap = new Minimap(mapCanvas, tl);
     resize();
-    loading.remove();
+    loading.textContent = 'Preparing the 3D scene…';
+    if (!loading.isConnected) stage.append(loading);
+    const mine = r;
+    mine.prepare().catch((err) => { console.error(err); mine.ready = true; }).finally(() => { if (r === mine) loading.remove(); });
     return true;
   }
   /** Recreate the renderer (a WebGL context keeps its antialias setting, so use a new canvas). */
@@ -290,7 +293,7 @@ export function renderPlayer(root, tl, opts = {}) {
 
   function frame() {
     raf = requestAnimationFrame(frame);
-    if (!r) return;
+    if (!r || !r.ready) return;
     let t = clock.now();
     if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
     r.setTime(t);

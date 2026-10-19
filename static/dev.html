@@ -10,6 +10,7 @@ const tl = getTimeline(q.get('scn') || 'level-1');
 const canvas = document.getElementById('c');
 const r = new SceneRenderer(canvas, tl, { quality: q.get('quality') || 'medium' });
 r.resize(canvas.clientWidth, canvas.clientHeight);
+await r.prepare();
 window.__dev = { r, tl, show(t, shot) { if (shot) { r.director.setMode('free'); r.director.preset(shot, t); } r.setTime(t); r.render(); return true; } };
 const t = parseFloat(q.get('t') || '0');
 window.__dev.show(t, q.get('shot'));

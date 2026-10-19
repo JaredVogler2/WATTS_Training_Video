@@ -9,12 +9,15 @@
     "test:e2e": "playwright test --config playwright.config.mjs",
     "lint": "eslint .",
     "manifest": "python3 scripts/write_manifest.py",
-    "serve": "python3 app.py"
+    "serve": "python3 app.py",
+    "vendor": "node scripts/build-vendor.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@playwright/test": "^1.56.1",
+    "esbuild": "^0.25.10",
     "eslint": "^9.39.1",
-    "globals": "^16.5.0"
+    "globals": "^16.5.0",
+    "three": "^0.186.1"
   }
 }
