@@ -8,6 +8,8 @@ import { LEAN, LEAN_ORDER, CATALOG } from '../core/catalog.js';
 import { mmss, pct } from '../core/format.js';
 import { leanStackedBar, gantt, stackedRows, hbars, compareLean, scoreRing, tipValue, tipKey, tipLine, hideTip } from './charts.js';
 import { parseWorkbookRows, gradeStudy, sampleStudy } from '../core/grade.js';
+import { activeGrading } from '../scenarios/index.js';
+import { describeSource, isPreviewing } from './configStore.js';
 
 const REVEAL_KEY = 'watts-trainer.revealed';
 
@@ -43,7 +45,8 @@ export function renderAnswerKey(root, tl, { reveal = false } = {}) {
       h('div', { class: 'meta' },
         h('span', {}, 'SOI ', h('b', { text: tl.soi })), h('span', {}, 'Line ', h('b', { text: tl.line })),
         h('span', {}, 'Primary ', h('b', { text: `${tl.actors[tl.primary].name} (${tl.actors[tl.primary].shirtName.toLowerCase()})` })),
-        h('span', {}, 'Times are seconds from START'))),
+        h('span', {}, 'Times are seconds from START'),
+        h('span', { class: isPreviewing() ? 'key-src preview' : 'key-src' }, 'Key settings ', h('b', { text: describeSource({ short: true }) }), ' ', h('a', { class: 'no-print', href: `#/config/elements/${tl.id}`, text: 'configure' })))),
     h('div', { class: 'row no-print' },
       h('a', { class: 'btn primary', href: `#/play/${tl.id}?mode=review` }, 'Watch with answers'),
       h('a', { class: 'btn', href: `#/play/${tl.id}?mode=test` }, 'Retake test'),
@@ -120,7 +123,7 @@ export function renderAnswerKey(root, tl, { reveal = false } = {}) {
         e.detail ? h('div', { class: 'el-detail', text: e.detail }) : null,
         e.note ? h('div', { class: 'el-note', text: e.note }) : null),
       h('td', { class: 'watts-btn' }, h('span', { class: 'cat', text: e.category }), h('b', { text: e.task })),
-      h('td', {}, h('span', { class: `lean ${e.lean}`, text: e.lean })),
+      h('td', {}, h('span', { class: `lean ${e.lean}`, text: e.lean }), e.leanOverridden ? h('div', { class: 'el-detail', text: `WATTS records this button as ${e.catalogLean}` }) : null),
       h('td', { class: 'num', text: mmss(e.t0, true) }),
       h('td', { class: 'num', text: mmss(e.t1, true) }),
       h('td', { class: 'num' }, h('div', { class: 'durbar' }, h('span', { text: `${e.dur.toFixed(1)} s` }), h('i', { style: { width: `${Math.max(3, (e.dur / maxDur) * 90)}px`, background: LEAN[e.lean].color } }))),
@@ -294,7 +297,7 @@ function gradingSection(tl) {
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handle(e.dataTransfer.files[0]); });
 
   function show(elements, source, warnings, offset = null) {
-    const g = gradeStudy(tl, elements, { offset });
+    const g = gradeStudy(tl, elements, { offset, settings: activeGrading() });
     status.textContent = `Graded: ${source} — ${g.rawCount} elements recorded${g.studyCount !== g.rawCount ? ` (${g.studyCount} after merging repeated taps)` : ''}.`;
     out.replaceChildren(renderGrade(tl, g, warnings, (o) => show(elements, source, warnings, o)));
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -303,35 +306,41 @@ function gradingSection(tl) {
 }
 
 function renderGrade(tl, g, warnings, regrade) {
+  const S = g.settings;
+  const wsum = S.weights.lean + S.weights.elements + S.weights.boundaries;
+  const share = (k) => Math.round((100 * S.weights[k]) / wsum);
   const wrap = h('div', { class: 'stack', style: { marginTop: '18px' } });
-  const stat = (label, value) => h('div', {}, h('div', { class: 'l', text: label, style: { fontSize: '13px', color: 'var(--text-3)' } }), h('div', { text: value, style: { fontSize: '20px', fontWeight: '600' } }));
-  const offset = h('input', { type: 'range', min: -20, max: 20, step: 0.5, value: g.offset, 'aria-label': 'Start offset in seconds', style: { width: '220px' } });
+  const stat = (label, value, note) => h('div', {}, h('div', { class: 'l', text: label, style: { fontSize: '13px', color: 'var(--text-3)' } }), h('div', { text: value, style: { fontSize: '20px', fontWeight: '600' } }), note ? h('div', { class: 'el-detail', text: note }) : null);
+  const range = Math.max(20, S.alignRange);
+  const offset = h('input', { type: 'range', min: -range, max: range, step: 0.5, value: g.offset, 'aria-label': 'Start offset in seconds', style: { width: '220px' } });
   offset.addEventListener('change', () => regrade(Number(offset.value)));
+  const parts = [
+    S.weights.lean ? `${share('lean')}% lean agreement` : null,
+    S.weights.elements ? `${share('elements')}% element matches` : null,
+    S.weights.boundaries ? `${share('boundaries')}% element-change timing (±${S.boundaryTolerance} s)` : null,
+  ].filter(Boolean);
   wrap.append(h('div', { class: 'score' }, scoreRing(g.score),
     h('div', { class: 'stack', style: { gap: '10px' } },
       h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' } },
         stat('Lean agreement (by time)', pct(g.leanAgreement, 0)),
-        stat('Elements matched', `${g.counts.exact + g.counts.accepted} / ${g.keyCount}`),
-        stat('Avg boundary error', g.meanAbsStart == null ? '—' : `${g.meanAbsStart.toFixed(1)} s`),
+        stat('Elements matched', `${g.counts.exact + g.counts.accepted} / ${g.keyCount}`, g.counts.lumped || g.counts.missed ? `${g.counts.lumped} lumped · ${g.counts.missed} missed` : null),
+        stat('Element changes caught', `${g.changes.matched} / ${g.changes.total}`, g.changes.extra ? `${g.changes.extra} extra tap${g.changes.extra > 1 ? 's' : ''}` : null),
+        stat('Avg change timing', g.changes.meanAbsErr == null ? '—' : `${g.changes.meanAbsErr.toFixed(1)} s`),
         stat('Your flow time', mmss(g.totals.youTotal))),
       h('div', { class: 'row', style: { fontSize: '13px', color: 'var(--text-2)' } },
         h('span', { text: `Aligned by ${g.offset >= 0 ? '+' : ''}${g.offset.toFixed(1)} s (your first tap vs START)` }), offset),
-      h('p', { class: 'sub', style: { margin: 0 }, text: 'Score = 50% lean agreement + 30% element matches + 20% boundary timing (within ±4 s).' }))));
+      h('p', { class: 'sub', style: { margin: 0 }, text: `Score = ${parts.join(' + ')}. Graded with: ${describeSource()}.` }))));
   if (warnings && warnings.length) wrap.append(h('ul', { class: 'warnings' }, warnings.slice(0, 6).map((w) => h('li', { text: w }))));
 
-  // Sequence comparison
+  // Sequence comparison (the trainee's elements already moved onto the key's clock)
   const seqWrap = h('div', { class: 'table-wrap' });
   const key = { label: 'Answer key', sub: `${g.keyCount} elements`, bars: tl.elements.map((e) => ({ t0: e.t0, t1: e.t1, color: LEAN[e.lean].color, label: String(e.seq), tip: () => [tipValue(`#${e.seq} ${e.task}`), tipKey(LEAN[e.lean].color, `${e.lean} · ${e.dur.toFixed(1)} s`)] })) };
   const you = { label: 'Your study', sub: `${g.studyCount} elements`, bars: [] };
-  // Every trainee element once (matched ones and extras), already aligned to the key's clock.
-  const mine = new Map();
-  for (const r of g.results) if (r.studyIdx != null) mine.set(r.studyIdx, { task: r.task, lean: r.lean, t0: r.t0, dur: r.dur });
-  for (const e of g.extra) mine.set(e.idx, { task: e.task, lean: e.lean, t0: e.t0, dur: e.dur });
-  for (const r of mine.values()) {
-    const t0 = Math.max(0, r.t0), t1 = Math.min(tl.duration, r.t0 + r.dur);
+  for (const r of g.aligned) {
+    const t0 = Math.max(0, r.t0), t1 = Math.min(tl.duration, r.t1);
     if (t1 <= t0) continue;
     const color = LEAN[r.lean] ? LEAN[r.lean].color : '#999';
-    you.bars.push({ t0, t1, color, tip: () => [tipValue(r.task), tipKey(color, `${r.lean} · ${r.dur.toFixed(1)} s · starts ${mmss(r.t0, true)}`)] });
+    you.bars.push({ t0, t1, color, tip: () => [tipValue(r.task), tipKey(color, `${r.lean} · ${r.dur.toFixed(1)} s · starts ${mmss(r.t0, true)}${r.merged ? ` · ${r.merged} taps` : ''}`)] });
   }
   seqWrap.append(gantt({ rows: [key, you], t0: 0, t1: tl.duration, width: 1100, rowH: 24 }));
   wrap.append(h('div', {}, h('h3', { text: 'Sequence: answer key vs your study', style: { margin: '0 0 6px', fontSize: '16px' } }), seqWrap));
@@ -350,18 +359,20 @@ function renderGrade(tl, g, warnings, regrade) {
     h('div', { class: 'table-wrap' }, leanTable)));
 
   // Element-by-element
-  const label = { exact: 'Exact', accepted: 'Accepted', 'same-lean': 'Same lean, other task', wrong: 'Wrong task', missed: 'Missed / lumped' };
+  const label = { exact: 'Exact', accepted: 'Accepted', 'same-lean': 'Right lean, other task', wrong: 'Wrong task', lumped: 'Lumped with a neighbour', missed: 'Missed' };
+  const credit = { exact: 100, accepted: S.credits.accepted, 'same-lean': S.credits.sameLean, lumped: S.credits.lumped, wrong: 0, missed: 0 };
   wrap.append(h('div', {}, h('h3', { text: 'Element by element', style: { margin: '0 0 6px', fontSize: '16px' } }),
     h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, h('th', { class: 'num', text: '#' }), h('th', { text: 'Element' }), h('th', { text: 'Expected' }), h('th', { text: 'You tapped' }), h('th', { text: 'Result' }), h('th', { class: 'num', text: 'Start error' }), h('th', { class: 'num', text: 'Key / yours' }))),
+      h('thead', {}, h('tr', {}, h('th', { class: 'num', text: '#' }), h('th', { text: 'Element' }), h('th', { text: 'Expected' }), h('th', { text: 'You tapped' }), h('th', { text: 'Result' }), h('th', { class: 'num', text: 'Change timing' }), h('th', { class: 'num', text: 'Key / yours' }))),
       h('tbody', {}, g.results.map((r) => h('tr', {},
         h('td', { class: 'num', text: String(r.seq) }),
         h('td', { text: r.element }),
         h('td', {}, h('b', { text: r.keyTask }), ' ', h('span', { class: `lean ${r.keyLean}`, text: r.keyLean })),
         h('td', {}, r.task ? h('span', {}, r.task, ' ', h('span', { class: `lean ${r.lean}`, text: r.lean })) : '—'),
-        h('td', {}, h('span', { class: `st ${r.status}`, text: label[r.status] }), r.lumped ? h('div', { class: 'el-detail', text: 'Lumped with a neighbouring element' }) : null),
-        h('td', { class: 'num', text: r.startErr == null ? '—' : `${r.startErr >= 0 ? '+' : '−'}${Math.abs(r.startErr).toFixed(1)} s` }),
-        h('td', { class: 'num', text: `${r.keyDur.toFixed(1)} / ${r.dur == null ? '—' : r.dur.toFixed(1)} s` }))))))));
-  if (g.extra.length) wrap.append(h('p', { class: 'sub', text: `Extra elements in your study that match nothing in the key: ${g.extra.map((e) => `${e.task} at ${mmss(e.t0 - g.offset)}`).join(', ')}.` }));
+        h('td', {}, h('span', { class: `st ${r.status}`, text: label[r.status] }),
+          r.status === 'exact' && r.coverage >= 0.9 ? null : h('div', { class: 'el-detail', text: [r.status === 'exact' ? '' : `${Math.round(credit[r.status])}% credit`, r.coverage < 0.9 ? `${pct(Math.min(1, r.coverage), 0)} recorded` : ''].filter(Boolean).join(' · ') })),
+        h('td', { class: 'num', text: r.seq === 1 ? (r.startErr == null ? '—' : `${r.startErr >= 0 ? '+' : '−'}${Math.abs(r.startErr).toFixed(1)} s`) : r.changeMatched ? `${r.startErr >= 0 ? '+' : '−'}${Math.abs(r.startErr).toFixed(1)} s` : 'not tapped' }),
+        h('td', { class: 'num', text: `${r.keyDur.toFixed(1)} / ${r.yourDur == null ? '—' : r.yourDur.toFixed(1)} s` }))))))));
+  if (g.extra.length) wrap.append(h('p', { class: 'sub', text: `Extra elements in your study that match nothing in the key: ${g.extra.map((e) => `${e.task} at ${mmss(e.t0)}`).join(', ')} (video clock).` }));
   return wrap;
 }

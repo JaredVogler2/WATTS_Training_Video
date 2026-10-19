@@ -136,6 +136,8 @@ function buildTimeline(scn, times) {
   tl.sfx.sort((a, b) => a.t - b.t);
   tl.screen.sort((a, b) => a.t - b.t);
 
+  // The script's own element list; the configuration layer (mapping.js) derives `elements`.
+  tl.baseElements = tl.elements;
   tl.phases = phaseSummary(tl.elements);
   tl.mechanics = mechanicsSummary(tl, scn);
   tl.totals = leanTotals(tl.elements);
@@ -575,7 +577,7 @@ export function leanTotals(elements) {
   return { ...out, total, pct: Object.fromEntries(LEAN_ORDER.map((k) => [k, total ? out[k] / total : 0])) };
 }
 
-function phaseSummary(elements) {
+export function phaseSummary(elements) {
   const phases = [];
   for (const e of elements) {
     let p = phases[phases.length - 1];

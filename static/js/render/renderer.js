@@ -40,7 +40,9 @@ export class SceneRenderer {
     this.scene.background = new THREE.Color('#cdd6e0');
     this.scene.fog = new THREE.Fog('#cdd6e0', 55, 150);
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 320);
+    const t0 = performance.now();
     this.build();
+    this.buildMs = performance.now() - t0;
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
   }

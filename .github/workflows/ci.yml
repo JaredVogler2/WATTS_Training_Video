@@ -24,10 +24,10 @@ jobs:
         run: npm test
       - name: Posit manifest is up to date
         run: python scripts/write_manifest.py --check
-      - name: Flask app serves the trainer
+      - name: Flask app (static serving, configuration API)
         run: |
           pip install -r requirements.txt
-          python -c "from app import app; c = app.test_client(); r = c.get('/'); assert r.status_code == 200 and b'WATTS' in r.data; j = c.get('/js/main.js'); assert 'javascript' in j.content_type, j.content_type; print('ok')"
+          python -m unittest discover -s tests/python -v
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests

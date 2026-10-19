@@ -1,9 +1,11 @@
 /**
  * WATTS task catalog — 9 categories × 8 tasks, with the lean type fixed per task.
  *
- * Mirrors `CATALOG` in WATTS `templates/perform_study.html` exactly. WATTS does not let the
- * analyst override a task's lean type, so every answer-key element below maps to one of these
- * buttons and inherits its lean type. Keep this file in sync if the WATTS catalog changes.
+ * `CATALOG` mirrors `CATALOG` in WATTS `templates/perform_study.html` exactly; scenario scripts are
+ * written against it. WATTS does not let the analyst override a task's lean type, so every
+ * answer-key element maps to one of these buttons and inherits its lean type. If WATTS changes its
+ * buttons, the catalogue can be edited in the configuration panel (`setActiveCatalog`) without
+ * touching code; the answer keys and the grader then use the active catalogue.
  */
 
 // Colours follow the WATTS perform-study lean colours (--ps-va, --ps-nvan, --ps-nvaw, --ps-nvad), with VA and
@@ -61,16 +63,18 @@ export const CATALOG = [
   ] },
 ];
 
-/** task name → { task, category, lean } */
-export const TASKS = new Map();
-for (const cat of CATALOG) {
-  for (const [task, lean] of cat.tasks) TASKS.set(task, { task, category: cat.name, lean });
+/** The default catalogue as editable data: [{ name, tasks: [{ name, lean }] }]. */
+export function defaultCatalogList() {
+  return CATALOG.map((c) => ({ name: c.name, tasks: c.tasks.map(([name, lean]) => ({ name, lean })) }));
 }
 
-export function lookupTask(name) {
-  const t = TASKS.get(name);
-  if (!t) throw new Error(`Unknown WATTS task "${name}" — it must match a button in the WATTS catalog`);
-  return t;
+/** Index a catalogue list: { list, tasks: Map(name → { task, category, lean }), normalized }. */
+export function catalogIndex(list) {
+  if (!list || !list.length) list = defaultCatalogList();
+  const tasks = new Map();
+  for (const cat of list) for (const t of cat.tasks) if (t.name && !tasks.has(t.name)) tasks.set(t.name, { task: t.name, category: cat.name, lean: t.lean });
+  const normalized = new Map([...tasks.keys()].map((k) => [normalizeTaskName(k), k]));
+  return { list, tasks, normalized };
 }
 
 /** Loose match used when reading a trainee's WATTS export (case/spacing/punctuation-insensitive). */
@@ -78,11 +82,40 @@ export function normalizeTaskName(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
-const NORMALIZED = new Map([...TASKS.keys()].map((k) => [normalizeTaskName(k), k]));
+const DEFAULT_INDEX = catalogIndex(defaultCatalogList());
 
+/** task name → { task, category, lean } in the built-in WATTS catalogue (what scenarios are authored against). */
+export const TASKS = DEFAULT_INDEX.tasks;
+
+/** Strict lookup in the built-in catalogue — used when compiling scenario scripts. */
+export function lookupTask(name) {
+  const t = TASKS.get(name);
+  if (!t) throw new Error(`Unknown WATTS task "${name}" — it must match a button in the WATTS catalog`);
+  return t;
+}
+
+// ── Active catalogue (may be replaced from the configuration panel) ─────────────────────────────
+
+let ACTIVE = DEFAULT_INDEX;
+
+/** Replace the active catalogue (null restores the built-in WATTS catalogue). */
+export function setActiveCatalog(list) {
+  ACTIVE = list && list.length ? catalogIndex(list) : DEFAULT_INDEX;
+}
+
+export function activeCatalog() {
+  return ACTIVE;
+}
+
+/** Exact lookup in the active catalogue; null when the task is not a button there. */
+export function taskInfo(name) {
+  return ACTIVE.tasks.get(name) || null;
+}
+
+/** Loose lookup in the active catalogue (for names typed by people or read from exports). */
 export function findTask(name) {
-  const key = NORMALIZED.get(normalizeTaskName(name));
-  return key ? TASKS.get(key) : null;
+  const key = ACTIVE.normalized.get(normalizeTaskName(name));
+  return key ? ACTIVE.tasks.get(key) : null;
 }
 
 export function normalizeLean(code) {

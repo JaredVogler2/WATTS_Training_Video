@@ -161,16 +161,14 @@ export function renderPlayer(root, tl, opts = {}) {
   }
   /** Recreate the renderer (a WebGL context keeps its antialias setting, so use a new canvas). */
   function rebuild() {
-    const t = clock.now();
+    // The study clock keeps running while the scene is rebuilt: a test in progress must not lose
+    // the rebuild time (the clock follows the wall clock, not the renderer).
     const camMode = r ? r.director.mode : 'director';
     if (r) r.dispose();
     const fresh = h('canvas', { 'aria-label': `3D animation: ${tl.title}` });
     canvasEl.replaceWith(fresh);
     canvasEl = fresh;
-    if (createRenderer()) {
-      seek(t);
-      setCam(camMode === 'follow' ? 'free' : camMode);
-    }
+    if (createRenderer()) setCam(camMode === 'follow' ? 'free' : camMode);
   }
   const ro = new ResizeObserver(() => resize());
   ro.observe(stage);
@@ -285,6 +283,7 @@ export function renderPlayer(root, tl, opts = {}) {
   // ── Frame loop ───────────────────────────────────────
   let lastCur = -2;
   let ended = false;
+  let firstFrameMarked = false;
   let scrubbing = false;
   range.addEventListener('input', () => { scrubbing = true; seek(Number(range.value)); });
   range.addEventListener('change', () => { scrubbing = false; });
@@ -296,6 +295,7 @@ export function renderPlayer(root, tl, opts = {}) {
     if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
     r.setTime(t);
     r.render();
+    if (!firstFrameMarked) { firstFrameMarked = true; performance.mark('trainer:first-frame'); }
     const samples = r.samples;
     // FPS watchdog: on "auto" quality, drop to low on machines that cannot keep ~22 fps.
     const now = performance.now();

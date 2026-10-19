@@ -7,6 +7,20 @@
   <meta name="description" content="Animated work scenarios for practising WATTS time studies, with answer keys and automatic grading.">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Start loading the published configuration while the app's modules download.
+    window.__trainerConfig = fetch('api/config', { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null; })
+      .catch(function () { return null; });
+  </script>
+  <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/scenarios/index.js">
+  <link rel="modulepreload" href="js/core/timeline.js">
+  <link rel="modulepreload" href="js/core/mapping.js">
+  <link rel="modulepreload" href="js/core/config.js">
+  <link rel="modulepreload" href="js/core/catalog.js">
+  <link rel="modulepreload" href="js/ui/answerKey.js">
+  <link rel="modulepreload" href="js/ui/configStore.js">
 </head>
 <body>
   <header class="topbar">
@@ -17,8 +31,10 @@
     <nav class="topnav" aria-label="Main">
       <a href="#/" data-nav="library">Scenarios</a>
       <a href="#/guide" data-nav="guide">How to use</a>
+      <a href="#/config" data-nav="config">Configuration</a>
     </nav>
   </header>
+  <div id="banner" class="banner" role="status" hidden></div>
   <main id="view" tabindex="-1"></main>
   <noscript><p class="noscript">This trainer needs JavaScript and WebGL.</p></noscript>
   <script type="module" src="js/main.js"></script>

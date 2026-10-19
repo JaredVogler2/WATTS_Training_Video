@@ -8,6 +8,7 @@
  * automatically.
  */
 import { findTask, normalizeLean, LEAN_ORDER } from './catalog.js';
+import { normalizeGrading } from './config.js';
 
 const HEADERS = {
   task: ['taskname', 'task', 'element2', 'subtask'],
@@ -111,7 +112,7 @@ export function mergeRepeats(elements) {
 
 const accepts = (k, task, lean) => k.task === task || k.alt.some((a) => a.task === task) || (k.altLean || []).includes(lean);
 
-function leanAt(list, t) {
+function elementAt(list, t) {
   for (const e of list) if (t >= e.t0 && t < e.t1) return e;
   return null;
 }
@@ -124,7 +125,7 @@ function agreement(key, study, offset, dt = 0.1) {
   for (const k of key) {
     for (let t = k.t0 + dt / 2; t < k.t1; t += dt) {
       while (j < shifted.length - 1 && shifted[j].t1 <= t) j++;
-      let e = shifted[j] && t >= shifted[j].t0 && t < shifted[j].t1 ? shifted[j] : leanAt(shifted, t);
+      const e = shifted[j] && t >= shifted[j].t0 && t < shifted[j].t1 ? shifted[j] : elementAt(shifted, t);
       n++;
       if (!e) continue;
       if (e.lean === k.lean) lean++;
@@ -142,7 +143,6 @@ export function bestOffset(key, study, range = 20) {
     const score = a.lean * 0.6 + a.task * 0.4 - Math.abs(o) * 0.0005;
     if (score > best.score) best = { offset: o, score };
   }
-  // refine
   const base = best.offset;
   for (let o = base - 0.5; o <= base + 0.5 + 1e-9; o += 0.1) {
     const a = agreement(key, study, o, 0.1);
@@ -152,43 +152,130 @@ export function bestOffset(key, study, range = 20) {
   return best.offset;
 }
 
+const overlap = (a, b) => Math.max(0, Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0));
+
 /**
- * Grade a parsed study against a compiled timeline. Returns per-element results, lean totals,
- * agreement metrics and an overall 0–100 score with its components.
+ * Pair the key's element changes with the trainee's taps: the in-order (non-crossing) matching
+ * within ±tol that earns the most credit (1 on time, ½ at the limit). Greedy nearest-first pairing
+ * would let one late tap steal the next change after a short element.
  */
-export function gradeStudy(tl, elements, { offset = null } = {}) {
+function matchChanges(keyB, trB, tol) {
+  const n = keyB.length, m = trB.length;
+  const dp = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  const how = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1)); // 0 skip change · 1 skip tap · 2 pair
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= m; j++) {
+      if (!i && !j) continue;
+      let best = -Infinity, c = 0;
+      if (i && dp[i - 1][j] > best) { best = dp[i - 1][j]; c = 0; }
+      if (j && dp[i][j - 1] > best) { best = dp[i][j - 1]; c = 1; }
+      if (i && j) {
+        const d = trB[j - 1].t - keyB[i - 1].t;
+        if (Math.abs(d) <= tol) { const v = dp[i - 1][j - 1] + 1 - Math.abs(d) / (2 * tol) + 1e-3; if (v > best) { best = v; c = 2; } }
+      }
+      dp[i][j] = best;
+      how[i][j] = c;
+    }
+  }
+  const kMatch = new Map(), tUsed = new Set();
+  for (let i = n, j = m; i > 0 || j > 0;) {
+    const c = how[i][j];
+    if (c === 2) { kMatch.set(keyB[i - 1].i, trB[j - 1].t - keyB[i - 1].t); tUsed.add(trB[j - 1].j); i--; j--; }
+    else if (c === 0) i--;
+    else j--;
+  }
+  return { kMatch, tUsed };
+}
+
+/** The element of `list` that overlaps `k` the most (null when none does). */
+function mainOf(k, list) {
+  let best = null, bestOv = 0;
+  for (const e of list) { const ov = overlap(k, e); if (ov > bestOv) { best = e; bestOv = ov; } }
+  return best;
+}
+
+/**
+ * Grade a parsed study against a timeline (the configured answer key in `tl.elements`).
+ *
+ *   1. Lean agreement   share of the key's time where the trainee's lean type matches.
+ *   2. Elements         for each key element, the task the trainee recorded for most of it:
+ *                       exact button, accepted alternate, same lean, wrong, missed (too little of
+ *                       it recorded) or lumped (recorded as part of a neighbouring element).
+ *   3. Element changes  each change between key elements must have a trainee tap within ±tolerance;
+ *                       full credit on time, half at the limit; extra taps that match no change
+ *                       count against it (re-tapping the same task can be ignored).
+ *
+ * `settings` are the grading rules from the configuration (see DEFAULT_GRADING in config.js).
+ */
+export function gradeStudy(tl, elements, { offset = null, settings = null } = {}) {
+  const S = normalizeGrading(settings);
   const key = tl.elements;
-  const study = mergeRepeats(elements);
-  const off = offset == null ? bestOffset(key, study) : offset;
+  const raw = [...elements].sort((a, b) => a.t0 - b.t0);
+  const study = mergeRepeats(raw);
+  const off = offset == null ? bestOffset(key, study, S.alignRange) : offset;
+  const shiftedRaw = raw.map((e, i) => ({ ...e, idx: i, t0: e.t0 + off, t1: e.t1 + off }));
   const shifted = study.map((e, i) => ({ ...e, idx: i, t0: e.t0 + off, t1: e.t1 + off }));
   const ag = agreement(key, study, off);
+  const tol = S.boundaryTolerance;
 
-  const used = new Map();
-  const results = key.map((k) => {
-    let best = null, bestOv = 0;
+  // ── Element changes (boundaries) ──
+  const keyB = key.slice(0, -1).map((k, i) => ({ i, t: k.t1 }));
+  const trB = [];
+  for (let j = 0; j < shiftedRaw.length - 1; j++) {
+    const a = shiftedRaw[j], b = shiftedRaw[j + 1];
+    trB.push({ j, t: b.t0 > a.t1 + 0.05 ? b.t0 : a.t1, soft: S.ignoreRepeatTaps && a.task === b.task });
+  }
+  const { kMatch, tUsed } = matchChanges(keyB, trB, tol);
+  const keyStart = key.length ? key[0].t0 : 0, keyEnd = key.length ? key[key.length - 1].t1 : 0;
+  const extraTaps = trB.filter((tb) => !tUsed.has(tb.j) && !tb.soft && tb.t > keyStart + tol && tb.t < keyEnd - tol);
+  const boundaryCredit = keyB.reduce((s, kb) => s + (kMatch.has(kb.i) ? Math.max(0, 1 - Math.abs(kMatch.get(kb.i)) / (2 * tol)) : 0), 0);
+  const boundaryScore = keyB.length ? boundaryCredit / (keyB.length + 0.5 * extraTaps.length) : 1;
+
+  // ── Elements ──
+  const results = key.map((k, i) => {
+    const byTask = new Map();
+    let covered = 0;
     for (const e of shifted) {
-      const ov = Math.min(k.t1, e.t1) - Math.max(k.t0, e.t0);
-      if (ov > bestOv) { bestOv = ov; best = e; }
+      const ov = overlap(k, e);
+      if (ov <= 0) continue;
+      covered += ov;
+      const cur = byTask.get(e.task) || { time: 0, lean: e.lean, task: e.task };
+      cur.time += ov;
+      byTask.set(e.task, cur);
     }
-    const cover = bestOv / k.dur;
+    const dom = [...byTask.values()].sort((a, b) => b.time - a.time)[0] || null;
+    const coverage = covered / k.dur;
     let status = 'missed';
-    if (best && cover >= 0.4) {
-      if (best.task === k.task) status = 'exact';
-      else if (accepts(k, best.task, best.lean)) status = 'accepted';
-      else if (best.lean === k.lean) status = 'same-lean';
+    if (dom && coverage * 100 >= S.minCoverage) {
+      if (dom.task === k.task) status = 'exact';
+      else if (accepts(k, dom.task, dom.lean)) status = 'accepted';
+      else if (dom.lean === k.lean) status = 'same-lean';
       else status = 'wrong';
     }
-    // A trainee element that best matches two key elements means they were lumped together.
-    if (best && status !== 'missed') used.set(best.idx, (used.get(best.idx) || 0) + 1);
-    const startErr = best && status !== 'missed' ? best.t0 - k.t0 : null;
+    // Lumped: no tap separates this element from a neighbour — the single tap covering it is the
+    // neighbour's (taps are taken before repeats merge, so re-tapping the same button is not lumping).
+    if (status !== 'exact' && status !== 'accepted') {
+      const tap = mainOf(k, shiftedRaw);
+      for (const nb of [key[i - 1], key[i + 1]]) {
+        if (!tap || !nb) continue;
+        if (overlap(nb, tap) >= 0.5 * nb.dur && accepts(nb, tap.task, tap.lean)) { status = 'lumped'; break; }
+      }
+    }
+    const main = mainOf(k, shifted);
+    const startErr = i === 0 ? (shifted.length ? shifted[0].t0 - k.t0 : null) : (kMatch.has(i - 1) ? kMatch.get(i - 1) : null);
     return {
-      seq: k.seq, element: k.element, keyTask: k.task, keyLean: k.lean, keyT0: k.t0, keyDur: k.dur,
-      task: best ? best.task : null, lean: best ? best.lean : null, t0: best ? best.t0 : null, dur: best ? best.dur : null,
-      cover, status, startErr, studyIdx: best ? best.idx : null,
+      seq: k.seq, id: k.id, element: k.element, keyTask: k.task, keyLean: k.lean, keyT0: k.t0, keyDur: k.dur,
+      task: dom ? dom.task : null, lean: dom ? dom.lean : null, recorded: covered, coverage, status, startErr,
+      studyIdx: main ? main.idx : null, yourT0: main ? main.t0 : null, yourDur: main ? main.dur : null,
+      changeMatched: i === 0 ? true : kMatch.has(i - 1),
     };
   });
-  for (const r of results) if (r.studyIdx != null && used.get(r.studyIdx) > 1 && r.status !== 'missed') r.lumped = true;
-  const extra = shifted.filter((e) => !results.some((r) => r.studyIdx === e.idx) && e.dur >= 1.5);
+  const credit = { exact: 1, accepted: S.credits.accepted / 100, 'same-lean': S.credits.sameLean / 100, lumped: S.credits.lumped / 100, wrong: 0, missed: 0 };
+  const elementScore = results.length ? results.reduce((s, r) => s + credit[r.status], 0) / results.length : 0;
+
+  // Trainee elements that are not the main recording of any key element.
+  const dominant = new Set(results.map((r) => r.studyIdx).filter((v) => v != null));
+  const extra = shifted.filter((e) => !dominant.has(e.idx) && e.dur >= 1.5);
 
   const totalsKey = Object.fromEntries(LEAN_ORDER.map((l) => [l, 0]));
   const totalsYou = Object.fromEntries(LEAN_ORDER.map((l) => [l, 0]));
@@ -197,25 +284,26 @@ export function gradeStudy(tl, elements, { offset = null } = {}) {
   const keyTotal = key.reduce((s, k) => s + k.dur, 0);
   const youTotal = study.reduce((s, e) => s + e.dur, 0);
 
-  const pts = { exact: 1, accepted: 1, 'same-lean': 0.5, wrong: 0, missed: 0 };
-  const elementScore = results.reduce((s, r) => s + pts[r.status], 0) / results.length;
-  const timed = results.filter((r) => r.startErr != null);
-  const boundaryScore = timed.length ? timed.reduce((s, r) => s + Math.max(0, 1 - Math.abs(r.startErr) / 4), 0) / results.length : 0;
-  const score = Math.round(100 * (0.5 * ag.lean + 0.3 * elementScore + 0.2 * boundaryScore));
-  const meanAbsStart = timed.length ? timed.reduce((s, r) => s + Math.abs(r.startErr), 0) / timed.length : null;
+  const w = S.weights;
+  const wsum = w.lean + w.elements + w.boundaries;
+  const score = Math.round((100 * (w.lean * ag.lean + w.elements * elementScore + w.boundaries * boundaryScore)) / wsum);
+  const matchedErrs = [...kMatch.values()];
   return {
-    offset: off, score, leanAgreement: ag.lean, taskAgreement: ag.task, elementScore, boundaryScore, meanAbsStart,
-    results, extra, studyCount: study.length, rawCount: elements.length, keyCount: key.length,
+    offset: off, score, settings: S,
+    leanAgreement: ag.lean, taskAgreement: ag.task, elementScore, boundaryScore,
+    changes: { total: keyB.length, matched: kMatch.size, extra: extraTaps.length, meanAbsErr: matchedErrs.length ? matchedErrs.reduce((s, d) => s + Math.abs(d), 0) / matchedErrs.length : null },
+    results, extra, extraTaps, aligned: shifted, studyCount: study.length, rawCount: raw.length, keyCount: key.length,
     totals: { key: totalsKey, you: totalsYou, keyTotal, youTotal },
-    counts: Object.fromEntries(['exact', 'accepted', 'same-lean', 'wrong', 'missed'].map((s) => [s, results.filter((r) => r.status === s).length])),
+    counts: Object.fromEntries(['exact', 'accepted', 'same-lean', 'lumped', 'wrong', 'missed'].map((st) => [st, results.filter((r) => r.status === st).length])),
   };
 }
 
 /**
  * A plausible trainee study generated from the key (reaction delays, one or two slips), used to
- * demonstrate grading without a real export. Deterministic for a given seed.
+ * demonstrate grading without a real export. Deterministic for a given seed. `lookup` resolves
+ * button names (the active catalogue by default).
  */
-export function sampleStudy(tl, seed = 7) {
+export function sampleStudy(tl, seed = 7, lookup = findTask) {
   let s = seed >>> 0;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   const slips = { 'Gathering Tools': 'Tool Retrieval', 'QA Buyoff': 'Torque Verification', 'Setting Up Equip': 'Setup/Positioning' };
@@ -226,8 +314,8 @@ export function sampleStudy(tl, seed = 7) {
     const t0 = k.t0 + lag;
     const t1 = (tl.elements[i + 1] ? tl.elements[i + 1].t0 : k.t1) + nextLag;
     let task = k.task;
-    if (slips[task] && rnd() < 0.5) task = slips[task];
-    const info = findTask(task);
+    if (slips[task] && rnd() < 0.5 && lookup(slips[task])) task = slips[task];
+    const info = lookup(task) || { category: k.category, lean: k.lean };
     // Occasionally a short walk is not tapped and gets lumped into the previous element.
     if (k.task === 'Walking/Travel' && k.dur <= 5 && rnd() < 0.5 && out.length) { out[out.length - 1].t1 = t1; out[out.length - 1].dur = out[out.length - 1].t1 - out[out.length - 1].t0; lag = nextLag; return; }
     out.push({ task, category: info.category, lean: info.lean, t0, t1, dur: t1 - t0 });

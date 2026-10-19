@@ -61,3 +61,53 @@ test('cure wait recorded as a Delays button is accepted (alternate lean)', () =>
   const g = gradeStudy(tl, study, { offset: 0 });
   assert.equal(g.results.find((r) => r.keyTask === 'Sealant Cure Check').status, 'accepted');
 });
+
+test('an untapped element is lumped into its neighbour, not "wrong"', () => {
+  const tl = getTimeline('level-1');
+  // The trainee never taps "Waiting for QA": the walk back runs on until QA starts.
+  const study = [];
+  for (const e of tl.elements) {
+    if (e.id === 'wait-ipi') { study[study.length - 1].t1 = e.t1; study[study.length - 1].dur = e.t1 - study[study.length - 1].t0; continue; }
+    study.push({ ...e });
+  }
+  const g = gradeStudy(tl, study, { offset: 0 });
+  assert.equal(g.results.find((r) => r.id === 'wait-ipi').status, 'lumped');
+  assert.equal(g.results.find((r) => r.id === 'walk-back-ipi').status, 'exact');
+  assert.equal(g.changes.matched, g.changes.total - 1, 'one element change was not tapped');
+  assert.ok(g.boundaryScore < 1 && g.elementScore < 1);
+});
+
+test('element changes are matched within the tolerance; extra taps cost boundary credit', () => {
+  const tl = getTimeline('level-2');
+  const late = tl.elements.map((e, i) => ({ ...e, t0: i ? e.t0 + 3 : e.t0, t1: e.t1 + 3, dur: 0 }));
+  late.forEach((e) => { e.dur = e.t1 - e.t0; });
+  const strict = gradeStudy(tl, late, { offset: 0, settings: { boundaryTolerance: 2 } });
+  const loose = gradeStudy(tl, late, { offset: 0, settings: { boundaryTolerance: 6 } });
+  // (a few late taps still land within 2 s of the *next* change after a short element)
+  assert.ok(strict.changes.matched <= 3, `strict matched ${strict.changes.matched}`);
+  assert.equal(loose.changes.matched, loose.changes.total);
+  assert.ok(Math.abs(loose.changes.meanAbsErr - 3) < 0.01);
+  assert.ok(loose.boundaryScore > strict.boundaryScore);
+
+  // Splitting a key element in two with a different button adds an extra element change.
+  const perfect = tl.elements.map((e) => ({ ...e }));
+  const fasten = perfect.findIndex((e) => e.id === 'fasten');
+  const f = perfect[fasten];
+  const mid = (f.t0 + f.t1) / 2;
+  perfect.splice(fasten, 1, { ...f, t1: mid, dur: mid - f.t0 }, { ...f, task: 'Torquing Fastener', t0: mid, dur: f.t1 - mid });
+  const g = gradeStudy(tl, perfect, { offset: 0 });
+  assert.equal(g.changes.extra, 1);
+  assert.ok(g.boundaryScore < 1);
+  assert.equal(g.results.find((r) => r.id === 'fasten').status, 'exact', 'the button used for most of it still counts');
+});
+
+test('grading weights and credits come from the settings', () => {
+  const tl = getTimeline('level-1');
+  const study = tl.elements.map((e) => (e.task === 'Gathering Tools' ? { ...e, task: 'Tool Retrieval', lean: 'NVAW', category: 'Material Handling' } : { ...e }));
+  const full = gradeStudy(tl, study, { offset: 0 });
+  assert.equal(full.counts.accepted, 2);
+  const noAlt = gradeStudy(tl, study, { offset: 0, settings: { credits: { accepted: 0 } } });
+  assert.ok(noAlt.elementScore < full.elementScore);
+  const leanOnly = gradeStudy(tl, study, { offset: 0, settings: { weights: { lean: 100, elements: 0, boundaries: 0 } } });
+  assert.equal(leanOnly.score, Math.round(leanOnly.leanAgreement * 100));
+});
