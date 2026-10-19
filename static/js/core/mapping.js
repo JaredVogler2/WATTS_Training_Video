@@ -68,11 +68,13 @@ export function applyMapping(base, scnCfg, catalog) {
     }
     let split = !!o.split;
     if (split && subs.length < 2) { add('warning', e.id, `"${o.label || e.element}" has no sub-steps to split into.`); split = false; }
+    // The script's notes explain its own choice of button; they no longer apply once remapped.
+    const remapped = !!o.task && o.task !== e.task;
     return {
       src: e, id: e.id, label: o.label || e.element, labelOverridden: !!o.label, task, category: ti ? ti.category : '(not in catalogue)', lean, catalogLean,
       inCatalog: !!ti, leanOverridden: !!(o.lean && o.lean !== catalogLean), alt, altLean: o.altLean || e.altLean || [],
-      altLeanNote: o.alt || o.altLean ? '' : e.altLeanNote || '', phase: o.phase || e.phase, detail: o.detail ?? e.detail,
-      note: o.note ?? e.note, cue: e.cue, subs, split, mergeNext: !!o.mergeNext && !split,
+      altLeanNote: o.alt || o.altLean || remapped ? '' : e.altLeanNote || '', phase: o.phase || e.phase, detail: o.detail ?? e.detail,
+      note: o.note ?? (remapped ? '' : e.note), cue: e.cue, subs, split, mergeNext: !!o.mergeNext && !split,
     };
   });
 

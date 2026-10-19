@@ -105,7 +105,7 @@ test('Edit mapping on the answer key changes an element in place', async ({ page
   await expect(page.locator('tr[data-seq="8"]')).toContainText('WATTS records this button as VA');
   // The player's review labels follow.
   await page.goto('./#/play/level-2?mode=review&t=78');
-  await page.waitForFunction(() => window.__player && window.__player.renderer);
+  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await expect(page.locator('.caption')).toContainText('Hold the access panel in place');
   expect(errors).toEqual([]);
 });

@@ -34,13 +34,13 @@
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "d0b8c2aed9841f2fa6e424d7e48c23bc"
+      "checksum": "a6e31ee4bdff90794a8b9a350acf9e56"
     },
     "static/img/level-2.jpg": {
-      "checksum": "504c56fed9b335172da8f9be34033532"
+      "checksum": "bd7ff2c95d9e5e3658165f47f86e788b"
     },
     "static/img/level-3.jpg": {
-      "checksum": "f0763721de361bf06ca132e7460958ce"
+      "checksum": "bb818923f1c323eed0bcefe1a5a77c79"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
@@ -52,7 +52,7 @@
       "checksum": "b02d79eacaf20ce6a58770d4d6997bc7"
     },
     "static/js/core/configDiff.js": {
-      "checksum": "32e894855e05f7bd3d116704af51740a"
+      "checksum": "6976948444382d32fa23b3553547fdfa"
     },
     "static/js/core/format.js": {
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
@@ -64,7 +64,7 @@
       "checksum": "13ce5a80de9b2b88c8c61328c26fb071"
     },
     "static/js/core/mapping.js": {
-      "checksum": "e7861d11e6a0ff2c5d7904d441aabd6e"
+      "checksum": "1409c5f09d50bb0df9014a459f9e2ca7"
     },
     "static/js/core/path.js": {
       "checksum": "fbbc3037c1e9a16c89bf9be34a6a48a1"

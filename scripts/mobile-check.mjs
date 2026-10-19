@@ -4,7 +4,7 @@ const out = process.argv[2] || '.';
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 await page.goto('http://localhost:5050/#/play/level-2?mode=review');
-await page.waitForFunction(() => window.__player && window.__player.renderer);
+await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
 await page.evaluate(() => window.__player.seek(80));
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${out}/m-player.png` });

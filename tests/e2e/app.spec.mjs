@@ -20,7 +20,7 @@ test('library lists every scenario with actions', async ({ page }) => {
 test('player renders the scene, counts down and plays in real time', async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto('./#/play/level-1?mode=test');
-  await page.waitForFunction(() => window.__player && window.__player.renderer);
+  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await expect(page.locator('.countdown')).toBeVisible();
   await expect(page.locator('.side')).toBeHidden(); // no answers in test mode
   // The canvas shows a real image (not a blank clear colour).
@@ -41,7 +41,7 @@ test('player renders the scene, counts down and plays in real time', async ({ pa
 test('review mode labels the current element and jumps from the list', async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto('./#/play/level-1?mode=review');
-  await page.waitForFunction(() => window.__player && window.__player.renderer);
+  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await page.evaluate(() => window.__player.seek(95));
   await expect(page.locator('.caption')).toContainText('Drill 6 holes');
   await expect(page.locator('.caption')).toContainText('Fastener Installation › Drilling Hole');
@@ -117,7 +117,7 @@ test('every scenario plays end to end without errors', async ({ page }) => {
   const errors = errorsOf(page);
   for (const id of ['level-1', 'level-2', 'level-3']) {
     await page.goto(`./#/play/${id}?mode=review`);
-    await page.waitForFunction(() => window.__player && window.__player.renderer);
+    await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
     const dur = await page.evaluate(() => window.__player.tl.duration);
     for (let t = -3; t < dur + 6; t += 23) {
       await page.evaluate((x) => window.__player.seek(x), t);

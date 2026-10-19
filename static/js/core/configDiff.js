@@ -64,13 +64,14 @@ function gradingChanges(from, to) {
 
 /** The value of each editable field of a step under an override (script value when not overridden). */
 export function stepValues(e, o = {}) {
+  const remapped = !!o.task && o.task !== e.task; // the script's note explains its own button
   return {
     label: o.label || e.element,
     task: o.task || e.task,
     lean: o.lean || '',
     phase: o.phase ?? e.phase,
     detail: o.detail ?? e.detail,
-    note: o.note ?? e.note,
+    note: o.note ?? (remapped ? '' : e.note),
     alt: o.alt || e.alt.map((x) => x.task),
     altLean: o.altLean || e.altLean || [],
     split: !!o.split,
@@ -104,6 +105,7 @@ function elementChanges(from, to, bases) {
       const where = `${short} › #${i + 1} ${e.element}`;
       for (const [k, show, name] of STEP_FIELDS) {
         if (JSON.stringify(va[k]) === JSON.stringify(vb[k])) continue;
+        if (k === 'note' && oa.note == null && ob.note == null) continue; // dropped with a remap: not a change of its own
         const text = k === 'split' || k === 'mergeNext' ? `${where}: ${show(vb[k])}` : `${where}: ${name} ${show(va[k])} → ${show(vb[k])}`;
         out.push({ area: 'elements', scenario: tl.id, stepId: e.id, text });
       }

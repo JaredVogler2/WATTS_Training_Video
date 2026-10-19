@@ -72,6 +72,8 @@ test('remapping an element to another WATTS button moves its lean time', () => {
   assert.equal(base.totals.NVAN - tl.totals.NVAN, 60);
   assert.ok(Math.abs(leanSum(tl) - tl.duration) < 0.6);
   assert.equal(tl.problems.filter((p) => p.level === 'error').length, 0);
+  assert.equal(cure.note, '', 'the script note explained the old button');
+  assert.ok(base.elements.find((e) => e.id === 'cure-wait').note.length > 0);
 });
 
 test('a lean override is applied and flagged as differing from WATTS', () => {
