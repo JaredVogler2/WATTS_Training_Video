@@ -1,0 +1,20 @@
+{
+  "name": "watts-time-study-trainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Animated WATTS time-study training scenarios with answer keys. Runtime is static/ (no build); this file only drives tests and screenshots.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "playwright test --config playwright.config.mjs",
+    "lint": "eslint .",
+    "manifest": "python3 scripts/write_manifest.py",
+    "serve": "python3 app.py"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.56.1",
+    "eslint": "^9.39.1",
+    "globals": "^16.5.0"
+  }
+}

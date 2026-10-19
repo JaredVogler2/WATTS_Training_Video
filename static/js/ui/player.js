@@ -1,0 +1,446 @@
+/**
+ * Scenario player: 3D view + transport (play/pause/stop, ±10 s, speed, scrubber), Test and Review
+ * modes, the start countdown, element captions, speech bubbles, the cure timer, camera controls,
+ * minimap and sound.
+ *
+ * Study time is derived from the wall clock (performance.now) rather than accumulated per frame,
+ * so it stays exact at 1× even if the browser drops frames or the tab is in the background (for
+ * example while a trainee switches to WATTS on the same computer).
+ */
+import { h, icon } from './dom.js';
+import { SceneRenderer } from '../render/renderer.js';
+import { LEAN } from '../core/catalog.js';
+import { mmss } from '../core/format.js';
+import { Sfx } from './audio.js';
+import { Minimap } from './minimap.js';
+
+const SPEEDS = [0.5, 1, 2, 4, 8];
+const PREF_KEY = 'watts-trainer.prefs';
+
+function loadPrefs() {
+  try { return { sound: true, labels: true, map: true, quality: 'auto', ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return { sound: true, labels: true, map: true, quality: 'auto' }; }
+}
+function savePrefs(p) { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* storage blocked */ } }
+
+class Clock {
+  constructor(t) { this.t0 = t; this.wall = performance.now(); this.speed = 1; this.playing = false; }
+  now() { return this.playing ? this.t0 + ((performance.now() - this.wall) / 1000) * this.speed : this.t0; }
+  play() { if (!this.playing) { this.wall = performance.now(); this.playing = true; } }
+  pause() { this.t0 = this.now(); this.playing = false; }
+  seek(t) { this.t0 = t; this.wall = performance.now(); }
+  setSpeed(s) { this.t0 = this.now(); this.wall = performance.now(); this.speed = s; }
+}
+
+export function renderPlayer(root, tl, opts = {}) {
+  document.body.classList.add('playing');
+  const prefs = loadPrefs();
+  let mode = opts.mode || 'test';
+  const tMin = -tl.preroll;
+  const tEnd = tl.duration;
+  const tMax = tl.duration + tl.postroll;
+  const clock = new Clock(opts.t != null ? opts.t : tMin);
+  const sfx = new Sfx();
+  sfx.setEnabled(prefs.sound);
+
+  // ── DOM ──────────────────────────────────────────────
+  const btn = (name, label, onclick, extra = {}) => {
+    const b = h('button', { class: 'pbtn', type: 'button', title: label, 'aria-label': label, onclick, ...extra });
+    if (name) b.append(icon(name));
+    if (extra.text) b.append(h('span', { text: extra.text }));
+    return b;
+  };
+  const playBtn = btn('play', 'Play (Space)', () => togglePlay());
+  playBtn.dataset.role = 'play';
+  const modeTest = h('button', { class: 'pbtn', type: 'button', text: 'Test', 'aria-pressed': 'false', onclick: () => setMode('test') });
+  const modeReview = h('button', { class: 'pbtn', type: 'button', text: 'Review', 'aria-pressed': 'false', onclick: () => setMode('review') });
+  const soundBtn = btn(prefs.sound ? 'sound' : 'mute', 'Sound (M)', () => toggleSound());
+  const labelsBtn = btn('tag', 'Name tags', () => { prefs.labels = !prefs.labels; savePrefs(prefs); syncToggles(); }, { class: 'pbtn hide-sm' });
+  const mapBtn = btn('map', 'Floor plan', () => { prefs.map = !prefs.map; savePrefs(prefs); syncToggles(); }, { class: 'pbtn hide-sm' });
+  const helpBtn = btn('help', 'Help', () => { helpBox.hidden = !helpBox.hidden; }, { class: 'pbtn hide-sm' });
+  const fullBtn = btn('full', 'Full screen (F)', () => toggleFull());
+  const qualitySel = h('select', { class: 'pbtn hide-sm', 'aria-label': 'Graphics quality', title: 'Graphics quality', onchange: (e) => { prefs.quality = e.target.value; savePrefs(prefs); rebuild(); } },
+    ...['auto', 'low', 'medium', 'high'].map((q) => h('option', { value: q, text: `Graphics: ${q}` })));
+  qualitySel.value = prefs.quality;
+  qualitySel.style.background = 'transparent';
+  qualitySel.style.color = '#dfe7f3';
+
+  const top = h('div', { class: 'p-top' },
+    h('a', { class: 'pbtn', href: '#/', title: 'Back to scenarios', 'aria-label': 'Back to scenarios' }, icon('back'), h('span', { class: 'hide-sm', text: 'Scenarios' })),
+    h('div', { class: 'p-title' }, h('b', { text: tl.title }), h('span', { text: `${tl.subtitle} · SOI ${tl.soi}` })),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode' }, modeTest, modeReview),
+    h('a', { class: 'pbtn hide-sm', href: `#/key/${tl.id}` }, icon('key'), h('span', { text: 'Answer key' })),
+    qualitySel, labelsBtn, mapBtn, soundBtn, helpBtn, fullBtn,
+  );
+
+  const canvas = h('canvas', { 'aria-label': `3D animation: ${tl.title}` });
+  const overlay = h('div', { class: 'overlay' });
+  const stage = h('div', { class: 'stage' }, canvas, overlay);
+  const sideList = h('ol');
+  const side = h('aside', { class: 'side', 'aria-label': 'Elements (answer key)' }, h('h3', { text: 'Elements — answer key' }), sideList);
+  const main = h('div', { class: 'p-main' }, stage, side);
+
+  // overlay pieces
+  const modePill = h('div', { class: 'mode-pill' });
+  const speedWarn = h('div', { class: 'speed-warn', hidden: true, text: 'Timing at 1× only — results are invalid at other speeds' });
+  const camNote = h('div', { class: 'cam-note', hidden: true }, h('span', { text: 'Free camera' }), h('button', { class: 'btn small', type: 'button', text: 'Auto camera', onclick: () => setCam('director') }));
+  const caption = h('div', { class: 'caption', hidden: true });
+  const cureCard = h('div', { class: 'cure-card', hidden: true });
+  const countdown = h('div', { class: 'countdown', hidden: true });
+  const endcard = h('div', { class: 'endcard', hidden: true });
+  const mapCanvas = h('canvas', { class: 'minimap', 'aria-hidden': 'true' });
+  const helpBox = h('div', { class: 'p-help', hidden: true });
+  helpBox.append(h('h3', { text: 'Controls' }), helpTable());
+  const chips = {};
+  for (const [id, a] of Object.entries(tl.actors)) {
+    chips[id] = h('div', { class: 'tag-chip' }, h('i', { class: 'dot', style: { background: a.shirt } }), a.label || a.name);
+    overlay.append(chips[id]);
+  }
+  const bubbles = tl.bubbles.map((b) => { const el = h('div', { class: 'bubble', hidden: true, text: b.text }); overlay.append(el); return { b, el }; });
+  overlay.append(modePill, speedWarn, camNote, caption, cureCard, mapCanvas, countdown, endcard, helpBox);
+
+  // bottom transport
+  const track = h('div', { class: 'track' });
+  const fill = h('div', { class: 'fill' });
+  track.append(fill);
+  const range = h('input', { type: 'range', min: tMin, max: tMax, step: 0.1, value: clock.t0, 'aria-label': 'Study time' });
+  const scrub = h('div', { class: 'scrub' }, track, range);
+  const clockEl = h('div', { class: 'clock', 'aria-live': 'off' });
+  const speedBtns = SPEEDS.map((s) => h('button', { class: 'pbtn', type: 'button', text: `${s}×`, 'aria-pressed': 'false', onclick: () => setSpeed(s) }));
+  const camAuto = h('button', { class: 'pbtn', type: 'button', text: 'Auto', title: 'Director camera (C)', onclick: () => setCam('director') });
+  const camFree = h('button', { class: 'pbtn', type: 'button', text: 'Free', title: 'Orbit / pan / zoom with mouse or touch', onclick: () => setCam('free') });
+  const followSel = h('select', { class: 'pbtn', 'aria-label': 'Follow a person', title: 'Follow a person', onchange: (e) => { if (e.target.value) setCam('follow', e.target.value); } },
+    h('option', { value: '', text: 'Follow…' }), ...Object.values(tl.actors).map((a) => h('option', { value: a.id, text: a.label || a.name })));
+  followSel.style.background = 'transparent';
+  followSel.style.color = '#dfe7f3';
+  const prevBtn = btn('prev', 'Previous element', () => jumpElement(-1));
+  const nextBtn = btn('next', 'Next element', () => jumpElement(1));
+  const controls = h('div', { class: 'controls' },
+    playBtn,
+    btn('stop', 'Stop (back to start)', () => stop()),
+    btn('rw', 'Back 10 s (←)', () => seek(clock.now() - 10)),
+    btn('ff', 'Forward 10 s (→)', () => seek(clock.now() + 10)),
+    prevBtn, nextBtn,
+    clockEl,
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Playback speed' }, speedBtns),
+    h('div', { class: 'spacer' }),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }, h('span', { class: 'pbtn hide-sm', 'aria-hidden': 'true' }, icon('cam')), camAuto, camFree, followSel),
+    btn('zoomIn', 'Zoom in (+)', () => r && r.director.dolly(0.8)),
+    btn('zoomOut', 'Zoom out (−)', () => r && r.director.dolly(1.25)),
+  );
+  const bottom = h('div', { class: 'p-bottom' }, scrub, controls);
+  const player = h('div', { class: 'player' }, top, main, bottom);
+  root.append(player);
+
+  // ── Renderer ─────────────────────────────────────────
+  let r = null;
+  let minimap = null;
+  let raf = 0;
+  let canvasEl = canvas;
+  let autoQuality = 'medium';
+  let fpsWindowStart = performance.now();
+  let frames = 0;
+  const loading = h('div', { class: 'loading', text: 'Building the work cell…' });
+  stage.append(loading);
+
+  function createRenderer() {
+    const q = prefs.quality === 'auto' ? autoQuality : prefs.quality;
+    try {
+      r = new SceneRenderer(canvasEl, tl, { quality: q });
+    } catch (err) {
+      console.error(err);
+      r = null;
+      stage.replaceChildren(h('div', { class: 'err' }, h('b', { text: 'This computer could not start 3D graphics (WebGL).' }),
+        h('p', { text: 'Try Edge or Chrome with hardware acceleration enabled, or ask IT whether WebGL is blocked.' })));
+      return false;
+    }
+    r.director.onUserTakeover = () => syncCam();
+    if (!minimap) minimap = new Minimap(mapCanvas, tl);
+    resize();
+    loading.remove();
+    return true;
+  }
+  /** Recreate the renderer (a WebGL context keeps its antialias setting, so use a new canvas). */
+  function rebuild() {
+    const t = clock.now();
+    const camMode = r ? r.director.mode : 'director';
+    if (r) r.dispose();
+    const fresh = h('canvas', { 'aria-label': `3D animation: ${tl.title}` });
+    canvasEl.replaceWith(fresh);
+    canvasEl = fresh;
+    if (createRenderer()) {
+      seek(t);
+      setCam(camMode === 'follow' ? 'free' : camMode);
+    }
+  }
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(stage);
+  function resize() {
+    if (!r) return;
+    const w = stage.clientWidth, hgt = stage.clientHeight;
+    if (w && hgt) r.resize(w, hgt);
+  }
+
+  // ── State changes ────────────────────────────────────
+  function setMode(m) {
+    mode = m;
+    modeTest.setAttribute('aria-pressed', String(m === 'test'));
+    modeReview.setAttribute('aria-pressed', String(m === 'review'));
+    side.hidden = m !== 'review';
+    prevBtn.hidden = nextBtn.hidden = m !== 'review';
+    modePill.textContent = m === 'review' ? 'REVIEW — answers shown' : 'TEST — record your WATTS study';
+    modePill.className = `mode-pill ${m}`;
+    buildTrack();
+    const url = `#/play/${tl.id}?mode=${m}`;
+    if (location.hash !== url) history.replaceState(null, '', url);
+    lastCur = -2;
+    resize();
+  }
+  function buildTrack() {
+    track.querySelectorAll('i').forEach((i) => i.remove());
+    const total = tMax - tMin;
+    const add = (w, color) => track.insertBefore(h('i', { style: { width: `${(w / total) * 100}%`, background: color } }), fill);
+    if (mode === 'review') {
+      add(-tMin, '#3b4a62');
+      for (const e of tl.elements) add(e.dur, LEAN[e.lean].color);
+      add(tl.postroll, '#3b4a62');
+    } else {
+      add(total, '#3b4a62');
+    }
+  }
+  function togglePlay() { if (clock.playing) pause(); else play(); }
+  function play() {
+    sfx.unlock();
+    if (clock.now() >= tMax - 0.05) clock.seek(tMin);
+    clock.play();
+    syncPlay();
+  }
+  function pause() { clock.pause(); syncPlay(); }
+  function stop() { clock.pause(); clock.seek(tMin); syncPlay(); }
+  function seek(t) { clock.seek(Math.max(tMin, Math.min(tMax, t))); }
+  function setSpeed(s) {
+    clock.setSpeed(s);
+    speedBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === s)));
+  }
+  function toggleSound() {
+    prefs.sound = !prefs.sound;
+    savePrefs(prefs);
+    sfx.setEnabled(prefs.sound);
+    if (prefs.sound) sfx.unlock();
+    soundBtn.replaceChildren(icon(prefs.sound ? 'sound' : 'mute'));
+    soundBtn.setAttribute('aria-pressed', String(prefs.sound));
+  }
+  function toggleFull() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (player.requestFullscreen) player.requestFullscreen().catch(() => {});
+  }
+  function setCam(m, follow = null) {
+    if (!r) return;
+    if (m === 'director') { r.director.setMode('director'); followSel.value = ''; }
+    else if (m === 'follow') r.director.setMode('follow', follow);
+    else { r.director.setMode('free'); followSel.value = ''; }
+    syncCam();
+  }
+  function syncCam() {
+    const m = r ? r.director.mode : 'director';
+    camAuto.setAttribute('aria-pressed', String(m === 'director'));
+    camFree.setAttribute('aria-pressed', String(m === 'free'));
+    camNote.hidden = m === 'director';
+    camNote.firstChild.textContent = m === 'follow' ? 'Following' : 'Free camera — drag to orbit, right-drag to pan, scroll to zoom';
+  }
+  function syncPlay() {
+    playBtn.replaceChildren(icon(clock.playing ? 'pause' : 'play'));
+    playBtn.title = clock.playing ? 'Pause (Space)' : 'Play (Space)';
+    playBtn.setAttribute('aria-label', playBtn.title);
+  }
+  function syncToggles() {
+    labelsBtn.setAttribute('aria-pressed', String(prefs.labels));
+    mapBtn.setAttribute('aria-pressed', String(prefs.map));
+    soundBtn.setAttribute('aria-pressed', String(prefs.sound));
+    mapCanvas.hidden = !prefs.map;
+  }
+  function jumpElement(dir) {
+    const t = clock.now();
+    const i = currentIndex(t);
+    let target;
+    if (dir < 0) target = i <= 0 ? tMin : (t - tl.elements[i].t0 > 1.5 ? tl.elements[i].t0 : tl.elements[i - 1].t0);
+    else target = i < 0 ? 0 : (tl.elements[i + 1] ? tl.elements[i + 1].t0 : tEnd);
+    seek(target);
+  }
+  function currentIndex(t) {
+    if (t < 0) return -1;
+    for (let i = 0; i < tl.elements.length; i++) if (t < tl.elements[i].t1) return i;
+    return tl.elements.length;
+  }
+
+  // Element list (review)
+  const items = tl.elements.map((e) => {
+    const li = h('li', {}, h('button', { type: 'button', onclick: () => seek(e.t0 + 0.01) },
+      h('span', { class: 'seq', text: String(e.seq) }),
+      h('span', { class: 'nm' }, e.element, h('small', { text: `${e.category} › ${e.task}` })),
+      h('span', { style: { display: 'grid', justifyItems: 'end', gap: '3px' } }, h('span', { class: `lean ${e.lean}`, text: e.lean }), h('span', { class: 'tm', text: `${mmss(e.t0)} · ${e.dur.toFixed(1)}s` }))));
+    sideList.append(li);
+    return li;
+  });
+
+  // ── Frame loop ───────────────────────────────────────
+  let lastCur = -2;
+  let ended = false;
+  let scrubbing = false;
+  range.addEventListener('input', () => { scrubbing = true; seek(Number(range.value)); });
+  range.addEventListener('change', () => { scrubbing = false; });
+
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    if (!r) return;
+    let t = clock.now();
+    if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
+    r.setTime(t);
+    r.render();
+    const samples = r.samples;
+    // FPS watchdog: on "auto" quality, drop to low on machines that cannot keep ~22 fps.
+    const now = performance.now();
+    frames++;
+    if (now - fpsWindowStart > 5000) {
+      if (prefs.quality === 'auto' && autoQuality !== 'low' && clock.playing && frames / 5 < 22) { autoQuality = 'low'; rebuild(); }
+      frames = 0; fpsWindowStart = now;
+    }
+    // transport
+    if (!scrubbing) range.value = String(t);
+    fill.style.width = `${((t - tMin) / (tMax - tMin)) * 100}%`;
+    const shown = Math.min(Math.max(t, 0), tEnd);
+    clockEl.replaceChildren(document.createTextNode(t < 0 ? `-${mmss(-t)}` : mmss(shown)), h('small', { text: ` / ${mmss(tEnd)}` }));
+    speedWarn.hidden = !(mode === 'test' && clock.speed !== 1);
+    sfx.update(tl, t, { playing: clock.playing, speed: clock.speed, primary: tl.primary });
+
+    // countdown & end card
+    if (t < 0.9) {
+      countdown.hidden = false;
+      const n = Math.ceil(-t);
+      const go = t >= 0;
+      const big = go ? 'START' : n <= 3 ? String(n) : 'Get ready';
+      countdown.replaceChildren(h('div', { class: 'box' }, h('div', { class: `n${go ? ' go' : ''}`, text: big, style: { fontSize: big.length > 5 && !go ? '54px' : null } }),
+        h('p', { text: mode === 'test' ? 'Tap Begin Study in WATTS at START. Keep playback at 1×.' : 'Review mode — each element is labelled as it happens.' })));
+      countdown.style.background = clock.playing ? 'rgba(8,14,24,.25)' : 'rgba(8,14,24,.45)';
+    } else countdown.hidden = true;
+    const isEnd = t >= tEnd;
+    if (isEnd !== ended) {
+      ended = isEnd;
+      endcard.hidden = !isEnd;
+      if (isEnd) {
+        endcard.replaceChildren(h('div', { class: 'box' },
+          h('h2', { text: 'End of study' }),
+          h('p', { text: mode === 'test' ? 'Tap Complete Study in WATTS now. Then compare your study with the answer key or upload your export to grade it.' : `Total flow ${mmss(tEnd)} · ${tl.elements.length} elements.` }),
+          h('div', { class: 'row', style: { justifyContent: 'center' } },
+            h('a', { class: 'btn primary', href: `#/key/${tl.id}${mode === 'test' ? '' : '?reveal=1'}` }, 'Answer key'),
+            h('button', { class: 'btn', type: 'button', text: 'Replay', onclick: () => { stop(); play(); } }),
+            mode === 'test' ? h('button', { class: 'btn', type: 'button', text: 'Watch with answers', onclick: () => { setMode('review'); stop(); play(); } }) : null)));
+      }
+    }
+
+    // review caption + list
+    const cur = currentIndex(t);
+    caption.hidden = !(mode === 'review' && cur >= 0 && cur < tl.elements.length);
+    if (!caption.hidden) {
+      const e = tl.elements[cur];
+      const sub = e.subs.find((s) => t >= s.t0 && t < s.t1);
+      caption.style.borderLeftColor = LEAN[e.lean].color;
+      caption.replaceChildren(
+        h('div', { class: 'k' }, h('span', { text: `Element ${e.seq} of ${tl.elements.length}` }), h('span', { class: `lean ${e.lean}`, text: e.lean }), h('span', { text: e.phase })),
+        h('div', { class: 'e', text: e.element }),
+        h('div', { class: 'w', text: `WATTS: ${e.category} › ${e.task}${sub ? ` · ${sub.label}` : ''}` }),
+        h('div', { class: 'k', style: { marginTop: '4px' } }, h('span', { class: 'num', text: `${mmss(t - e.t0, true)} of ${e.dur.toFixed(1)} s` })),
+        h('div', { class: 'bar' }, h('i', { style: { width: `${Math.min(100, ((t - e.t0) / e.dur) * 100)}%` } })),
+      );
+    }
+    if (cur !== lastCur) {
+      items.forEach((li, i) => { li.classList.toggle('cur', i === cur); li.classList.toggle('done', i < cur); });
+      if (mode === 'review' && items[cur]) items[cur].scrollIntoView({ block: 'nearest' });
+      lastCur = cur;
+    }
+
+    // cure timer
+    const cure = tl.overlays.find((o) => o.kind === 'cure' && t >= o.t0 && t < o.t1);
+    cureCard.hidden = !cure;
+    if (cure) {
+      const left = cure.t1 - t;
+      cureCard.replaceChildren(h('div', { class: 't', text: cure.label }), h('div', { class: 'big num', text: mmss(Math.ceil(left)) }),
+        h('div', { class: 's', text: cure.sub }), h('div', { class: 'cure-bar' }, h('i', { style: { width: `${((t - cure.t0) / (cure.t1 - cure.t0)) * 100}%` } })));
+    }
+
+    // name chips & speech bubbles
+    const pt = { x: 0, y: 0, visible: false };
+    for (const [id, el] of Object.entries(chips)) {
+      const head = r.headOf(id);
+      if (!prefs.labels || !head) { el.hidden = true; continue; }
+      r.project({ x: head.x, y: head.y + 0.36, z: head.z }, pt);
+      el.hidden = !pt.visible || pt.x < -50 || pt.x > stage.clientWidth + 50 || pt.y < -20 || pt.y > stage.clientHeight + 40;
+      if (!el.hidden) el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -100%)`;
+      el.style.left = '0'; el.style.top = '0';
+    }
+    for (const { b, el } of bubbles) {
+      const on = t >= b.t0 && t < b.t1;
+      if (!on) { el.hidden = true; continue; }
+      const head = r.headOf(b.actor);
+      r.project({ x: head.x, y: head.y + 0.3, z: head.z }, pt);
+      el.hidden = !pt.visible;
+      el.style.left = '0'; el.style.top = '0';
+      el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, calc(-100% - 34px))`;
+    }
+    if (prefs.map && minimap) minimap.draw(samples);
+  }
+
+  // ── Keyboard ─────────────────────────────────────────
+  function onKey(e) {
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    const k = e.key;
+    if (k === ' ' || k === 'k') { e.preventDefault(); togglePlay(); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); seek(clock.now() - 10); }
+    else if (k === 'ArrowRight') { e.preventDefault(); seek(clock.now() + 10); }
+    else if (k >= '1' && k <= '5') setSpeed(SPEEDS[Number(k) - 1]);
+    else if (k === 'c' || k === 'C') setCam(r && r.director.mode === 'director' ? 'free' : 'director');
+    else if (k === '+' || k === '=') r && r.director.dolly(0.8);
+    else if (k === '-' || k === '_') r && r.director.dolly(1.25);
+    else if (k === 'f' || k === 'F') toggleFull();
+    else if (k === 'm' || k === 'M') toggleSound();
+    else if (k === 'r' || k === 'R') setMode(mode === 'test' ? 'review' : 'test');
+    else if (k === 'Home') stop();
+    else if (k === 'Escape') helpBox.hidden = true;
+  }
+  window.addEventListener('keydown', onKey);
+  const onVis = () => { /* clock is wall-clock based; nothing to do, but keep audio quiet when hidden */ if (document.hidden) sfx.stopAll(); };
+  document.addEventListener('visibilitychange', onVis);
+
+  // ── Start ────────────────────────────────────────────
+  setMode(mode);
+  setSpeed(1);
+  syncPlay();
+  syncToggles();
+  if (createRenderer()) {
+    syncCam();
+    raf = requestAnimationFrame(frame);
+    if (opts.autoplay) play();
+  }
+
+  // Test / QA hook
+  window.__player = { clock, seek, play, pause, setMode, setSpeed, setCam, get renderer() { return r; }, tl };
+
+  return () => {
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    window.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVis);
+    sfx.dispose();
+    if (r) r.dispose();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    delete window.__player;
+  };
+}
+
+function helpTable() {
+  const rows = [
+    ['Space', 'Play / pause'], ['← / →', 'Back / forward 10 s'], ['1 – 5', 'Speed 0.5× · 1× · 2× · 4× · 8×'],
+    ['Drag', 'Orbit the camera'], ['Right-drag', 'Pan'], ['Scroll / pinch', 'Zoom'], ['C', 'Auto camera on / off'],
+    ['+ / −', 'Zoom in / out'], ['R', 'Switch Test / Review'], ['M', 'Sound on / off'], ['F', 'Full screen'],
+  ];
+  return h('table', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', { text: k })), h('td', { text: v })))));
+}

@@ -1,0 +1,278 @@
+/**
+ * SceneRenderer: builds the work cell for a compiled scenario and draws it at any time t.
+ * Everything visible (people, tools, workpiece, screens, camera) is derived from the timeline at
+ * t, so play / pause / seek / fast-forward / rewind need no extra state.
+ */
+import * as THREE from '../../vendor/three.min.js';
+import { mergeGeometries, RoomEnvironment } from '../../vendor/three.min.js';
+import { buildFactory } from './factory.js';
+import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
+import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighbourJob } from './fixtures.js';
+import { buildTool } from './tools.js';
+import { Character } from './character.js';
+import { Workpiece } from './workpiece.js';
+import { KioskScreen, QAScreen } from './screens.js';
+import { Director } from './camera.js';
+import { samplePose, propState, panelFrame } from '../core/poses.js';
+import { groundHeight, FIX } from '../core/layout.js';
+import { toteSlots } from '../core/timeline.js';
+
+export const QUALITY = {
+  low: { dpr: 1, shadows: false, shadowSize: 0, antialias: false },
+  medium: { dpr: 1.5, shadows: true, shadowSize: 2048, antialias: true },
+  high: { dpr: 2, shadows: true, shadowSize: 4096, antialias: true },
+};
+
+export class SceneRenderer {
+  constructor(canvas, tl, { quality = 'medium' } = {}) {
+    this.canvas = canvas;
+    this.tl = tl;
+    this.qualityName = quality;
+    this.q = QUALITY[quality] || QUALITY.medium;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = this.q.shadows;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#cdd6e0');
+    this.scene.fog = new THREE.Fog('#cdd6e0', 55, 150);
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 320);
+    this.build();
+    this.director = new Director(this.camera, canvas, tl);
+    this.t = -tl.preroll;
+  }
+
+  build() {
+    const s = this.scene;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environmentIntensity = 0.55;
+    pmrem.dispose();
+    s.add(new THREE.HemisphereLight('#f4f8ff', '#8d949b', 1.15));
+    const sun = new THREE.DirectionalLight('#fff6e8', 2.4);
+    sun.position.set(-8, 30, 16);
+    sun.castShadow = this.q.shadows;
+    if (this.q.shadows) {
+      sun.shadow.mapSize.set(this.q.shadowSize, this.q.shadowSize);
+      const c = sun.shadow.camera;
+      c.left = -13; c.right = 13; c.top = 13; c.bottom = -13; c.near = 1; c.far = 80;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.02;
+      sun.shadow.radius = 3;
+    }
+    s.add(sun);
+    s.add(sun.target);
+    this.sun = sun;
+    const fill = new THREE.DirectionalLight('#dfe9ff', 0.55);
+    fill.position.set(20, 12, 30);
+    s.add(fill);
+
+    const quality = this.qualityName;
+    s.add(mergeStatic(buildFactory(quality)));
+    const aircraft = buildAircraft();
+    s.add(aircraft);
+    s.add(buildWorkpieceBase(this.tl.workpiece));
+    s.add(mergeStatic(buildWorkStand()));
+    const actorPrimary = this.tl.actors[this.tl.primary];
+    this.kioskScreen = new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: actorPrimary.name, bemsid: actorPrimary.bemsid });
+    const kiosk = buildKiosk(this.kioskScreen.texture);
+    s.add(kiosk.group);
+    s.add(mergeStatic(buildCrib()));
+    s.add(mergeStatic(buildBench()));
+    if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
+    this.qaScreen = new QAScreen();
+    s.add(buildQADesk(this.qaScreen.texture));
+    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighbourJob()));
+
+    // People
+    this.characters = {};
+    for (const [id, a] of Object.entries(this.tl.actors)) {
+      const c = new Character(a);
+      c.groundUnder = (p) => groundHeight(p.x, p.z);
+      this.characters[id] = c;
+      s.add(c.group);
+    }
+    // Tools / handled items
+    this.tools = {};
+    for (const [id, p] of Object.entries(this.tl.props)) {
+      const mesh = buildTool(p.kind);
+      this.tools[id] = mesh;
+      s.add(mesh);
+    }
+    this.workpiece = new Workpiece(this.tl);
+    s.add(this.workpiece.group);
+
+    // QA desk screen shows a new request from the QA call until QA sets off.
+    this.qaRequests = [];
+    const qaSegs = this.tl.actors.qa ? this.tl.actors.qa.segs : [];
+    for (const ev of this.tl.screen) {
+      if (ev.state !== 'qa-sent') continue;
+      const leave = qaSegs.find((g) => g.kind === 'walk' && g.t0 >= ev.t - 0.01);
+      this.qaRequests.push({ t0: ev.t, t1: leave ? leave.t0 : ev.t + 30, label: ev.label });
+    }
+  }
+
+  resize(w, h) {
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Update everything for time t (seconds of study time; negative during the pre-roll). */
+  setTime(t) {
+    this.t = t;
+    const tl = this.tl;
+    const samples = {};
+    for (const [id, c] of Object.entries(this.characters)) {
+      const s = samplePose(tl, id, t);
+      samples[id] = s;
+      c.update(s);
+    }
+    this.samples = samples;
+    this.updateTools(t);
+    this.workpiece.update(t);
+    this.updateScreens(t);
+    this.director.update(t);
+    // Keep the shadow frustum centred on what the camera is looking at.
+    if (this.q.shadows) {
+      const tg = this.director.controls.target;
+      const snap = 26 / this.q.shadowSize;
+      const cx = Math.round(tg.x / snap) * snap, cz = Math.round(tg.z / snap) * snap;
+      this.sun.target.position.set(cx, 0, cz);
+      this.sun.position.set(cx - 8, 30, cz + 16);
+    }
+  }
+
+  updateTools(t) {
+    const tl = this.tl;
+    const order = Object.keys(this.tools).sort((a, b) => (a === 'tote' ? -1 : b === 'tote' ? 1 : 0));
+    for (const id of order) {
+      const mesh = this.tools[id];
+      const st = propState(tl, id, t);
+      mesh.visible = true;
+      const rest = mesh.userData.rest || { y: 0 };
+      const beam = mesh.getObjectByName('beam');
+      if (beam) beam.visible = false;
+      if (!st || st.mode === 'pouch' || st.mode === 'hidden') { mesh.visible = false; continue; }
+      if (st.mode === 'at') {
+        mesh.position.set(st.pos.x, st.pos.y + rest.y, st.pos.z);
+        mesh.rotation.set(rest.rx || 0, st.rotY || 0, rest.rz || 0, 'YXZ');
+      } else if (st.mode === 'hand') {
+        const c = this.characters[st.actor];
+        const h = c.hands[st.hand];
+        const s = this.samples[st.actor];
+        if (id === 'tote') {
+          mesh.position.copy(h.pos).add(new THREE.Vector3(0, -0.01, 0));
+          mesh.rotation.set(0, s.yaw + Math.PI / 2, 0);
+        } else if (mesh.name === 'tool:tablet') {
+          // Screen (+Y) faces the holder's head; the long edge points up.
+          const n = c.headPos.clone().sub(h.pos).normalize();
+          const z = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
+          const x = new THREE.Vector3().crossVectors(n, z);
+          mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, z));
+          mesh.position.copy(h.pos);
+        } else {
+          mesh.position.copy(h.pos);
+          mesh.quaternion.copy(h.quat);
+          if (beam) beam.visible = true;
+        }
+      } else if (st.mode === 'in') {
+        const box = this.tools[st.container];
+        const slot = toteSlots[st.slot % toteSlots.length];
+        const local = new THREE.Vector3(slot.x * 1.4, box.userData.floor + 0.06 + slot.y, slot.z);
+        mesh.position.copy(local.applyMatrix4(box.matrixWorld));
+        mesh.quaternion.copy(box.quaternion);
+        mesh.rotateY(Math.PI / 2);
+      } else if (st.mode === 'carry' || st.mode === 'frame' || st.mode === 'install') {
+        const fr = panelFrame(tl, t);
+        const m = new THREE.Matrix4().makeBasis(
+          new THREE.Vector3(fr.right.x, fr.right.y, fr.right.z),
+          new THREE.Vector3(fr.up.x, fr.up.y, fr.up.z),
+          new THREE.Vector3(fr.n.x, fr.n.y, fr.n.z),
+        );
+        mesh.quaternion.setFromRotationMatrix(m);
+        mesh.position.set(fr.o.x, fr.o.y, fr.o.z);
+      }
+      mesh.updateMatrixWorld();
+    }
+  }
+
+  updateScreens(t) {
+    const ev = this.tl.screen;
+    let cur = ev[0];
+    let next = null;
+    for (let i = 0; i < ev.length; i++) { if (ev[i].t <= t) { cur = ev[i]; next = ev[i + 1] || null; } }
+    const p = next ? (t - cur.t) / Math.max(0.1, next.t - cur.t) : 1;
+    this.kioskScreen.set(cur.state, cur.label, cur.state === 'qa-form' ? p : 0);
+    const req = this.qaRequests.find((r) => t >= r.t0 && t < r.t1);
+    this.qaScreen.set(req ? 'request' : 'idle', req ? req.label : '', req ? Math.floor(t * 2) % 2 === 0 : false);
+  }
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Screen position (CSS px, relative to the canvas) of a world point; null if behind camera. */
+  project(p, out = { x: 0, y: 0, visible: false }) {
+    const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    out.x = (v.x * 0.5 + 0.5) * w;
+    out.y = (-v.y * 0.5 + 0.5) * h;
+    out.visible = v.z > -1 && v.z < 1;
+    return out;
+  }
+
+  headOf(id) {
+    const c = this.characters[id];
+    return c ? c.headPos : null;
+  }
+
+  dispose() {
+    this.director.controls.dispose();
+    this.scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); }
+    });
+    this.renderer.dispose();
+  }
+}
+
+/** Merge a static group's meshes by material (and shadow flags) to cut draw calls. */
+export function mergeStatic(group) {
+  group.updateMatrixWorld(true);
+  const buckets = new Map();
+  const keep = [];
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    if (o.userData.keep || Array.isArray(o.material) || (o.material.map && o.material.map.isCanvasTexture && o.material.transparent)) { keep.push(o); return; }
+    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, receive: o.receiveShadow, geos: [] });
+    let g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (g.index) g = g.toNonIndexed();
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    buckets.get(key).geos.push(g);
+  });
+  const out = new THREE.Group();
+  out.name = `${group.name}:merged`;
+  for (const b of buckets.values()) {
+    const geo = mergeGeometries(b.geos, false);
+    if (!geo) continue;
+    const m = new THREE.Mesh(geo, b.mat);
+    m.castShadow = b.cast;
+    m.receiveShadow = b.receive;
+    out.add(m);
+  }
+  for (const o of keep) {
+    const m = o.clone();
+    o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+    out.add(m);
+  }
+  return out;
+}
+
+export { FIX };

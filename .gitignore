@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+test-results/
+playwright-report/
+.DS_Store
+rsconnect-python/

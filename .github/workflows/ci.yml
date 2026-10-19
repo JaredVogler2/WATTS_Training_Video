@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests (timeline, answer keys, grading)
+        run: npm test
+      - name: Posit manifest is up to date
+        run: python scripts/write_manifest.py --check
+      - name: Flask app serves the trainer
+        run: |
+          pip install -r requirements.txt
+          python -c "from app import app; c = app.test_client(); r = c.get('/'); assert r.status_code == 200 and b'WATTS' in r.data; j = c.get('/js/main.js'); assert 'javascript' in j.content_type, j.content_type; print('ok')"
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run test:e2e
