@@ -7,7 +7,7 @@ published to Posit Connect as a Python/Flask application (``rsconnect deploy man
 git-backed publishing with ``manifest.json``), or run locally with ``python app.py``.
 
 It also keeps the trainer configuration — how each scenario is scored: the WATTS button and lean
-type of every element and sub-step, the WATTS catalogue and the grading rules — which
+type of every element and sub-step, the WATTS catalog and the grading rules — which
 administrators edit in the app's Configuration panel:
 
     GET  api/config                 the published configuration, and who may publish
@@ -46,7 +46,7 @@ import threading
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug.security import safe_join
 
-try:  # POSIX only; Posit Connect runs on Linux. Elsewhere publishing is still serialised per process.
+try:  # POSIX only; Posit Connect runs on Linux. Elsewhere publishing is still serialized per process.
     import fcntl
 except ImportError:  # pragma: no cover - Windows
     fcntl = None
@@ -244,7 +244,7 @@ def get_config():
 
 @contextlib.contextmanager
 def _publish_lock(_threads=threading.Lock()):
-    """Serialise publishing across threads and (on POSIX) across the app's processes."""
+    """Serialize publishing across threads and (on POSIX) across the app's processes."""
     with _threads:
         os.makedirs(_data_dir(), exist_ok=True)
         with open(os.path.join(_data_dir(), ".publish.lock"), "a+") as fh:

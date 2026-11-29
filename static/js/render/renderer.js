@@ -33,7 +33,7 @@ export class SceneRenderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // Neutral tone mapping keeps the shirt colours true (red vs orange is how teammates are told
+    // Neutral tone mapping keeps the shirt colors true (red vs orange is how teammates are told
     // apart); ACES pushed the red toward salmon and the orange toward yellow.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 0.9;
@@ -183,7 +183,7 @@ export class SceneRenderer {
     this.workpiece.update(t);
     this.updateScreens(t);
     this.director.update(t);
-    // Keep the shadow frustum centred on what the camera is looking at.
+    // Keep the shadow frustum centered on what the camera is looking at.
     if (this.q.shadows) {
       const tg = this.director.controls.target;
       const snap = 26 / this.q.shadowSize;

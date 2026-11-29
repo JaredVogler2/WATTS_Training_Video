@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
 import { TASKS, LEAN_ORDER } from '../../static/js/core/catalog.js';
 import { samplePose, skeleton, BODY, panelFrame } from '../../static/js/core/poses.js';
-import { dist } from '../../static/js/core/vec.js';
+import { cross, dist, dot, sub } from '../../static/js/core/vec.js';
 
 const finite = (v) => Number.isFinite(v);
 const finiteVec = (p) => p && finite(p.x) && finite(p.y) && finite(p.z);
@@ -99,6 +99,37 @@ test('level-2: orange is a partial assist present only around the panel work', (
   // Panel ends up installed on the fuselage.
   const fr = panelFrame(tl, fasten.t1);
   assert.ok(fr.o.z > 2.5 && fr.o.z < 3.0);
+});
+
+test('level-2: the panel lifts continuously and stays within the assistant’s reach', () => {
+  const tl = getTimeline('level-2');
+  const pickup = tl.actors.orange.segs.find((seg) => seg.pose === 'pickPanel');
+  const hold = tl.actors.orange.segs.find((seg) => seg.pose === 'holdPanel');
+  const grab = pickup.t0 + pickup.params.grab;
+  const reach = BODY.upperArm + BODY.foreArm - 0.002;
+  assert.ok(dist(panelFrame(tl, grab - 0.01).o, panelFrame(tl, grab + 0.01).o) < 0.015);
+  const onRack = panelFrame(tl, grab);
+  assert.ok(dot(cross(onRack.right, onRack.up), onRack.n) > 0.99);
+
+  for (let t = grab; t < hold.t0 + hold.params.release; t += 0.1) {
+    const pose = samplePose(tl, 'orange', t);
+    const body = skeleton(pose);
+    for (const side of ['L', 'R']) {
+      assert.ok(dist(pose.hands[side], body[`shoulder${side}`]) < reach, `${side} hand loses the panel at ${t.toFixed(1)} s`);
+    }
+  }
+
+  const t = 94;
+  const frame = panelFrame(tl, t);
+  const pose = samplePose(tl, 'orange', t);
+  for (const side of ['L', 'R']) {
+    const offset = sub(pose.hands[side], frame.o);
+    const across = dot(offset, frame.right);
+    assert.ok(across > -0.45 && across < -0.05);
+    assert.ok(Math.abs(dot(offset, frame.n)) < 0.025);
+    assert.equal(pose.brace[side], 1);
+  }
+  assert.deepEqual(pose.feet, samplePose(tl, 'orange', t + 10).feet);
 });
 
 test('level-3: contains search and rework (NVAW) elements', () => {

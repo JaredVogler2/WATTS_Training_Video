@@ -10,6 +10,7 @@ const errorsOf = (page) => {
 test('library lists every scenario with actions', async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Practice WATTS time studies on animated jobs' })).toBeVisible();
   await expect(page.locator('.scn-card')).toHaveCount(3);
   await expect(page.locator('[data-scenario="level-1"]')).toContainText('Solo Mechanic');
   await expect(page.locator('[data-scenario="level-2"]')).toContainText('Mechanic B · Assist');
@@ -23,15 +24,20 @@ test('player renders the scene, counts down and plays in real time', async ({ pa
   await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await expect(page.locator('.countdown')).toBeVisible();
   await expect(page.locator('.side')).toBeHidden(); // no answers in test mode
-  // The canvas shows a real image (not a blank clear colour).
+  // The canvas shows a real image (not a blank clear color).
   const shot = await page.locator('.stage > canvas').screenshot();
   expect(shot.length).toBeGreaterThan(20_000);
-  await page.evaluate(() => window.__player.seek(10));
-  await page.evaluate(() => window.__player.play());
-  await page.waitForTimeout(1500);
-  const t = await page.evaluate(() => window.__player.clock.now());
-  expect(t).toBeGreaterThan(11.2);
-  expect(t).toBeLessThan(13); // generous upper bound for slow CI machines
+  const elapsed = await page.evaluate(async () => {
+    const player = window.__player;
+    player.seek(10);
+    player.play();
+    const start = player.clock.now();
+    const wall = performance.now();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { playback: player.clock.now() - start, wall: (performance.now() - wall) / 1000 };
+  });
+  expect(elapsed.playback).toBeGreaterThan(1.2);
+  expect(elapsed.playback).toBeCloseTo(elapsed.wall, 1);
   await page.keyboard.press('Space');
   const paused = await page.evaluate(() => window.__player.clock.playing);
   expect(paused).toBe(false);
@@ -113,16 +119,40 @@ test('grades an uploaded WATTS Excel export (optional self-grading)', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('every scenario plays end to end without errors', async ({ page }) => {
+test('every scenario plays end to end on Low graphics at phone size', async ({ page }) => {
   const errors = errorsOf(page);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => localStorage.setItem('watts-trainer.prefs', JSON.stringify({ quality: 'low' })));
   for (const id of ['level-1', 'level-2', 'level-3']) {
     await page.goto(`./#/play/${id}?mode=review`);
     // A hash navigation can finish while the previous scenario is still mounted.
     await page.waitForFunction((id) => window.__player?.tl.id === id && window.__player.renderer?.ready, id);
+    const [quality, loaded, expected] = await page.evaluate(() => {
+      const { renderer, tl } = window.__player;
+      const loaded = Object.values(renderer.characters).filter((person) => person.skin).length;
+      return [renderer.qualityName, loaded, Object.keys(tl.actors).length];
+    });
+    expect(quality).toBe('low');
+    expect(loaded).toBe(expected);
     const dur = await page.evaluate(() => window.__player.tl.duration);
     for (let t = -3; t < dur; t += 23) {
       await page.evaluate((x) => window.__player.seek(x), t);
       await page.waitForFunction((x) => window.__player.renderer.t === x, t);
+    }
+    if (id === 'level-3') {
+      // Looking from the tool drawer to the fasteners should rotate the head around its neck joint.
+      const neckLengths = [];
+      for (const t of [50.4, 116]) {
+        await page.evaluate((x) => window.__player.seek(x), t);
+        await page.waitForFunction((x) => window.__player.renderer.t === x, t);
+        neckLengths.push(await page.evaluate(() => {
+          const { head, neck } = window.__player.renderer.characters.red.skin;
+          const posedHead = head.node.getWorldPosition(head.pivot.clone());
+          const posedNeck = neck.node.getWorldPosition(neck.pivot.clone());
+          return posedHead.distanceTo(posedNeck);
+        }));
+      }
+      expect(neckLengths[0]).toBeCloseTo(neckLengths[1], 3);
     }
     await page.evaluate((x) => window.__player.seek(x), dur + 1);
     await expect(page.locator('.endcard')).toBeVisible();

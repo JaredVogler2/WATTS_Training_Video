@@ -38,7 +38,7 @@ await page.waitForTimeout(300);
 await page.evaluate(() => { const el = document.querySelector('tr[data-seq="16"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 380); });
 await jpg('answer-key-edit');
 await page.getByRole('button', { name: 'Done editing' }).first().click();
-// Configuration panel: element mapping with the live answer-key preview, and the catalogue.
+// Configuration panel: element mapping with the live answer-key preview, and the catalog.
 await page.goto(`${base}#/config/elements/level-1`);
 await page.waitForSelector('.cfg-el');
 await page.locator('#cfg-log-on .toggle', { hasText: 'Split' }).click();

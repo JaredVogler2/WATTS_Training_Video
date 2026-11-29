@@ -124,7 +124,7 @@ function withTangent(points, i, f) {
 }
 
 /**
- * Distance travelled at local time tau of a walk lasting `dur` seconds. Time is spent in
+ * Distance traveled at local time tau of a walk lasting `dur` seconds. Time is spent in
  * proportion to each leg's natural time (stairs are slower), with gentle accelerate/settle.
  */
 export function distanceAt(walk, tau, dur) {

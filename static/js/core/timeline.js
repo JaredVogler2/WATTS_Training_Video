@@ -23,7 +23,7 @@ const round1 = (v) => Math.round(v * 10) / 10;
 export const walk = (to, opts = {}) => ({ type: 'walk', to, ...opts });
 export const act = (name, dur, params = {}) => ({ type: 'act', name, dur, params });
 
-// ── Kiosk programmes (screen states + hand items as fractions of the duration) ──
+// ── Kiosk programs (screen states + hand items as fractions of the duration) ──
 
 const KIOSK = {
   logon: {
@@ -296,7 +296,7 @@ const ACTIVITIES = {
 
   kiosk(ctx, { start, dur, p, seg }) {
     const prog = KIOSK[p.program];
-    if (!prog) throw new Error(`Unknown kiosk programme ${p.program}`);
+    if (!prog) throw new Error(`Unknown kiosk program ${p.program}`);
     let acc = 0;
     seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: acc * dur, t1: (acc + f) * dur }; acc += f; return it; });
     for (const [f, state] of prog.screens) ctx.screen(start + f * dur, state, p.inspection);

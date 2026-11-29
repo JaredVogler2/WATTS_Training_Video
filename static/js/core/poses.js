@@ -14,14 +14,14 @@ import { groundHeight, holePoint, fuselageArcPoint, WORKPIECES, FIX } from './la
 import { pointAt, distanceAt, phaseAtS, sAtPhase } from './path.js';
 
 export const BODY = {
-  hip: 0.97, // pelvis centre above the ground when standing tall
+  hip: 0.97, // pelvis center above the ground when standing tall
   spine: 0.5, // pelvis → shoulder line
   neck: 0.58,
-  head: 0.71, // pelvis → head centre
+  head: 0.71, // pelvis → head center
   shoulderHalf: 0.19,
   hipHalf: 0.095,
   upperArm: 0.29,
-  foreArm: 0.29, // elbow → palm centre
+  foreArm: 0.29, // elbow → palm center
   thigh: 0.45,
   shin: 0.44,
   ankle: 0.075,
@@ -162,7 +162,7 @@ function sampleWalk(seg, tau, ctx) {
   const ahead = pointAt(w, Math.min(w.length, sd + 0.45));
   let yaw = Math.atan2(ahead.x - p.x, ahead.z - p.z);
   if (Math.hypot(ahead.x - p.x, ahead.z - p.z) < 0.05) yaw = Math.atan2(p.tx, p.tz);
-  // In the last metre turn toward the destination's facing.
+  // In the last meter turn toward the destination's facing.
   if (seg.endYaw != null && w.length - sd < 0.6) yaw = angleLerp(yaw, seg.endYaw, smooth(1 - (w.length - sd) / 0.6));
   const s = base(p.x, p.z, yaw);
 
@@ -535,7 +535,7 @@ const POSES = {
     const releaseAt = P.release ?? Infinity;
     const holdL = panelPoint(fr, -0.34, 0.15, 0.03);
     const holdR = panelPoint(fr, -0.2, -0.13, 0.03);
-    // While lifting, the right hand slides in from the panel edge toward its centre.
+    // While lifting, the right hand slides in from the panel edge toward its center.
     const lifted = smooth((tau - (P.settle ?? 3.5) * 0.25) / ((P.settle ?? 3.5) * 0.75));
     const carryL = panelPoint(fr, lerpN(-0.46, -0.42, lifted), 0.04, -0.03);
     const carryR = panelPoint(fr, lerpN(0.46, -0.12, lifted), lerpN(0.04, -0.05, lifted), -0.03 + 0.06 * lifted);

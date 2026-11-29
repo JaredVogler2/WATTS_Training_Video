@@ -127,7 +127,7 @@ test('unknown buttons and stale overrides are reported', () => {
   assert.ok(tl.problems.some((p) => p.level === 'warning' && p.elementId === 'fasten'));
 });
 
-test('a custom catalogue changes categories and leans, and renames follow everywhere', () => {
+test('a custom catalog changes categories and leans, and renames follow everywhere', () => {
   const list = defaultCatalogList();
   const delays = list.find((c) => c.name === 'Delays');
   delays.tasks.find((t) => t.name === 'Waiting for QA').name = 'Waiting for Quality';
@@ -144,7 +144,7 @@ test('a custom catalogue changes categories and leans, and renames follow everyw
   }
 });
 
-test('useConfig switches the active key, catalogue and grading rules for the whole app', () => {
+test('useConfig switches the active key, catalog and grading rules for the whole app', () => {
   const list = defaultCatalogList();
   list[0].tasks.push({ name: 'Trainer Test Button', lean: 'VA' });
   try {
@@ -164,7 +164,7 @@ test('useConfig switches the active key, catalogue and grading rules for the who
   assert.equal(taskInfo('Trainer Test Button'), null);
 });
 
-test('describeChanges lists element, sub-step, catalogue and grading changes in words', async () => {
+test('describeChanges lists element, sub-step, catalog and grading changes in words', async () => {
   const { describeChanges } = await import('../../static/js/core/configDiff.js');
   const bases = SCENARIOS.map((s) => getBaseTimeline(s.id));
   assert.deepEqual(describeChanges(emptyConfig(), emptyConfig(), bases), []);

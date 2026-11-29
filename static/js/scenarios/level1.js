@@ -129,7 +129,7 @@ export default {
     {
       id: 'cure-wait', phase: 'Sealing & cure', task: 'Sealant Cure Check', element: 'Wait for sealant cure (accelerated 1:00)',
       detail: 'The mechanic waits for the sealant to cure. Cure time is accelerated to 1 minute for training.',
-      note: 'WATTS has no "waiting for cure" delay button; Sealant Cure Check (Quality) is the catalogue\'s cure element and records as NVAN. ' +
+      note: 'WATTS has no "waiting for cure" delay button; Sealant Cure Check (Quality) is the catalog\'s cure element and records as NVAN. ' +
         'If your team books cure waits as a delay, any Delays (NVAD) button is accepted.',
       altLean: ['NVAD'],
       do: [act('cure', 60, { wp: WP, shot: 'work' })],

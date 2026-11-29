@@ -4,7 +4,7 @@
  *   Element mapping  per scenario and element: label, WATTS element › sub-element (the button),
  *                    lean classification, accepted alternates, split into sub-steps (each with its
  *                    own button and lean) or merge with the next element
- *   WATTS catalogue  the WATTS buttons themselves: categories, task names and their lean types
+ *   WATTS catalog  the WATTS buttons themselves: categories, task names and their lean types
  *   Self-grading     optional: students upload a WATTS export to the answer key; scoring rules
  *   Save & share     save for everyone (server), download / import JSON, history
  *
@@ -24,7 +24,7 @@ import { field, textInput, taskSelect, leanSelect, toggle, numInput, afterPointe
 
 const TABS = [
   ['elements', 'Element mapping'],
-  ['catalog', 'WATTS catalogue'],
+  ['catalog', 'WATTS catalog'],
   ['grading', 'Self-grading'],
   ['save', 'Save & share'],
 ];
@@ -87,7 +87,7 @@ export function renderConfigPanel(root, { tab = 'elements', scenario = null, ste
     h('div', { class: 'cfg-head' },
       h('div', {},
         h('h1', { text: 'Configuration' }),
-        h('p', { class: 'lede', text: 'Set what the answer key shows for every element of the animations: its WATTS element and sub-element (the button students tap in WATTS) and its lean classification — and keep the WATTS catalogue in step with the real time-study elements. Changes show at once in the answer key and the player\'s review labels; the animations themselves never change.' }))),
+        h('p', { class: 'lede', text: 'Set what the answer key shows for every element of the animations: its WATTS element and sub-element (the button students tap in WATTS) and its lean classification — and keep the WATTS catalog in step with the real time-study elements. Changes show at once in the answer key and the player\'s review labels; the animations themselves never change.' }))),
     status, tabs, flash, body);
   root.append(page);
 
@@ -260,7 +260,7 @@ function stepRow(ctx, scnId, base, e, i, tl, index) {
       field('Lean classification', lean)),
     h('div', { class: 'cfg-meta' },
       h('span', { class: 'num', text: `${mmss(e.t0, true)} → ${mmss(e.t1, true)} · ${e.dur.toFixed(1)} s` }),
-      h('span', { text: `${ti ? ti.category : 'Not in the catalogue'} › ${v.task}` }),
+      h('span', { text: `${ti ? ti.category : 'Not in the catalog'} › ${v.task}` }),
       h('span', { text: scored }),
       alsoText ? h('span', { text: `Also accepted: ${alsoText}` }) : null,
       h('a', { href: `#/play/${scnId}?mode=review&t=${Math.max(0, e.t0 - 0.5).toFixed(1)}`, text: '▶ Watch' }),
@@ -347,7 +347,7 @@ function renderPreview(ctx, aside, scnId, base, tl) {
         h('td', { class: 'num', text: `${x.dur.toFixed(1)} s` })))))));
 }
 
-// ── WATTS catalogue ───────────────────────────────────────────────────────────────────────────
+// ── WATTS catalog ───────────────────────────────────────────────────────────────────────────
 
 function catalogTab(ctx, body) {
   const wrap = h('div');
@@ -375,7 +375,7 @@ function catalogTab(ctx, body) {
     const index = catalogIndex(list);
     const usage = taskUsage(ctx.cfg);
     put(toolbar,
-      h('span', { class: 'chip', text: isCustom() ? `Custom catalogue · ${index.tasks.size} buttons in ${list.length} categories` : `Built-in WATTS catalogue · ${index.tasks.size} buttons in ${list.length} categories` }),
+      h('span', { class: 'chip', text: isCustom() ? `Custom catalog · ${index.tasks.size} buttons in ${list.length} categories` : `Built-in WATTS catalog · ${index.tasks.size} buttons in ${list.length} categories` }),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', type: 'button', text: '+ Add category', 'data-fk': 'cat-add', onclick: () => {
         const next = listOf();
@@ -386,9 +386,9 @@ function catalogTab(ctx, body) {
         ctx.selectAll = true;
         commitList(next, [], `Added category "${name}".`);
       } }),
-      isCustom() ? h('button', { class: 'btn small ghost', type: 'button', text: 'Reset to the built-in catalogue', onclick: () => {
-        if (!confirm('Go back to the built-in WATTS catalogue? Elements mapped to buttons that only exist in your custom catalogue will show errors until remapped.')) return;
-        ctx.commit({ ...ctx.cfg, catalog: null }, 'Built-in WATTS catalogue restored.');
+      isCustom() ? h('button', { class: 'btn small ghost', type: 'button', text: 'Reset to the built-in catalog', onclick: () => {
+        if (!confirm('Go back to the built-in WATTS catalog? Elements mapped to buttons that only exist in your custom catalog will show errors until remapped.')) return;
+        ctx.commit({ ...ctx.cfg, catalog: null }, 'Built-in WATTS catalog restored.');
       } }) : null);
 
     put(wrap, h('div', { class: 'cat-grid' }, list.map((c, ci) => {
@@ -506,14 +506,14 @@ function gradingTab(ctx, body) {
         h('h2', { text: 'Element changes' }),
         h('div', { class: 'form-grid' },
           field('Tolerance', num('boundaryTolerance', { label: 'Element-change tolerance in seconds', min: 0.5, max: 30, step: 0.5, unit: 's either side' }), 'A tap this close to a change counts. Full credit when on time, half at the limit.'),
-          field('Repeated taps', repeat, 'Students often tap the same button once per hole or fastener. When this is on, those taps are not penalised; other taps that match no change in the key cost half a change each.'))),
+          field('Repeated taps', repeat, 'Students often tap the same button once per hole or fastener. When this is on, those taps are not penalized; other taps that match no change in the key cost half a change each.'))),
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Element matches' }),
         h('div', { class: 'form-grid' },
           field('Minimum recorded', num('minCoverage', { label: 'Minimum share of an element recorded', min: 5, max: 95, unit: '% of the element' }), 'Less than this and the element counts as missed.'),
           field('Accepted alternate', num('credits.accepted', { label: 'Credit for an accepted alternate', min: 0, max: 100, unit: '% credit' }), 'An "also accepted" button instead of the key\'s button.'),
           field('Right lean, other button', num('credits.sameLean', { label: 'Credit for right lean other button', min: 0, max: 100, unit: '% credit' }), 'A button that is not accepted but has the key\'s lean type.'),
-          field('Lumped into a neighbour', num('credits.lumped', { label: 'Credit for a lumped element', min: 0, max: 100, unit: '% credit' }), 'No tap separated this element from the one before or after.'))),
+          field('Lumped into a neighbor', num('credits.lumped', { label: 'Credit for a lumped element', min: 0, max: 100, unit: '% credit' }), 'No tap separated this element from the one before or after.'))),
       h('section', { class: 'card card-pad' },
         h('h2', { text: 'Alignment' }),
         h('div', { class: 'form-grid' },
@@ -577,7 +577,7 @@ function saveTab(ctx, body) {
     const errors = allProblems.filter((p) => p.level === 'error');
 
     // What this browser changed
-    const groups = [['elements', 'Element mapping'], ['catalog', 'WATTS catalogue'], ['grading', 'Self-grading']];
+    const groups = [['elements', 'Element mapping'], ['catalog', 'WATTS catalog'], ['grading', 'Self-grading']];
     const changeCard = h('section', { class: 'card card-pad' },
       h('h2', { text: changes.length ? `Changes in this browser: ${changes.length}` : 'No changes in this browser' }),
       h('p', { class: 'sub', text: changes.length ? 'Compared with the shared mapping. They are already in use in this browser.' : 'This browser uses the shared mapping. Edits made on the other tabs apply here at once and are listed here.' }),
@@ -661,7 +661,7 @@ function saveTab(ctx, body) {
         changes.length ? h('button', { class: 'btn', type: 'button', text: 'Download the shared mapping', onclick: () => download('trainer-config.shared.json', configJson(published)) }) : null,
         h('label', { class: 'btn', for: 'cfg-import', text: 'Import JSON…' }), fileIn,
         h('button', { class: 'btn ghost', type: 'button', text: 'Start from the built-in defaults', onclick: () => {
-          if (!confirm('Use the built-in defaults in this browser (the scenario scripts as written, the built-in WATTS catalogue, self-grading off)?')) return;
+          if (!confirm('Use the built-in defaults in this browser (the scenario scripts as written, the built-in WATTS catalog, self-grading off)?')) return;
           ctx.commit(emptyConfig(), 'This browser now uses the built-in defaults.');
         } })));
 

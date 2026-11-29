@@ -3,7 +3,7 @@
  * sample (core/poses.js): the torso/pelvis/head are oriented from the sample's body parameters
  * and arms/legs are solved with analytic two-bone IK to the sample's hand and foot targets.
  *
- * All parts of one person are a single vertex-coloured SkinnedMesh with one bone per part (rigid
+ * All parts of one person are a single vertex-colored SkinnedMesh with one bone per part (rigid
  * binding, bind pose = identity): one draw call per person instead of ~30, which pays for the
  * detail — face, ears, hair styles, safety glasses, collar and pocket, gloves, two-tone boots.
  */
@@ -35,7 +35,7 @@ function torsoGeo() {
   return g;
 }
 
-/** Tapered limb segment along +Y (near joint at -Y, far joint at +Y), centred, `len` long. */
+/** Tapered limb segment along +Y (near joint at -Y, far joint at +Y), centered, `len` long. */
 function limbGeo(rNear, rFar, len, segs = 16) {
   return new THREE.CylinderGeometry(rFar, rNear, len, segs, 1, true);
 }
@@ -43,7 +43,7 @@ function limbGeo(rNear, rFar, len, segs = 16) {
 const ball = (r, w = 14, hgt = 10) => new THREE.SphereGeometry(r, w, hgt);
 const rbox = (x, y, z, r = 0.01, s = 2) => new RoundedBoxGeometry(x, y, z, s, r);
 
-/** Collects coloured part geometries, each bound to its own bone, and merges them. */
+/** Collects colored part geometries, each bound to its own bone, and merges them. */
 class PartsBody {
   constructor() {
     this.bones = [];
@@ -59,7 +59,7 @@ class PartsBody {
     return b;
   }
 
-  /** Add geometry (in the bone's local space) with one colour. */
+  /** Add geometry (in the bone's local space) with one color. */
   add(boneName, geo, color) {
     this.parts.push({ bone: this.index[boneName], geo, color: new THREE.Color(color) });
     return this;

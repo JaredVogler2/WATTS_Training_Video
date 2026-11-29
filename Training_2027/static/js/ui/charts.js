@@ -1,7 +1,7 @@
 /**
  * Small SVG chart builders for the answer key and grading views. Marks follow one spec: thin
- * bars, 2px surface gaps between touching fills, hairline axes, values in text colours (never
- * the series colour), and a hover/focus tooltip on every mark. Tables carry the same numbers.
+ * bars, 2px surface gaps between touching fills, hairline axes, values in text colors (never
+ * the series color), and a hover/focus tooltip on every mark. Tables carry the same numbers.
  */
 import { h } from './dom.js';
 import { LEAN, LEAN_ORDER } from '../core/catalog.js';

@@ -12,7 +12,7 @@ const YC = FUSELAGE.yc;
 const X0 = FUSELAGE.xNose;
 const X1 = FUSELAGE.xTail;
 
-/** Fuselage radius and centre height along x (nose ellipse, constant section, tail cone). */
+/** Fuselage radius and center height along x (nose ellipse, constant section, tail cone). */
 export function fuselageSection(x) {
   const noseLen = 6.5;
   const tailStart = 11.5;

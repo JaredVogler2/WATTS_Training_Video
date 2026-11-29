@@ -23,7 +23,7 @@ export function textInput(value, { fk, label, changed, title, placeholder, onCha
 export function taskSelect(index, value, { fk, label, changed, first = null, exclude = null, disabled = false, onChange }) {
   const sel = h('select', { class: `select${changed ? ' changed' : ''}`, 'data-fk': fk, 'aria-label': label, disabled });
   if (first) sel.append(h('option', { value: '', text: first }));
-  if (value && !index.tasks.has(value)) sel.append(h('option', { value, text: `⚠ ${value} (not in the catalogue)` }));
+  if (value && !index.tasks.has(value)) sel.append(h('option', { value, text: `⚠ ${value} (not in the catalog)` }));
   for (const c of index.list) {
     const g = h('optgroup', { label: c.name });
     for (const t of c.tasks) if (!exclude || !exclude.has(t.name)) g.append(h('option', { value: t.name, text: `${t.name} · ${t.lean}` }));

@@ -1,7 +1,7 @@
 /**
  * Answer key: headline numbers, lean breakdown, sequence (Gantt) per person, phase breakdown,
  * WATTS category distribution, the element table with sub-steps and accepted alternates, the
- * WATTS-style task summary, mechanics/labour and coaching notes. The teacher can switch on
+ * WATTS-style task summary, mechanics/labor and coaching notes. The teacher can switch on
  * "Edit mapping" to change an element's WATTS element › sub-element and lean classification in
  * place; optional self-grading scores an uploaded WATTS export.
  */
@@ -229,7 +229,7 @@ export function renderAnswerKey(root, tl, { reveal = false, rerender = null } = 
 
   // ── Coaching notes ─────────────────────────────────
   page.append(h('div', { class: 'grid-2', style: { marginBottom: '18px' } },
-    h('section', { class: 'card card-pad' }, h('h2', { text: 'What this level practises' }), h('ul', { class: 'obs' }, tl.objectives.map((o) => h('li', { text: o })))),
+    h('section', { class: 'card card-pad' }, h('h2', { text: 'What this level practices' }), h('ul', { class: 'obs' }, tl.objectives.map((o) => h('li', { text: o })))),
     h('section', { class: 'card card-pad' }, h('h2', { text: 'Lean observations' }), h('p', { class: 'sub', text: 'Improvement opportunities an IE would raise from this study.' }), h('ul', { class: 'obs' }, tl.observations.map((o) => h('li', { text: o }))))));
 
   // ── Optional self-grading ──────────────────────────
@@ -418,7 +418,7 @@ function renderGrade(tl, g, warnings, regrade) {
     h('div', { class: 'table-wrap' }, leanTable)));
 
   // Element-by-element
-  const label = { exact: 'Exact', accepted: 'Accepted', 'same-lean': 'Right lean, other task', wrong: 'Wrong task', lumped: 'Lumped with a neighbour', missed: 'Missed' };
+  const label = { exact: 'Exact', accepted: 'Accepted', 'same-lean': 'Right lean, other task', wrong: 'Wrong task', lumped: 'Lumped with a neighbor', missed: 'Missed' };
   const credit = { exact: 100, accepted: S.credits.accepted, 'same-lean': S.credits.sameLean, lumped: S.credits.lumped, wrong: 0, missed: 0 };
   wrap.append(h('div', {}, h('h3', { text: 'Element by element', style: { margin: '0 0 6px', fontSize: '16px' } }),
     h('div', { class: 'table-wrap' }, h('table', { class: 'data' },

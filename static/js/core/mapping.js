@@ -1,6 +1,6 @@
 /**
- * Apply a configuration to a compiled scenario: produce the answer-key elements (relabelled,
- * remapped to WATTS buttons, lean overrides, split into sub-steps or merged with neighbours) and
+ * Apply a configuration to a compiled scenario: produce the answer-key elements (relabeled,
+ * remapped to WATTS buttons, lean overrides, split into sub-steps or merged with neighbors) and
  * a list of problems for the configuration panel. The animation data is shared untouched.
  */
 import { LEAN_ORDER } from './catalog.js';
@@ -28,7 +28,7 @@ export function contiguousSubs(e) {
 /**
  * @param base   compiled timeline (its `baseElements` come from the scenario script)
  * @param scnCfg configuration for this scenario: { elements: { [stepId]: override } }
- * @param catalog active catalogue index ({ tasks: Map })
+ * @param catalog active catalog index ({ tasks: Map })
  * @returns { elements, problems }
  */
 export function applyMapping(base, scnCfg, catalog) {
@@ -44,7 +44,7 @@ export function applyMapping(base, scnCfg, catalog) {
     const o = ov[e.id] || {};
     const task = o.task || e.task;
     const ti = info(task);
-    if (!ti) add('error', e.id, `"${task}" is not a button in the WATTS catalogue.`);
+    if (!ti) add('error', e.id, `"${task}" is not a button in the WATTS catalog.`);
     const catalogLean = ti ? ti.lean : null;
     const lean = o.lean || catalogLean || e.lean;
     if (o.lean && catalogLean && o.lean !== catalogLean) {
@@ -53,14 +53,14 @@ export function applyMapping(base, scnCfg, catalog) {
     const altNames = o.alt || e.alt.map((a) => a.task);
     const alt = altNames.map((name) => {
       const ai = info(name);
-      if (!ai) add('warning', e.id, `Accepted alternate "${name}" is not in the WATTS catalogue.`);
+      if (!ai) add('warning', e.id, `Accepted alternate "${name}" is not in the WATTS catalog.`);
       return ai ? { task: name, category: ai.category, lean: ai.lean } : { task: name, category: '', lean: null };
     });
     const subs = contiguousSubs(e).map((s) => {
       const so = (o.subs || {})[s.index] || {};
       const sTask = so.task || null;
       const sInfo = sTask ? info(sTask) : null;
-      if (sTask && !sInfo) add('error', e.id, `Sub-step "${so.label || s.label}" uses "${sTask}", which is not in the WATTS catalogue.`);
+      if (sTask && !sInfo) add('error', e.id, `Sub-step "${so.label || s.label}" uses "${sTask}", which is not in the WATTS catalog.`);
       return { ...s, label: so.label || s.label, baseLabel: s.label, task: sTask, lean: so.lean || (sInfo ? sInfo.lean : null) };
     });
     for (const i of Object.keys(o.subs || {})) {
@@ -71,7 +71,7 @@ export function applyMapping(base, scnCfg, catalog) {
     // The script's notes explain its own choice of button; they no longer apply once remapped.
     const remapped = !!o.task && o.task !== e.task;
     return {
-      src: e, id: e.id, label: o.label || e.element, labelOverridden: !!o.label, task, category: ti ? ti.category : '(not in catalogue)', lean, catalogLean,
+      src: e, id: e.id, label: o.label || e.element, labelOverridden: !!o.label, task, category: ti ? ti.category : '(not in catalog)', lean, catalogLean,
       inCatalog: !!ti, leanOverridden: !!(o.lean && o.lean !== catalogLean), alt, altLean: o.altLean || e.altLean || [],
       altLeanNote: o.alt || o.altLean || remapped ? '' : e.altLeanNote || '', phase: o.phase || e.phase, detail: o.detail ?? e.detail,
       note: o.note ?? (remapped ? '' : e.note), cue: e.cue, subs, split, mergeNext: !!o.mergeNext && !split,
@@ -88,7 +88,7 @@ export function applyMapping(base, scnCfg, catalog) {
       const sameTask = task === r.task;
       expanded.push({
         ...r, id: `${r.id}#${s.index}`, parent: r.id, subIndex: s.index, label: s.label, labelOverridden: s.label !== s.baseLabel, task,
-        category: ti ? ti.category : '(not in catalogue)', inCatalog: !!ti,
+        category: ti ? ti.category : '(not in catalog)', inCatalog: !!ti,
         lean: s.lean || (ti ? ti.lean : r.lean), catalogLean: ti ? ti.lean : null,
         alt: sameTask ? r.alt : [], altLean: sameTask ? r.altLean : [], altLeanNote: sameTask ? r.altLeanNote : '',
         detail: k === 0 ? r.detail : '', note: k === 0 ? r.note : '', subs: [], src: { ...r.src, t0: s.t0, t1: s.t1 },

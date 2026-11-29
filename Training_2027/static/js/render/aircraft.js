@@ -4,6 +4,7 @@
  * Proportions follow a generic 787-class twin; no livery or logos.
  */
 import * as THREE from '../../vendor/three.min.js';
+import { mergeGeometries } from '../../vendor/three.min.js';
 import { std, MAT } from './materials.js';
 import { FUSELAGE, WORKPIECES, fuselageArcPoint } from '../core/layout.js';
 
@@ -88,9 +89,10 @@ function skinFinish(withRelief) {
     texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = 8;
   }
-  return new THREE.MeshStandardMaterial({
-    map, bumpMap, bumpScale: 0.003, roughness: 0.31, metalness: 0.12, envMapIntensity: 1.25,
-  });
+  const paintProps = { map, bumpMap, bumpScale: 0.0021, roughness: 0.30, metalness: 0.07, envMapIntensity: 1.14 };
+  return withRelief
+    ? new THREE.MeshPhysicalMaterial({ ...paintProps, clearcoat: 0.42, clearcoatRoughness: 0.22 })
+    : new THREE.MeshStandardMaterial(paintProps);
 }
 
 function doorFinish() {
@@ -159,7 +161,7 @@ export function primerFinish(panel = false) {
   return new THREE.MeshStandardMaterial({ map, roughness: 0.49, metalness: 0.19, ...(panel ? { side: THREE.DoubleSide } : {}) });
 }
 
-/** Fuselage radius and centre height along x (nose ellipse, constant section, tail cone). */
+/** Fuselage radius and center height along x (nose ellipse, constant section, tail cone). */
 export function fuselageSection(x) {
   const noseLen = 6.5;
   const tailStart = 11.5;
@@ -381,8 +383,7 @@ export function buildAircraft(quality = 'medium') {
   for (const x of [-21, -4.5, 8.5]) {
     g.add(skinPatch(x, YC + 0.25, 1.04, 1.8, 0.009, doorMat));
   }
-  // Cockpit glazing: a curved dark band wrapped over the nose.
-  g.add(noseGlazing());
+  g.add(noseGlazing(), lowerSkinServicePanels());
 
   // Wings with engines.
   const wingMat = std('#d9ddde', { roughness: 0.31, metalness: 0.24, side: THREE.DoubleSide });
@@ -429,26 +430,9 @@ export function buildAircraft(quality = 'medium') {
     g.add(hs);
   }
 
-  // Assembly cradles under the fuselage and wing jacks.
-  const cradleMat = std('#4e5966', { roughness: 0.55, metalness: 0.35 });
-  for (const x of [-25.0, -1.5, 13]) {
-    const c = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 4.6), cradleMat);
-    base.position.y = 0.125;
-    c.add(base);
-    for (const z of [-1.4, 1.4]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.0, 0.35), cradleMat);
-      post.position.set(0, 0.6, z);
-      c.add(post);
-    }
-    const saddle = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.06, R + 0.06, 0.9, 32, 1, true, Math.PI * 0.72, Math.PI * 0.56), std('#2f3640', { roughness: 0.8, side: THREE.DoubleSide }));
-    saddle.rotation.z = Math.PI / 2;
-    saddle.position.set(0, YC, 0);
-    c.add(saddle);
-    c.position.x = x;
-    c.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.add(c);
-  }
+  // The saddles are made to the fuselage profile at their station.
+  const cradleMat = std('#434b4f', { roughness: 0.54, metalness: 0.34 });
+  for (const x of [-25.0, -1.5, 13]) g.add(assemblyCradle(x, cradleMat));
   for (const side of [1, -1]) {
     const jack = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 2.9, 12), cradleMat);
     jack.position.set(9.5, 1.45, side * 17);
@@ -458,32 +442,135 @@ export function buildAircraft(quality = 'medium') {
   return g;
 }
 
-/** Wrap-around windscreen: a dark glossy band over the upper nose, just behind the radome. */
+/** Individual cockpit panes follow the radome and sit in narrow metal frames. */
 function noseGlazing() {
-  const nx = 6, nt = 24;
-  const pos = [], idx = [];
-  const xa = X0 + 2.6, xb = X0 + 3.55;
-  for (let i = 0; i <= nx; i++) {
-    const x = xa + ((xb - xa) * i) / nx;
+  const breaks = [-1.4, -0.94, -0.49, 0, 0.49, 0.94, 1.4];
+  const cockpit = new THREE.Group();
+  cockpit.name = 'cockpit windows';
+  const frame = std('#8a959b', { roughness: 0.34, metalness: 0.62 });
+  const gasket = std('#282e31', { roughness: 0.68 });
+  const glass = std('#253743', { roughness: 0.13, metalness: 0.66, envMapIntensity: 1.42 });
+  const pane = (u, angle, out) => {
+    const sweep = Math.pow(Math.abs(angle) / 1.4, 1.7);
+    const front = 2.28 + 0.66 * sweep, back = 3.69 + 0.65 * sweep;
+    const x = X0 + THREE.MathUtils.lerp(front, back, u);
     const { r, yc } = fuselageSection(x);
-    const half = 1.15 + 0.12 * (i / nx); // azimuth half-width (0 = top of the nose)
-    for (let j = 0; j <= nt; j++) {
-      const th = -half + (2 * half * j) / nt;
-      const rr = r + 0.012;
-      pos.push(x, yc + rr * Math.cos(th), rr * Math.sin(th));
+    return [x, yc + (r + out) * Math.cos(angle), (r + out) * Math.sin(angle)];
+  };
+  for (const [material, gap, border, out] of [[frame, 0, 0, 0.020], [gasket, 0.017, 0.024, 0.026], [glass, 0.027, 0.048, 0.030]]) {
+    const layer = breaks.slice(1).map((angle, i) => curvedSkin(5, 9, (u, v) => pane(
+      THREE.MathUtils.lerp(border, 1 - border, u), THREE.MathUtils.lerp(breaks[i] + gap, angle - gap, v), out,
+    )));
+    cockpit.add(new THREE.Mesh(mergeGeometries(layer), material));
+  }
+  return cockpit;
+}
+
+function curvedSkin(rows, cols, point) {
+  const positions = [], indices = [];
+  for (let row = 0; row <= rows; row++) for (let col = 0; col <= cols; col++) {
+    positions.push(...point(row / rows, col / cols));
+  }
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    const a = row * (cols + 1) + col, b = a + cols + 1;
+    indices.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function lowerSkinServicePanels() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = 'rgba(62,70,72,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(9, 9, 238, 110, 15);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(65,73,73,0.76)';
+  for (const y of [17, 111]) for (let x = 26; x <= 230; x += 34) {
+    ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText('SERVICE ACCESS', 28, 37);
+  ctx.fillRect(191, 83, 24, 4);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.49, transparent: true, depthWrite: false });
+  const group = new THREE.Group();
+  for (const [x, y, size] of [[-23.35, 2.02, 0.65], [-19.25, 2.14, 0.56], [-9.8, 2.13, 0.66]]) {
+    group.add(skinPatch(x, y, size, size * 0.51, 0.014, material));
+  }
+  return group;
+}
+
+function assemblyCradle(x, frame) {
+  const group = new THREE.Group();
+  const batches = new Map();
+  const piece = (material, geometry) => {
+    if (!batches.has(material)) batches.set(material, []);
+    batches.get(material).push(geometry);
+  };
+  const block = (mat, w, h, d, px, py, pz) => piece(mat, new THREE.BoxGeometry(w, h, d).translate(px, py, pz));
+  const strut = (mat, radius, from, to) => {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+    const span = b.clone().sub(a);
+    const geometry = new THREE.CylinderGeometry(radius, radius, span.length(), 12);
+    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.normalize()));
+    piece(mat, geometry.translate(...a.lerp(b, 0.5).toArray()));
+  };
+  const bearing = std('#8d9290', { metalness: 0.76, roughness: 0.28 });
+  const painted = std('#ab7c33', { roughness: 0.53, metalness: 0.25 });
+  const padded = std('#2e3031', { roughness: 0.92, side: THREE.DoubleSide });
+  const station = fuselageSection(x);
+  for (const z of [-1.47, 1.47]) {
+    const saddleY = station.yc - Math.sqrt((station.r + 0.055) ** 2 - z * z);
+    block(frame, 1.26, 0.10, 1.19, 0, 0.05, z);
+    block(frame, 0.40, 0.48, 0.32, 0, 0.28, z);
+    block(painted, 0.29, 0.48, 0.29, 0, saddleY - 0.43, z);
+    strut(bearing, 0.079, [0, 0.49, z], [0, saddleY - 0.13, z]);
+    block(bearing, 0.47, 0.12, 0.34, 0, saddleY - 0.07, z);
+    strut(frame, 0.036, [-0.50, 0.12, z + Math.sign(z) * 0.40], [-0.13, 0.64, z]);
+    strut(frame, 0.036, [0.50, 0.12, z + Math.sign(z) * 0.40], [0.13, 0.64, z]);
+    for (const dx of [-0.5, 0.5]) for (const dz of [-0.46, 0.46]) {
+      piece(bearing, new THREE.CylinderGeometry(0.029, 0.029, 0.015, 6).translate(dx, 0.106, z + dz));
     }
   }
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nt; j++) {
-    const a = i * (nt + 1) + j, b = a + nt + 1;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  block(frame, 0.42, 0.12, 3.47, 0, 0.11, 0);
+  for (const [material, width, offset] of [[frame, 1.00, 0.117], [padded, 0.94, 0.014]]) {
+    const saddle = curvedSkin(8, 24, (u, v) => {
+      const dx = (u - 0.5) * width;
+      const { r, yc } = fuselageSection(x + dx);
+      const angle = Math.PI + (v - 0.5) * 1.42;
+      return [dx, yc + (r + offset) * Math.cos(angle), (r + offset) * Math.sin(angle)];
+    });
+    const mesh = new THREE.Mesh(saddle, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, std('#293c49', { roughness: 0.14, metalness: 0.72, envMapIntensity: 1.4 }));
-  m.name = 'glazing';
-  return m;
+  for (const dx of [-0.47, 0.47]) {
+    const { r, yc } = fuselageSection(x + dx);
+    piece(padded, curvedSkin(1, 24, (u, v) => {
+      const angle = Math.PI + (v - 0.5) * 1.42;
+      const radius = r + THREE.MathUtils.lerp(0.014, 0.119, u);
+      return [dx, yc + radius * Math.cos(angle), radius * Math.sin(angle)];
+    }));
+  }
+  for (const [material, geometries] of batches) {
+    const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  group.position.x = x;
+  return group;
 }
 
 /** Workpiece geometry on the skin: the splice strap or the access-panel opening. */

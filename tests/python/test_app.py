@@ -150,7 +150,7 @@ class AdminKey(Base):
             {"scenarios": {"level-1": {"elements": {"x": {"lean": "BAD"}}}}},
             {"scenarios": {"level-1": {"elements": {"x": {"split": "yes"}}}}},
             {"scenarios": {"level-1": {"elements": {"x": {"subs": {"a": {"label": "q"}}}}}}},
-            {"scenarios": {"level-1": {"elements": {"x": {"colour": "red"}}}}},
+            {"scenarios": {"level-1": {"elements": {"x": {"color": "red"}}}}},
             {"features": {"selfGrading": "yes"}},
         ]
         for cfg in bad:

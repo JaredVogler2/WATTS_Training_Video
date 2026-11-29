@@ -471,6 +471,7 @@ code { font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: .92e
   .clock { min-width: 0; }
   .hide-sm { display: none !important; }
   .p-top { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
+  .p-top .p-quality { margin-inline-start: auto; max-width: 8.5rem; font-size: 12px; }
   .p-title { flex-basis: calc(100% - 52px); }
   .controls { gap: 2px; }
   .pbtn { min-width: 34px; padding: 0 6px; }

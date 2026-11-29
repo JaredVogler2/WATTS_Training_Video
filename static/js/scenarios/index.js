@@ -30,7 +30,7 @@ export function getBaseTimeline(id) {
   return baseCache.get(id);
 }
 
-/** Make a configuration active for every timeline, the catalogue and grading (null = defaults). */
+/** Make a configuration active for every timeline, the catalog and grading (null = defaults). */
 export function useConfig(cfg) {
   current = cfg ? normalizeConfig(cfg) : null;
   setActiveCatalog(current && current.catalog);

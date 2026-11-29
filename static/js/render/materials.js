@@ -157,7 +157,7 @@ export function shadowBoardTexture() {
   return tex(c, { repeat: [1, 1] });
 }
 
-/** Simple signage texture (text on a coloured plate). */
+/** Simple signage texture (text on a colored plate). */
 export function signTexture(lines, { bg = '#0033A0', fg = '#ffffff', w = 512, h = 160, font = 'bold 54px' } = {}) {
   const [c, g] = canvas(w, h);
   g.fillStyle = bg;

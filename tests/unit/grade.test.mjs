@@ -62,7 +62,7 @@ test('cure wait recorded as a Delays button is accepted (alternate lean)', () =>
   assert.equal(g.results.find((r) => r.keyTask === 'Sealant Cure Check').status, 'accepted');
 });
 
-test('an untapped element is lumped into its neighbour, not "wrong"', () => {
+test('an untapped element is lumped into its neighbor, not "wrong"', () => {
   const tl = getTimeline('level-1');
   // The trainee never taps "Waiting for QA": the walk back runs on until QA starts.
   const study = [];
