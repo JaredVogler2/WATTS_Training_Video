@@ -80,6 +80,9 @@ export class SceneRenderer {
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 320);
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
+    this.lastFrame = { t: NaN, view: new THREE.Matrix4(), lightTarget: new THREE.Vector3() };
+    this.invalidateFrame = () => { this.lastFrame.t = NaN; };
+    canvas.addEventListener('webglcontextrestored', this.invalidateFrame);
     this.ready = false;
     this.disposed = false;
   }
@@ -216,23 +219,25 @@ export class SceneRenderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    this.invalidateFrame();
   }
 
   /** Update everything for time t (seconds of study time; negative during the pre-roll). */
   setTime(t) {
-    this.t = t;
-    const tl = this.tl;
-    const samples = {};
-    for (const [id, c] of Object.entries(this.characters)) {
-      const s = samplePose(tl, id, t);
-      samples[id] = s;
-      c.update(s);
+    if (!this.samples || t !== this.t) {
+      this.t = t;
+      const samples = {};
+      for (const [id, c] of Object.entries(this.characters)) {
+        const s = samplePose(this.tl, id, t);
+        samples[id] = s;
+        c.update(s);
+      }
+      this.samples = samples;
+      this.footShadows.update(samples);
+      this.updateTools(t);
+      this.workpiece.update(t);
+      this.updateScreens(t);
     }
-    this.samples = samples;
-    this.footShadows.update(samples);
-    this.updateTools(t);
-    this.workpiece.update(t);
-    this.updateScreens(t);
     this.director.update(t);
     // Keep the shadow frustum centred on what the camera is looking at.
     if (this.q.shadows) {
@@ -310,7 +315,16 @@ export class SceneRenderer {
   }
 
   render() {
+    // A paused scene keeps its last image until time, camera, lighting or canvas size changes.
+    this.camera.updateMatrixWorld();
+    const { matrixWorld } = this.camera;
+    const lightTarget = this.sun.target.position;
+    const last = this.lastFrame;
+    if (last.t === this.t && last.view.equals(matrixWorld) && last.lightTarget.equals(lightTarget)) return;
     this.renderer.render(this.scene, this.camera);
+    last.t = this.t;
+    last.view.copy(matrixWorld);
+    last.lightTarget.copy(lightTarget);
   }
 
   /** Screen position (CSS px, relative to the canvas) of a world point; null if behind camera. */
@@ -330,6 +344,7 @@ export class SceneRenderer {
 
   dispose() {
     this.disposed = true;
+    this.canvas.removeEventListener('webglcontextrestored', this.invalidateFrame);
     this.director.controls.dispose();
     const materials = new Set();
     const textures = new Set();

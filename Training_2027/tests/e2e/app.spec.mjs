@@ -113,16 +113,20 @@ test('grades an uploaded WATTS Excel export (optional self-grading)', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('every scenario plays end to end without errors', async ({ page }) => {
+test('every scenario plays end to end on Low graphics at phone size', async ({ page }) => {
   const errors = errorsOf(page);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => localStorage.setItem('watts-trainer.prefs', JSON.stringify({ quality: 'low' })));
   for (const id of ['level-1', 'level-2', 'level-3']) {
     await page.goto(`./#/play/${id}?mode=review`);
     // A hash navigation can finish while the previous scenario is still mounted.
     await page.waitForFunction((id) => window.__player?.tl.id === id && window.__player.renderer?.ready, id);
-    const [loaded, expected] = await page.evaluate(() => {
+    const [quality, loaded, expected] = await page.evaluate(() => {
       const { renderer, tl } = window.__player;
-      return [Object.values(renderer.characters).filter((person) => person.skin).length, Object.keys(tl.actors).length];
+      const loaded = Object.values(renderer.characters).filter((person) => person.skin).length;
+      return [renderer.qualityName, loaded, Object.keys(tl.actors).length];
     });
+    expect(quality).toBe('low');
     expect(loaded).toBe(expected);
     const dur = await page.evaluate(() => window.__player.tl.duration);
     for (let t = -3; t < dur; t += 23) {
