@@ -117,11 +117,12 @@ test('every scenario plays end to end without errors', async ({ page }) => {
   const errors = errorsOf(page);
   for (const id of ['level-1', 'level-2', 'level-3']) {
     await page.goto(`./#/play/${id}?mode=review`);
-    await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
+    // A hash navigation can finish while the previous scenario is still mounted.
+    await page.waitForFunction((id) => window.__player?.tl.id === id && window.__player.renderer?.ready, id);
     const dur = await page.evaluate(() => window.__player.tl.duration);
-    for (let t = -3; t < dur + 6; t += 23) {
+    for (let t = -3; t < dur; t += 23) {
       await page.evaluate((x) => window.__player.seek(x), t);
-      await page.waitForTimeout(60);
+      await page.waitForFunction((x) => window.__player.renderer.t === x, t);
     }
     await page.evaluate((x) => window.__player.seek(x), dur + 1);
     await expect(page.locator('.endcard')).toBeVisible();
