@@ -27,12 +27,17 @@ test('player renders the scene, counts down and plays in real time', async ({ pa
   // The canvas shows a real image (not a blank clear color).
   const shot = await page.locator('.stage > canvas').screenshot();
   expect(shot.length).toBeGreaterThan(20_000);
-  await page.evaluate(() => window.__player.seek(10));
-  await page.evaluate(() => window.__player.play());
-  await page.waitForTimeout(1500);
-  const t = await page.evaluate(() => window.__player.clock.now());
-  expect(t).toBeGreaterThan(11.2);
-  expect(t).toBeLessThan(13); // generous upper bound for slow CI machines
+  const elapsed = await page.evaluate(async () => {
+    const player = window.__player;
+    player.seek(10);
+    player.play();
+    const start = player.clock.now();
+    const wall = performance.now();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { playback: player.clock.now() - start, wall: (performance.now() - wall) / 1000 };
+  });
+  expect(elapsed.playback).toBeGreaterThan(1.2);
+  expect(elapsed.playback).toBeCloseTo(elapsed.wall, 1);
   await page.keyboard.press('Space');
   const paused = await page.evaluate(() => window.__player.clock.playing);
   expect(paused).toBe(false);
