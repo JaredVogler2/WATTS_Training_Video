@@ -1,0 +1,130 @@
+import { test, expect } from '@playwright/test';
+
+const errorsOf = (page) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+  return errors;
+};
+
+test('library lists every scenario with actions', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.goto('./');
+  await expect(page.locator('.scn-card')).toHaveCount(3);
+  await expect(page.locator('[data-scenario="level-1"]')).toContainText('Solo Mechanic');
+  await expect(page.locator('[data-scenario="level-2"]')).toContainText('Mechanic B · Assist');
+  await expect(page.locator('[data-scenario="level-1"] a', { hasText: 'Start test' })).toHaveAttribute('href', '#/play/level-1?mode=test');
+  expect(errors).toEqual([]);
+});
+
+test('player renders the scene, counts down and plays in real time', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.goto('./#/play/level-1?mode=test');
+  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
+  await expect(page.locator('.countdown')).toBeVisible();
+  await expect(page.locator('.side')).toBeHidden(); // no answers in test mode
+  // The canvas shows a real image (not a blank clear colour).
+  const shot = await page.locator('.stage > canvas').screenshot();
+  expect(shot.length).toBeGreaterThan(20_000);
+  await page.evaluate(() => window.__player.seek(10));
+  await page.evaluate(() => window.__player.play());
+  await page.waitForTimeout(1500);
+  const t = await page.evaluate(() => window.__player.clock.now());
+  expect(t).toBeGreaterThan(11.2);
+  expect(t).toBeLessThan(13); // generous upper bound for slow CI machines
+  await page.keyboard.press('Space');
+  const paused = await page.evaluate(() => window.__player.clock.playing);
+  expect(paused).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('review mode labels the current element and jumps from the list', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.goto('./#/play/level-1?mode=review');
+  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
+  await page.evaluate(() => window.__player.seek(95));
+  await expect(page.locator('.caption')).toContainText('Drill 6 holes');
+  await expect(page.locator('.caption')).toContainText('Fastener Installation › Drilling Hole');
+  await page.locator('.side li').nth(15).locator('button').click();
+  await expect(page.locator('.caption')).toContainText('sealant cure');
+  await expect(page.locator('.cure-card')).toBeVisible();
+  // Free camera takes over on drag; Auto hands control back.
+  const box = await page.locator('.stage').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30);
+  await page.mouse.up();
+  await expect(page.locator('.cam-note')).toBeVisible();
+  await page.locator('.cam-note button').click();
+  await expect(page.locator('.cam-note')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('answer key is gated, then shows every element and the charts', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.goto('./#/key/level-1');
+  await expect(page.locator('.gate')).toBeVisible();
+  await page.getByRole('button', { name: 'Show the answer key' }).click();
+  await expect(page.locator('tr[data-seq]')).toHaveCount(25);
+  await expect(page.locator('tr[data-seq="16"]')).toContainText('Sealant Cure Check');
+  await expect(page.locator('.tile').first()).toContainText('6:49');
+  expect(await page.locator('svg.chart').count()).toBeGreaterThanOrEqual(4);
+  expect(errors).toEqual([]);
+});
+
+test('answer key has no upload box unless self-grading is turned on', async ({ page }) => {
+  await page.goto('./#/key/level-2?reveal=1');
+  await expect(page.locator('tr[data-seq]')).toHaveCount(19);
+  await expect(page.locator('#grade')).toHaveCount(0);
+});
+
+test('grades an uploaded WATTS Excel export (optional self-grading)', async ({ page }) => {
+  const errors = errorsOf(page);
+  // Turn self-grading on for this browser, as the Configuration → Self-grading switch does.
+  await page.addInitScript(() => localStorage.setItem('watts-trainer.config-draft', JSON.stringify({ config: { schema: 1, features: { selfGrading: true } } })));
+  await page.goto('./#/key/level-2?reveal=1');
+  await expect(page.locator('tr[data-seq]')).toHaveCount(19);
+  // Build a WATTS-format workbook (TimeStudyElements sheet) from a simulated study in the page.
+  const b64 = await page.evaluate(async () => {
+    await new Promise((res) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.mini.min.js'; s.onload = res; document.head.append(s); });
+    const { sampleStudy } = await import('./js/core/grade.js');
+    const tl = window.__trainer.getTimeline('level-2');
+    const study = sampleStudy(tl, 11);
+    const t0 = Date.UTC(2026, 9, 19, 14, 0, 0);
+    const iso = (s) => new Date(t0 + s * 1000).toISOString().replace('Z', '');
+    const rows = [['ElementID', 'TimeStudyID', 'SOI', 'LineNumber', 'StudyDate', 'MBU', 'Position', 'Team', 'SequenceNum', 'TaskName', 'CategoryName', 'CategoryType',
+      'Element1', 'Element2', 'Element3', 'RatingPct', 'NormalTimeMins', 'NumPeopleObserved', 'StartTimestamp', 'EndTimestamp', 'DurationSecs', 'CreatedAt'],
+      ...study.map((e, i) => ['', 'TS-TRN-201-0001', 'TRN-201', 'Training', '2026-10-19', '', '', '', i + 1, e.task, e.category, e.lean, e.category, e.task, '', '', '', '', iso(e.t0), iso(e.t1), +e.dur.toFixed(3), ''])];
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([['TimeStudyID'], ['TS-TRN-201-0001']]), 'TimeStudyRecords');
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(rows), 'TimeStudyElements');
+    const arr = window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    let s = '';
+    new Uint8Array(arr).forEach((c) => { s += String.fromCharCode(c); });
+    return btoa(s);
+  });
+  await page.setInputFiles('#file-level-2', { name: 'TS-TRN-201-0001.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(b64, 'base64') });
+  await expect(page.locator('#grade .ring')).toBeVisible();
+  await expect(page.locator('#grade')).toContainText('sheet "TimeStudyElements"');
+  const score = Number(await page.locator('#grade .ring text').textContent());
+  expect(score).toBeGreaterThan(60);
+  expect(score).toBeLessThanOrEqual(100);
+  expect(await page.locator('#grade .st').count()).toBe(19);
+  expect(errors).toEqual([]);
+});
+
+test('every scenario plays end to end without errors', async ({ page }) => {
+  const errors = errorsOf(page);
+  for (const id of ['level-1', 'level-2', 'level-3']) {
+    await page.goto(`./#/play/${id}?mode=review`);
+    await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
+    const dur = await page.evaluate(() => window.__player.tl.duration);
+    for (let t = -3; t < dur + 6; t += 23) {
+      await page.evaluate((x) => window.__player.seek(x), t);
+      await page.waitForTimeout(60);
+    }
+    await page.evaluate((x) => window.__player.seek(x), dur + 1);
+    await expect(page.locator('.endcard')).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});

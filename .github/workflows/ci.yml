@@ -2,18 +2,32 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/eloquent-newton-6ij8k8]
   pull_request:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.edition }})
+    # Playwright 1.56.1 provides Chromium packages for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: original
+            directory: .
+          - edition: Training_2027
+            directory: Training_2027
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
