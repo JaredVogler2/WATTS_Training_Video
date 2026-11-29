@@ -1,16 +1,16 @@
 /**
- * Procedural, rigged teammate. Body parts are placed every frame from a pose
+ * Rigged teammate. Body parts are placed every frame from a pose
  * sample (core/poses.js): the torso/pelvis/head are oriented from the sample's body parameters
  * and arms/legs are solved with analytic two-bone IK to the sample's hand and foot targets.
  *
- * All parts of one person are a single vertex-coloured SkinnedMesh with one bone per part (rigid
- * binding, bind pose = identity): one draw call per person instead of ~30, which pays for the
- * detail in the face, hair, safety glasses, workwear and boots.
+ * The textured skin follows these same joints. The procedural skin is available when a model
+ * could not load.
  */
 import * as THREE from '../../vendor/three.min.js';
 import { RoundedBoxGeometry, mergeGeometries } from '../../vendor/three.min.js';
 import { blobTexture, vestTexture } from './materials.js';
 import { skeleton, BODY } from '../core/poses.js';
+import { RiggedActor } from './riggedActor.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const tmpA = new THREE.Vector3();
@@ -34,6 +34,8 @@ const DETAIL = {
   medium: { torso: 40, limbs: 20, head: 40, headRows: 28, hairRows: 16 },
   high: { torso: 48, limbs: 24, head: 48, headRows: 36, hairRows: 20 },
 };
+const POSE_JOINTS = ['pelvis', 'torso', 'neck', 'head', ...['L', 'R'].flatMap((side) =>
+  ['shoulder', 'upper', 'elbow', 'fore', 'hand', 'thigh', 'knee', 'shin', 'boot'].map((part) => part + side))];
 
 const TORSO_PROFILE = [
   [0.133, -0.02], [0.143, 0.015], [0.154, 0.052], [0.158, 0.09], [0.156, 0.127],
@@ -350,17 +352,33 @@ function addBoot(body, side) {
 }
 
 export class Character {
-  constructor(def, { quality = 'medium' } = {}) {
+  constructor(def, { quality = 'medium', asset } = {}) {
     this.def = def;
-    const detail = DETAIL[quality] || DETAIL.medium;
     this.group = new THREE.Group();
     this.group.name = `actor:${def.id}`;
+    if (asset) {
+      this.skin = new RiggedActor(asset, quality);
+      this.b = Object.fromEntries(POSE_JOINTS.map((name) => [name, new THREE.Bone()]));
+      this.group.add(this.skin.model);
+    } else {
+      this.buildProceduralSkin(def, DETAIL[quality] || DETAIL.medium);
+    }
+    if (!blobTex) blobTex = blobTexture();
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.42 }));
+    this.blob.rotation.x = -Math.PI / 2;
+    this.blob.renderOrder = 1;
+    this.group.add(this.blob);
+    this.hands = { L: { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), dir: new THREE.Vector3() }, R: { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), dir: new THREE.Vector3() } };
+    this.headPos = new THREE.Vector3();
+    this.rootPos = new THREE.Vector3();
+  }
+
+  buildProceduralSkin(def, detail) {
     const pants = def.pants || '#2b3240';
     const shirt = def.shirt;
     const skin = def.skin || '#d1a07c';
     const body = new PartsBody();
-    for (const n of ['pelvis', 'torso', 'neck', 'head']) body.bone(n);
-    for (const s of ['L', 'R']) for (const n of ['shoulder', 'upper', 'elbow', 'fore', 'hand', 'thigh', 'knee', 'shin', 'boot']) body.bone(`${n}${s}`);
+    for (const name of POSE_JOINTS) body.bone(name);
 
     body.add('pelvis', rbox(0.324, 0.19, 0.216, 0.062, 3), pants, fabricShade);
     for (const sx of [-1, 1]) {
@@ -407,14 +425,6 @@ export class Character {
       vest.castShadow = true;
       this.b.torso.add(vest);
     }
-    if (!blobTex) blobTex = blobTexture();
-    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.42 }));
-    this.blob.rotation.x = -Math.PI / 2;
-    this.blob.renderOrder = 1;
-    this.group.add(this.blob);
-    this.hands = { L: { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), dir: new THREE.Vector3() }, R: { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), dir: new THREE.Vector3() } };
-    this.headPos = new THREE.Vector3();
-    this.rootPos = new THREE.Vector3();
   }
 
   /** Apply a pose sample. */
@@ -516,6 +526,7 @@ export class Character {
       boot.position.copy(end).addScaledVector(Y, -0.03).addScaledVector(fwd, 0.055);
     }
 
+    this.skin?.update(s, k, b, this.hands);
     this.blob.position.set(s.x, s.y + 0.012, s.z);
     const lift = Math.max(0, pelvis.y - s.y - 0.7);
     this.blob.material.opacity = 0.39 - lift * 0.23;

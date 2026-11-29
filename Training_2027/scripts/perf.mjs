@@ -34,7 +34,7 @@ for (const q of ['low', 'medium', 'high']) {
   await page.evaluate((q) => { localStorage.setItem('watts-trainer.prefs', JSON.stringify({ quality: q, sound: false })); }, q);
   await page.goto(`${base}#/play/level-2?mode=test`);
   await page.reload();
-  await page.waitForFunction(() => window.__player && window.__player.renderer, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__player?.renderer?.ready, null, { timeout: 120000 });
   const r = await page.evaluate(async () => {
     const p = window.__player;
     p.pause();

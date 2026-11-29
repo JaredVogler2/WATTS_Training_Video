@@ -25,18 +25,54 @@ function clerestory(parent, glass, frame, position, rotation = 0) {
   solid(window, frame, [6.17, 0.061, 0.05], [0, -0.48, 0.085]);
 }
 
-export function buildFactory(quality) {
+function tiled(texture, across, along) {
+  if (!texture) return null;
+  const map = texture.clone();
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(across, along);
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  return map;
+}
+
+function floorJoints(width, depth) {
+  const spans = [];
+  for (let x = H.x0 + 5.2; x < H.x1; x += 5.2) spans.push([x, (H.z0 + H.z1) / 2, 0.014, depth]);
+  for (let z = H.z0 + 4.8; z < H.z1; z += 4.8) spans.push([(H.x0 + H.x1) / 2, z, width, 0.014]);
+  const geom = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const joints = new THREE.InstancedMesh(geom, std('#595651', { roughness: 0.9 }), spans.length);
+  const transform = new THREE.Matrix4();
+  spans.forEach(([x, z, w, d], index) => {
+    joints.setMatrixAt(index, transform.makeScale(w, 1, d).setPosition(x, 0.001, z));
+  });
+  joints.receiveShadow = true;
+  return joints;
+}
+
+export function buildFactory(quality, surfaces = {}) {
   const g = new THREE.Group();
   g.name = 'factory';
+  const width = H.x1 - H.x0, depth = H.z1 - H.z0;
+  const centerX = (H.x0 + H.x1) / 2, centerZ = (H.z0 + H.z1) / 2;
 
   // Floor
-  const concrete = floorTexture();
-  const floorMat = new THREE.MeshStandardMaterial({ map: concrete, bumpMap: concrete, bumpScale: 0.018, roughness: 0.55, metalness: 0.02, color: '#e9e8e5' });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(H.x1 - H.x0, H.z1 - H.z0), floorMat);
+  const made = !surfaces.floor && floorTexture();
+  const repeats = [width / 3.1, depth / 3.1];
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: made || tiled(surfaces.floor, ...repeats),
+    ...(made && { bumpMap: made, bumpScale: 0.014 }),
+    normalMap: tiled(surfaces.floorNormal, ...repeats),
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughnessMap: tiled(surfaces.floorRoughness, ...repeats),
+    roughness: surfaces.floorRoughness ? 1 : 0.64,
+    color: '#f0eeeb',
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set((H.x0 + H.x1) / 2, 0, (H.z0 + H.z1) / 2);
+  floor.position.set(centerX, 0, centerZ);
   floor.receiveShadow = true;
   g.add(floor);
+  if (surfaces.floor) g.add(floorJoints(width, depth));
 
   // Aisle lines (walkway) and work-area hazard tape.
   const lineMat = std('#e5e1d2', { roughness: 0.65 });
@@ -90,9 +126,18 @@ export function buildFactory(quality) {
   g.add(stencil);
 
   // Walls
-  const cladding = wallTexture();
-  const wallMat = new THREE.MeshStandardMaterial({ map: cladding, bumpMap: cladding, bumpScale: 0.045, color: '#ecebe6', roughness: 0.68, metalness: 0.12 });
+  const wallMaterials = new Map();
   const wall = (w, h, x, z, ry) => {
+    if (!wallMaterials.has(w)) {
+      const cladding = !surfaces.wall && wallTexture();
+      wallMaterials.set(w, new THREE.MeshStandardMaterial({
+        map: cladding || tiled(surfaces.wall, w / 2.7, h / 2.7),
+        ...(cladding && { bumpMap: cladding, bumpScale: 0.045 }),
+        normalMap: tiled(surfaces.wallNormal, w / 2.7, h / 2.7),
+        color: '#ecebe6', roughness: 0.68, metalness: 0.12,
+      }));
+    }
+    const wallMat = wallMaterials.get(w);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
     m.position.set(x, h / 2, z);
     m.rotation.y = ry;
@@ -107,8 +152,6 @@ export function buildFactory(quality) {
   // Lower wall wainscot (blue band) and clerestory windows.
   const band = std('#2d4962', { roughness: 0.68 });
   const windowFrame = std('#60676a', { roughness: 0.58, metalness: 0.23 });
-  const width = H.x1 - H.x0, depth = H.z1 - H.z0;
-  const centerX = (H.x0 + H.x1) / 2, centerZ = (H.z0 + H.z1) / 2;
   for (const z of [H.z0 + 0.06, H.z1 - 0.06]) solid(g, band, [width, 2.4, 0.10], [centerX, 1.2, z]);
   for (const x of [H.x0 + 0.06, H.x1 - 0.06]) solid(g, band, [0.10, 2.4, depth], [x, 1.2, centerZ]);
   const winMat = new THREE.MeshStandardMaterial({ color: '#abbfcb', emissive: '#bbd5e7', emissiveIntensity: 1.18, roughness: 0.3 });
@@ -209,9 +252,11 @@ export function buildFactory(quality) {
   g.add(safety);
 
   // Background clutter: racking along the back wall.
-  const rackMat = std('#e06a1b', { roughness: 0.5, metalness: 0.2 });
-  const shelfMat = std('#5d6a78', { roughness: 0.6, metalness: 0.2 });
-  const boxMat = [std('#c9a26b'), std('#8a9bb0'), std('#6b7f5b'), std('#b54a3a')];
+  const rackMat = std('#8c6741', { roughness: 0.56, metalness: 0.22 });
+  const shelfMat = std('#4d5659', { roughness: 0.62, metalness: 0.25 });
+  const boxMat = ['#a98f70', '#998064', '#68767a', '#7d8279'].map((color) => std(color, { roughness: 0.89 }));
+  const tapeMat = std('#b8aa89', { roughness: 0.71 });
+  const labelMat = std('#cbc6b8', { roughness: 0.91 });
   for (let i = 0; i < 9; i++) {
     const rack = new THREE.Group();
     for (const dx of [-1.4, 1.4]) for (const dz of [-0.5, 0.5]) {
@@ -224,9 +269,12 @@ export function buildFactory(quality) {
       sh.position.y = y;
       rack.add(sh);
       for (let k = 0; k < 3; k++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.7 + ((i + k) % 3) * 0.12, 0.6 + ((i * k) % 4) * 0.12, 0.8), boxMat[(i + k) % 4]);
-        b.position.set(-0.9 + k * 0.9, y + 0.36, 0);
-        rack.add(b);
+        const x = -0.9 + k * 0.9;
+        const width = 0.65 + ((i + k) % 3) * 0.102;
+        const height = 0.6 + ((i * k) % 4) * 0.12;
+        solid(rack, boxMat[(i + k) % 4], [width, height, 0.8], [x, y + 0.04 + height / 2, 0]);
+        solid(rack, tapeMat, [0.09, 0.009, 0.801], [x, y + height + 0.045, 0]);
+        solid(rack, labelMat, [0.15, 0.095, 0.008], [x - width * 0.24, y + height * 0.60, 0.402]);
       }
     }
     rack.position.set(-50 + i * 3.2, 0, H.z0 + 1.8);

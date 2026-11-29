@@ -16,8 +16,8 @@ time-study elements — in the app, without touching code.
 ![Level 1 in review mode: drilling the splice strap](docs/screenshots/player-review-drilling.jpg)
 
 The app is a static web page (Three.js) wrapped in a small Flask app, so it deploys to
-**Posit Connect** like any other Python content. It needs no internet access at runtime: every
-library is vendored, and every model, texture and sound is generated in the browser.
+**Posit Connect** like any other Python content. Its libraries, models and textures are bundled
+with the app and loaded from the same host. The browser generates the sound and remaining geometry.
 
 ## Scenarios
 
@@ -206,9 +206,8 @@ python -m http.server 8000 --directory static
 
 ## How the graphics are made
 
-The rendering approach follows the **REEFBOUND** project: Three.js used directly (no game engine),
-procedural geometry and canvas textures generated at runtime, and a deterministic simulation that
-is separate from the renderer.
+The trainer uses Three.js. The scenario clock and answer-key data drive a separate renderer, which
+combines real surface textures and textured models with geometry fitted to the training cell.
 
 - `static/js/core/` — pure, testable logic: WATTS task catalogue, factory layout and walk graph,
   the **scenario compiler** (`timeline.js`) that turns a script of elements into timed actor
@@ -225,19 +224,20 @@ Every frame is a pure function of the study time **t**, so play, pause, seek, sc
 and rewind always show exactly the same picture for a given time — and the answer-key times come
 from the same data that drives the animation, so they can never drift apart.
 
-**Teammates** use the existing two-bone IK rigs with new skin meshes for tailored workwear,
-gloves, safety glasses, boots and faces. The hangar, aircraft and fixtures use procedural surface
-textures for concrete, tread plate, painted aircraft skin, primer, and metal wear. **Lighting** uses
-neutral tone mapping to keep red and orange shirts distinct and a reflection probe shaped like
-the hangar's ceiling lights and windows. Instanced contact shadows ground the fixtures and boots
-on every quality setting. Medium and high quality also use a shadow-casting key light. Shaders are
-prepared before the first frame, including those used by equipment and effects that appear later.
+The existing pose sampler drives the skinned mechanics, including their finger grip and tool attach
+points. Photographed concrete and cladding, a textured cabinet and service cart, and an aircraft
+workshop HDR photograph add surface detail and reflections. The aircraft uses individual cockpit
+panes, a clear-coated finish on Medium and High, and assembly cradles shaped to its fuselage.
+Instanced contact shadows ground the fixtures and boots at every setting. Medium and High add
+normal maps and a shadow-casting key light. Both the static and Flask builds use relative asset
+paths. [Model and texture credits](static/assets/LICENSES.txt)
 
 ### Load time and frame cost
 
-The existing Auto, Low, Medium and High quality settings are available. On slower machines, Auto
-can fall back to Low during playback. Run `node scripts/perf.mjs` to compare download size, scene
-build time and frame cost between revisions using headless Chrome with software WebGL.
+The Auto, Low, Medium and High settings are available on desktop and phone. Auto can fall back to
+Low during playback. Low keeps the character and fixture models, color textures and contact shadows.
+Run `node scripts/perf.mjs` to compare download size, scene build time and frame cost using headless
+Chrome with software WebGL.
 
 The library preloads its modules in one round trip (`<link rel="modulepreload">`), fetches the 3D
 player in the background while you choose a level, and the server revalidates files with ETags.
@@ -286,4 +286,5 @@ deployed manifest).
 | SheetJS Community Edition 0.18.5 (`static/vendor/xlsx.mini.min.js`) | Apache-2.0 | Reading WATTS Excel exports (optional self-grading) |
 | Flask | BSD-3-Clause | Serving the app on Posit Connect |
 
-Licence texts are in `static/vendor/`. No other assets are included; fonts are the system UI font.
+Library licence texts are in `static/vendor/`. Model and texture credits are listed in
+`static/assets/LICENSES.txt`. Text in the app uses the system UI font.

@@ -4,8 +4,9 @@ import { RoundedBoxGeometry } from '../../vendor/three.min.js';
 import { std, MAT, shadowBoardTexture, signTexture } from './materials.js';
 import { PLATFORM, STAIRS, KIOSK, CRIB, BENCH, PANEL_RACK, QA_DESK, FIX } from '../core/layout.js';
 
-const box = (w, h, d, mat, x, y, z, parent, { cast = true, receive = true } = {}) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+const box = (w, h, d, mat, x, y, z, parent, { cast = true, receive = true, radius = 0 } = {}) => {
+  const geometry = radius ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d);
+  const m = new THREE.Mesh(geometry, mat);
   m.position.set(x, y, z);
   m.castShadow = cast;
   m.receiveShadow = receive;
@@ -103,8 +104,44 @@ function wireMeshMaterial() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(17, 20);
+  map.repeat.set(21, 24);
+  map.anisotropy = 8;
   return new THREE.MeshStandardMaterial({ map, alphaTest: 0.3, roughness: 0.58, metalness: 0.32, side: THREE.DoubleSide });
+}
+
+/** Scale a scanned fixture into the existing work-cell envelope and leave its textures intact. */
+function fitFixture(template, parent, x, z, size, yaw = 0) {
+  const fixture = new THREE.Group();
+  const model = template.clone();
+  model.rotation.y += yaw;
+  fixture.add(model);
+  const bounds = new THREE.Box3().setFromObject(fixture);
+  const extent = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  fixture.scale.set(size[0] / extent.x, size[1] / extent.y, size[2] / extent.z);
+  fixture.position.set(x - center.x * fixture.scale.x, -bounds.min.y * fixture.scale.y, z - center.z * fixture.scale.z);
+  fixture.traverse((object) => {
+    if (!object.isMesh) return;
+    object.receiveShadow = true;
+    object.castShadow = true;
+    object.userData.keep = true;
+  });
+  parent.add(fixture);
+}
+
+function shelfBin(parent, color, x, y, z) {
+  const plastic = std(color, { roughness: 0.54 });
+  const inner = std('#30312e', { roughness: 0.82 });
+  box(0.32, 0.015, 0.28, plastic, x, y + 0.01, z, parent);
+  box(0.012, 0.144, 0.28, plastic, x - 0.154, y + 0.076, z, parent);
+  for (const offset of [-0.134, 0.134]) {
+    box(0.319, 0.135, 0.012, plastic, x, y + 0.078, z + offset, parent);
+    box(0.32, 0.013, 0.023, plastic, x, y + 0.149, z + offset, parent);
+  }
+  box(0.014, 0.061, 0.278, plastic, x + 0.155, y + 0.035, z, parent);
+  box(0.019, 0.013, 0.281, plastic, x + 0.155, y + 0.068, z, parent);
+  box(0.232, 0.001, 0.24, inner, x - 0.02, y + 0.018, z, parent, { cast: false });
+  box(0.002, 0.026, 0.075, std('#cec9bb', { roughness: 0.88 }), x + 0.163, y + 0.035, z, parent, { cast: false });
 }
 
 export function buildWorkStand() {
@@ -188,18 +225,23 @@ export function buildWorkStand() {
 export function buildKiosk(screenTexture) {
   const g = new THREE.Group();
   g.name = 'kiosk';
-  const grey = std('#55606c', { roughness: 0.5, metalness: 0.3 });
-  const dark = std('#23282f', { roughness: 0.5 });
+  const grey = std('#525957', { roughness: 0.56, metalness: 0.24 });
+  const dark = std('#252929', { roughness: 0.58 });
   const x = KIOSK.x, z = KIOSK.z;
-  box(0.55, 0.06, 0.7, grey, x, 0.03, z, g);
-  box(0.12, 1.25, 0.12, grey, x - 0.06, 0.65, z, g);
-  box(0.23, 0.38, 0.3, grey, x - 0.13, 0.67, z - 0.13, g);
-  box(0.012, 0.35, 0.27, dark, x - 0.25, 0.67, z - 0.13, g);
+  box(0.55, 0.054, 0.7, grey, x, 0.027, z, g, { radius: 0.017 });
+  box(0.18, 0.07, 0.18, grey, x - 0.06, 0.08, z, g, { radius: 0.008 });
+  box(0.12, 1.25, 0.12, grey, x - 0.06, 0.65, z, g, { radius: 0.009 });
+  for (const dx of [-0.19, 0.19]) for (const dz of [-0.27, 0.27]) {
+    const bolt = cyl(0.015, 0.015, 0.009, MAT.steelGrey(), g, 8);
+    bolt.position.set(x + dx, 0.058, z + dz);
+  }
+  box(0.23, 0.38, 0.3, grey, x - 0.13, 0.67, z - 0.13, g, { radius: 0.012 });
+  box(0.012, 0.35, 0.27, dark, x - 0.246, 0.67, z - 0.13, g, { radius: 0.003 });
   const conduit = MAT.rubber();
   tube([x - 0.129, 0.84, z - 0.22], [x - 0.129, 1.35, z - 0.22], 0.009, conduit, g);
   tube([x - 0.129, 1.35, z - 0.22], [x, 1.35, z - 0.16], 0.009, conduit, g);
   // keyboard tray
-  const tray = box(0.34, 0.03, 0.6, grey, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g);
+  const tray = box(0.34, 0.03, 0.6, grey, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g, { radius: 0.006 });
   tray.rotation.z = 0.12;
   keyboard(g, dark, FIX.keyboard.x, FIX.keyboard.y - 0.006, z, 0.12);
   const mouse = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.025, 0.05, 2, 0.01), dark);
@@ -207,8 +249,12 @@ export function buildKiosk(screenTexture) {
   mouse.castShadow = true;
   g.add(mouse);
   // monitor
-  box(0.05, 0.4, 0.62, dark, x + 0.02, FIX.monitor.y, z, g);
-  box(0.14, 0.17, 0.2, grey, x - 0.06, FIX.monitor.y - 0.05, z, g);
+  box(0.061, 0.4, 0.62, dark, x + 0.016, FIX.monitor.y, z, g, { radius: 0.010 });
+  box(0.12, 0.163, 0.196, grey, x - 0.062, FIX.monitor.y - 0.045, z, g, { radius: 0.011 });
+  for (let i = 0; i < 8; i++) {
+    box(0.006, 0.004, 0.027, MAT.rubber(), x - 0.016, FIX.monitor.y + 0.162, z + (i - 3.5) * 0.045, g, { cast: false });
+  }
+  box(0.005, 0.005, 0.016, std('#829186'), x + 0.0476, FIX.monitor.y - 0.185, z + 0.22, g, { cast: false });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false }));
   screen.position.set(x + 0.05, FIX.monitor.y, z);
   screen.rotation.y = Math.PI / 2;
@@ -228,11 +274,11 @@ export function buildKiosk(screenTexture) {
   return { group: g, screen };
 }
 
-export function buildCrib() {
+export function buildCrib(cabinet) {
   const g = new THREE.Group();
   g.name = 'crib';
-  const steel = std('#3f6fa8', { roughness: 0.5, metalness: 0.3 });
-  const shelfMat = std('#c9cfd6', { roughness: 0.5, metalness: 0.4 });
+  const steel = std('#344f64', { roughness: 0.54, metalness: 0.25 });
+  const shelfMat = std('#a8acaa', { roughness: 0.54, metalness: 0.44 });
   const x0 = -27.95, x1 = -27.45, z0 = CRIB.z - 1.7, z1 = CRIB.z + 1.7;
   for (const z of [z0, (z0 + z1) / 2 - 0.25, z1]) for (const x of [x0, x1]) box(0.05, 2.25, 0.05, steel, x, 1.125, z, g);
   for (const y of [0.45, 0.95, 1.45, 1.95]) {
@@ -250,15 +296,20 @@ export function buildCrib() {
   g.add(board);
   box(0.025, 1.13, 1.03, steel, x1 + 0.006, 1.45, z1 - 0.5, g);
   // drawers below the shadow board
-  for (let i = 0; i < 3; i++) {
-    box(0.48, 0.18, 0.95, std('#2f5d92', { roughness: 0.5, metalness: 0.2 }), (x0 + x1) / 2, 0.15 + i * 0.2, z1 - 0.5, g);
-    box(0.02, 0.03, 0.3, MAT.aluminium(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
+  if (cabinet) {
+    fitFixture(cabinet, g, (x0 + x1) / 2, z1 - 0.5, [0.48, 0.74, 0.96], Math.PI / 2);
+    box(0.48, 0.029, 0.96, shelfMat, (x0 + x1) / 2, 0.742, z1 - 0.5, g);
+  } else {
+    for (let i = 0; i < 3; i++) {
+      box(0.48, 0.18, 0.95, steel, (x0 + x1) / 2, 0.15 + i * 0.2, z1 - 0.5, g);
+      box(0.02, 0.03, 0.3, MAT.aluminium(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
+    }
   }
-  // bins
-  const binCols = ['#e8b21e', '#2e7dd1', '#d8462f', '#3d9b55'];
+  // Open picking bins with recessed interiors and replaceable paper labels.
+  const binCols = ['#b18b44', '#384f68', '#8a8f91', '#526465'];
   let k = 0;
   for (const y of [0.45, 1.95]) for (let z = z0 + 0.25; z < z1 - 1.1; z += 0.42) {
-    box(0.36, 0.18, 0.32, std(binCols[k++ % 4], { roughness: 0.6 }), (x0 + x1) / 2 + 0.05, y + 0.09, z, g);
+    shelfBin(g, binCols[k++ % 4], (x0 + x1) / 2 + 0.05, y, z);
   }
   // Mesh side panels with galvanised frames.
   const mesh = wireMeshMaterial();
@@ -276,12 +327,18 @@ export function buildCrib() {
   return g;
 }
 
-export function buildBench() {
+export function buildBench(cart) {
   const g = new THREE.Group();
   g.name = 'bench';
   const body = std('#34495e', { roughness: 0.5, metalness: 0.3 });
   const top = std('#b8c0c8', { roughness: 0.35, metalness: 0.7 });
   const B = BENCH;
+  if (cart) {
+    fitFixture(cart, g, B.x, B.z, [B.w, B.h - 0.016, B.d + 0.02], Math.PI);
+    // Tools still rest on the original bench height and stay within reach.
+    box(B.w - 0.15, 0.022, B.d - 0.1, std('#535a53', { roughness: 0.85 }), B.x, B.h - 0.011, B.z, g);
+    return g;
+  }
   box(B.w, 0.04, B.d, top, B.x, B.h - 0.02, B.z, g);
   box(B.w - 0.06, 0.03, B.d - 0.06, body, B.x, 0.32, B.z, g);
   for (const dx of [-1, 1]) for (const dz of [-1, 1]) {

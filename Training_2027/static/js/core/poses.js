@@ -172,7 +172,8 @@ function sampleWalk(seg, tau, ctx) {
     const c = ph + offset;
     const k = Math.floor(c);
     const f = c - k;
-    const plantS = (q) => clamp(sAtPhase(w, q), 0, w.length);
+    // Convert the foot's offset gait phase back to the shared distance along the walk.
+    const plantS = (q) => clamp(sAtPhase(w, q - offset), 0, w.length);
     const place = (sp, lift) => {
       const q = pointAt(w, sp);
       const r = { x: -Math.cos(Math.atan2(q.tx, q.tz)), z: Math.sin(Math.atan2(q.tx, q.tz)) };

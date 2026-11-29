@@ -17,6 +17,9 @@ const ADDONS = {
   RoundedBoxGeometry: 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
   OrbitControls: 'three/examples/jsm/controls/OrbitControls.js',
   RoomEnvironment: 'three/examples/jsm/environments/RoomEnvironment.js',
+  GLTFLoader: 'three/examples/jsm/loaders/GLTFLoader.js',
+  HDRLoader: 'three/examples/jsm/loaders/HDRLoader.js',
+  clone: 'three/examples/jsm/utils/SkeletonUtils.js',
 };
 
 function sources(dir) {

@@ -14,6 +14,7 @@ import { Character } from './character.js';
 import { Workpiece } from './workpiece.js';
 import { KioskScreen, QAScreen } from './screens.js';
 import { Director } from './camera.js';
+import { loadSceneAssets } from './sceneAssets.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
 import { groundHeight, FIX } from '../core/layout.js';
 import { toteSlots } from '../core/timeline.js';
@@ -24,7 +25,7 @@ export const QUALITY = {
   high: { dpr: 2, shadows: true, shadowSize: 4096, antialias: true },
 };
 
-const KEY_OFFSET = new THREE.Vector3(-13, 26, 15);
+const KEY_OFFSET = new THREE.Vector3(-14, 21, 16);
 const SHADOW_SPAN = 26;
 
 /** A compact, local reflection probe for the hangar's strip lights and large glazed openings. */
@@ -69,22 +70,18 @@ export class SceneRenderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // Neutral tone mapping keeps the shirt colours true (red vs orange is how teammates are told
-    // apart); ACES pushed the red toward salmon and the orange toward yellow.
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#b7c1c8');
-    this.scene.fog = new THREE.Fog('#b7c1c8', 58, 155);
+    this.scene.background = new THREE.Color('#a2a7a8');
+    this.scene.fog = new THREE.Fog('#a2a7a8', 34, 150);
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 320);
-    const t0 = performance.now();
-    this.build();
-    this.buildMs = performance.now() - t0;
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
     this.ready = false;
+    this.disposed = false;
   }
 
   /**
@@ -95,6 +92,11 @@ export class SceneRenderer {
    * own first-use work also happens now.
    */
   async prepare() {
+    const assets = await loadSceneAssets(Object.keys(this.tl.actors), this.qualityName);
+    if (this.disposed) return;
+    const buildStart = performance.now();
+    this.build(assets);
+    this.buildMs = performance.now() - buildStart;
     const t0 = performance.now();
     const hidden = [];
     this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
@@ -105,6 +107,7 @@ export class SceneRenderer {
       for (const o of hidden) o.visible = false;
     }
     await compiling;
+    if (this.disposed) return;
     this.warmUp();
     this.prepareMs = performance.now() - t0;
     this.ready = true;
@@ -127,13 +130,20 @@ export class SceneRenderer {
     }
   }
 
-  build() {
+  build(assets) {
     const s = this.scene;
-    this.reflections = hangarReflections(this.renderer, this.qualityName);
+    if (assets.environment) {
+      const probe = new THREE.PMREMGenerator(this.renderer);
+      this.reflections = probe.fromEquirectangular(assets.environment);
+      probe.dispose();
+    } else {
+      this.reflections = hangarReflections(this.renderer, this.qualityName);
+    }
     s.environment = this.reflections.texture;
-    s.environmentIntensity = 0.62;
-    s.add(new THREE.HemisphereLight('#edf5ff', '#a3a095', 0.55));
-    const sun = new THREE.DirectionalLight('#fff6e8', 2.05);
+    s.environmentRotation.y = -0.48;
+    s.environmentIntensity = assets.environment ? 0.52 : 0.62;
+    s.add(new THREE.HemisphereLight('#e8edf1', '#827a71', 0.22));
+    const sun = new THREE.DirectionalLight('#fff3de', 2.4);
     sun.position.copy(KEY_OFFSET);
     sun.castShadow = this.q.shadows;
     if (this.q.shadows) {
@@ -144,18 +154,18 @@ export class SceneRenderer {
       c.near = 1;
       c.far = 66;
       sun.shadow.bias = -0.00022;
-      sun.shadow.normalBias = 0.015;
-      sun.shadow.radius = this.qualityName === 'high' ? 5 : 3.5;
+      sun.shadow.normalBias = 0.014;
+      sun.shadow.radius = this.qualityName === 'high' ? 3 : 2.2;
     }
     s.add(sun);
     s.add(sun.target);
     this.sun = sun;
-    const fill = new THREE.DirectionalLight('#d7e8ff', 0.65);
-    fill.position.set(22, 9, 28);
+    const fill = new THREE.DirectionalLight('#d7e7fa', 0.41);
+    fill.position.set(21, 11, 12);
     s.add(fill);
 
     const quality = this.qualityName;
-    s.add(mergeStatic(buildFactory(quality)));
+    s.add(mergeStatic(buildFactory(quality, assets)));
     s.add(buildFloorDecals(this.tl));
     const aircraft = buildAircraft(quality);
     s.add(aircraft);
@@ -165,8 +175,8 @@ export class SceneRenderer {
     this.kioskScreen = new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: actorPrimary.name, bemsid: actorPrimary.bemsid });
     const kiosk = buildKiosk(this.kioskScreen.texture);
     s.add(kiosk.group);
-    s.add(mergeStatic(buildCrib()));
-    s.add(mergeStatic(buildBench()));
+    s.add(mergeStatic(buildCrib(assets.cabinet)));
+    s.add(mergeStatic(buildBench(assets.cart)));
     if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
     this.qaScreen = new QAScreen();
     s.add(buildQADesk(this.qaScreen.texture));
@@ -175,7 +185,7 @@ export class SceneRenderer {
     // People
     this.characters = {};
     for (const [id, a] of Object.entries(this.tl.actors)) {
-      const c = new Character(a, { quality });
+      const c = new Character(a, { quality, asset: assets.actors[id] });
       c.groundUnder = (p) => groundHeight(p.x, p.z);
       this.characters[id] = c;
       s.add(c.group);
@@ -319,6 +329,7 @@ export class SceneRenderer {
   }
 
   dispose() {
+    this.disposed = true;
     this.director.controls.dispose();
     const materials = new Set();
     const textures = new Set();
@@ -332,8 +343,8 @@ export class SceneRenderer {
       material.dispose();
     }
     for (const texture of textures) texture.dispose();
-    this.sun.shadow.dispose();
-    this.reflections.dispose();
+    this.sun?.shadow.dispose();
+    this.reflections?.dispose();
     this.renderer.dispose();
   }
 }
@@ -344,8 +355,8 @@ export function mergeStatic(group) {
   const buckets = new Map();
   const keep = [];
   group.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh) return;
-    if (o.userData.keep || Array.isArray(o.material) || (o.material.map && o.material.map.isCanvasTexture && o.material.transparent)) { keep.push(o); return; }
+    if (!o.isMesh) return;
+    if (o.isInstancedMesh || o.userData.keep || Array.isArray(o.material) || (o.material.map && o.material.map.isCanvasTexture && o.material.transparent)) { keep.push(o); return; }
     const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
     if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, receive: o.receiveShadow, geos: [] });
     let g = o.geometry.clone().applyMatrix4(o.matrixWorld);

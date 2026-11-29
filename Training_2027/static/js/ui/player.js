@@ -58,8 +58,8 @@ export function renderPlayer(root, tl, opts = {}) {
   const mapBtn = btn('map', 'Floor plan', () => { prefs.map = !prefs.map; savePrefs(prefs); syncToggles(); }, { class: 'pbtn hide-sm' });
   const helpBtn = btn('help', 'Help', () => { helpBox.hidden = !helpBox.hidden; }, { class: 'pbtn hide-sm' });
   const fullBtn = btn('full', 'Full screen (F)', () => toggleFull());
-  const qualitySel = h('select', { class: 'pbtn hide-sm', 'aria-label': 'Graphics quality', title: 'Graphics quality', onchange: (e) => { prefs.quality = e.target.value; savePrefs(prefs); rebuild(); } },
-    ...['auto', 'low', 'medium', 'high'].map((q) => h('option', { value: q, text: `Graphics: ${q}` })));
+  const qualitySel = h('select', { class: 'pbtn p-quality', 'aria-label': 'Graphics quality', title: 'Graphics quality', onchange: (e) => { prefs.quality = e.target.value; savePrefs(prefs); rebuild(); } },
+    ...['auto', 'low', 'medium', 'high'].map((q) => h('option', { value: q, text: `Quality: ${q[0].toUpperCase()}${q.slice(1)}` })));
   qualitySel.value = prefs.quality;
   qualitySel.style.background = 'transparent';
   qualitySel.style.color = '#dfe7f3';
@@ -137,6 +137,7 @@ export function renderPlayer(root, tl, opts = {}) {
   let raf = 0;
   let canvasEl = canvas;
   let autoQuality = 'medium';
+  let playWhenReady = false;
   let fpsWindowStart = performance.now();
   let frames = 0;
   const loading = h('div', { class: 'loading', text: 'Building the work cell…' });
@@ -159,7 +160,10 @@ export function renderPlayer(root, tl, opts = {}) {
     loading.textContent = 'Preparing the 3D scene…';
     if (!loading.isConnected) stage.append(loading);
     const mine = r;
-    mine.prepare().catch((err) => { console.error(err); mine.ready = true; }).finally(() => { if (r === mine) loading.remove(); });
+    mine.prepare().catch((err) => { console.error(err); mine.ready = true; }).finally(() => {
+      if (r !== mine || mine.disposed) return;
+      loading.remove();
+    });
     return true;
   }
   /** Recreate the renderer (a WebGL context keeps its antialias setting, so use a new canvas). */
@@ -208,15 +212,17 @@ export function renderPlayer(root, tl, opts = {}) {
       add(total, '#3b4a62');
     }
   }
-  function togglePlay() { if (clock.playing) pause(); else play(); }
+  function togglePlay() { if (clock.playing || playWhenReady) pause(); else play(); }
   function play() {
     sfx.unlock();
     if (clock.now() >= tMax - 0.05) clock.seek(tMin);
-    clock.play();
+    // Start the clock after drawing the first frame, including on a slow connection.
+    if (!firstFrameMarked && r) playWhenReady = true;
+    else clock.play();
     syncPlay();
   }
-  function pause() { clock.pause(); syncPlay(); }
-  function stop() { clock.pause(); clock.seek(tMin); syncPlay(); }
+  function pause() { playWhenReady = false; clock.pause(); syncPlay(); }
+  function stop() { playWhenReady = false; clock.pause(); clock.seek(tMin); syncPlay(); }
   function seek(t) { clock.seek(Math.max(tMin, Math.min(tMax, t))); }
   function setSpeed(s) {
     clock.setSpeed(s);
@@ -249,8 +255,9 @@ export function renderPlayer(root, tl, opts = {}) {
     camNote.firstChild.textContent = m === 'follow' ? 'Following' : 'Free camera — drag to orbit, right-drag to pan, scroll to zoom';
   }
   function syncPlay() {
-    playBtn.replaceChildren(icon(clock.playing ? 'pause' : 'play'));
-    playBtn.title = clock.playing ? 'Pause (Space)' : 'Play (Space)';
+    const active = clock.playing || playWhenReady;
+    playBtn.replaceChildren(icon(active ? 'pause' : 'play'));
+    playBtn.title = active ? 'Pause (Space)' : 'Play (Space)';
     playBtn.setAttribute('aria-label', playBtn.title);
   }
   function syncToggles() {
@@ -298,7 +305,15 @@ export function renderPlayer(root, tl, opts = {}) {
     if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
     r.setTime(t);
     r.render();
-    if (!firstFrameMarked) { firstFrameMarked = true; performance.mark('trainer:first-frame'); }
+    if (!firstFrameMarked) {
+      firstFrameMarked = true;
+      performance.mark('trainer:first-frame');
+      if (playWhenReady) {
+        playWhenReady = false;
+        clock.play();
+        syncPlay();
+      }
+    }
     const samples = r.samples;
     // FPS watchdog: on "auto" quality, drop to low on machines that cannot keep ~22 fps.
     const now = performance.now();
