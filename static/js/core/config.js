@@ -4,14 +4,14 @@
  * The animation (who does what, when) comes from the scenario scripts and never changes here.
  * The configuration decides how that timeline is *scored*: which WATTS button and lean type each
  * element (and sub-step) maps to, which alternates are accepted, whether an element is split into
- * its sub-steps or merged with the next one, the WATTS task catalogue itself, and the grading
+ * its sub-steps or merged with the next one, the WATTS task catalog itself, and the grading
  * rules. Configurations are plain JSON so they can be published to the server, downloaded and
  * committed, or previewed locally.
  *
  *   {
  *     schema: 1,
  *     features: { selfGrading: false },                           // optional answer-key extras
- *     catalog: null | [{ name, tasks: [{ name, lean }] }],         // null = built-in WATTS catalogue
+ *     catalog: null | [{ name, tasks: [{ name, lean }] }],         // null = built-in WATTS catalog
  *     grading: { weights: { lean, elements, boundaries }, boundaryTolerance, minCoverage,
  *                credits: { accepted, sameLean, lumped }, alignRange, ignoreRepeatTaps },
  *     scenarios: { [scenarioId]: { elements: { [stepId]: ElementOverride } } },
@@ -124,7 +124,7 @@ function normalizeCatalog(cat) {
   return out.length ? out : null;
 }
 
-/** Sanitise any JSON value into a valid configuration (unknown keys dropped, numbers clamped). */
+/** Sanitize any JSON value into a valid configuration (unknown keys dropped, numbers clamped). */
 export function normalizeConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const out = emptyConfig();
@@ -205,7 +205,7 @@ export function resetOverrides(cfg, scenarioId, stepId = null) {
 
 /**
  * Rename a task everywhere it is referenced (overrides, alternates and the defaults of the given
- * base timelines), so renaming a catalogue button never breaks a mapping.
+ * base timelines), so renaming a catalog button never breaks a mapping.
  */
 export function renameTaskEverywhere(cfg, oldName, newName, baseTimelines) {
   let c = normalizeConfig(cfg);

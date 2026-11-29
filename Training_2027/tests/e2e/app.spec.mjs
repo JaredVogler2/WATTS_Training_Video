@@ -10,6 +10,7 @@ const errorsOf = (page) => {
 test('library lists every scenario with actions', async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Practice WATTS time studies on animated jobs' })).toBeVisible();
   await expect(page.locator('.scn-card')).toHaveCount(3);
   await expect(page.locator('[data-scenario="level-1"]')).toContainText('Solo Mechanic');
   await expect(page.locator('[data-scenario="level-2"]')).toContainText('Mechanic B · Assist');
@@ -23,7 +24,7 @@ test('player renders the scene, counts down and plays in real time', async ({ pa
   await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await expect(page.locator('.countdown')).toBeVisible();
   await expect(page.locator('.side')).toBeHidden(); // no answers in test mode
-  // The canvas shows a real image (not a blank clear colour).
+  // The canvas shows a real image (not a blank clear color).
   const shot = await page.locator('.stage > canvas').screenshot();
   expect(shot.length).toBeGreaterThan(20_000);
   await page.evaluate(() => window.__player.seek(10));
@@ -132,6 +133,21 @@ test('every scenario plays end to end on Low graphics at phone size', async ({ p
     for (let t = -3; t < dur; t += 23) {
       await page.evaluate((x) => window.__player.seek(x), t);
       await page.waitForFunction((x) => window.__player.renderer.t === x, t);
+    }
+    if (id === 'level-3') {
+      // Looking from the tool drawer to the fasteners should rotate the head around its neck joint.
+      const neckLengths = [];
+      for (const t of [50.4, 116]) {
+        await page.evaluate((x) => window.__player.seek(x), t);
+        await page.waitForFunction((x) => window.__player.renderer.t === x, t);
+        neckLengths.push(await page.evaluate(() => {
+          const { head, neck } = window.__player.renderer.characters.red.skin;
+          const posedHead = head.node.getWorldPosition(head.pivot.clone());
+          const posedNeck = neck.node.getWorldPosition(neck.pivot.clone());
+          return posedHead.distanceTo(posedNeck);
+        }));
+      }
+      expect(neckLengths[0]).toBeCloseTo(neckLengths[1], 3);
     }
     await page.evaluate((x) => window.__player.seek(x), dur + 1);
     await expect(page.locator('.endcard')).toBeVisible();

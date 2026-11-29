@@ -15,7 +15,7 @@ export const GRADING_FIELDS = [
   ['minCoverage', 'Minimum share of an element recorded', ' %'],
   ['credits.accepted', 'Credit for an accepted alternate', ' %'],
   ['credits.sameLean', 'Credit for the right lean, other button', ' %'],
-  ['credits.lumped', 'Credit for an element lumped into a neighbour', ' %'],
+  ['credits.lumped', 'Credit for an element lumped into a neighbor', ' %'],
   ['alignRange', 'Start alignment search', ' s'],
   ['ignoreRepeatTaps', 'Ignore repeated taps of the same button', ''],
 ];

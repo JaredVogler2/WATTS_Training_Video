@@ -62,7 +62,7 @@ export function parseRows(aoa) {
     if (!Number.isFinite(dur) || dur < 0) continue;
     const known = findTask(name);
     const lean = normalizeLean(cols.lean >= 0 ? row[cols.lean] : null) || (known && known.lean);
-    if (!known) warnings.push(`"${name}" is not a WATTS catalogue task — compared by lean type only.`);
+    if (!known) warnings.push(`"${name}" is not a WATTS catalog task — compared by lean type only.`);
     raw.push({
       seq: cols.seq >= 0 ? Number(row[cols.seq]) : raw.length + 1,
       task: known ? known.task : String(name).trim(),
@@ -200,7 +200,7 @@ function mainOf(k, list) {
  *   1. Lean agreement   share of the key's time where the trainee's lean type matches.
  *   2. Elements         for each key element, the task the trainee recorded for most of it:
  *                       exact button, accepted alternate, same lean, wrong, missed (too little of
- *                       it recorded) or lumped (recorded as part of a neighbouring element).
+ *                       it recorded) or lumped (recorded as part of a neighboring element).
  *   3. Element changes  each change between key elements must have a trainee tap within ±tolerance;
  *                       full credit on time, half at the limit; extra taps that match no change
  *                       count against it (re-tapping the same task can be ignored).
@@ -252,8 +252,8 @@ export function gradeStudy(tl, elements, { offset = null, settings = null } = {}
       else if (dom.lean === k.lean) status = 'same-lean';
       else status = 'wrong';
     }
-    // Lumped: no tap separates this element from a neighbour — the single tap covering it is the
-    // neighbour's (taps are taken before repeats merge, so re-tapping the same button is not lumping).
+    // Lumped: no tap separates this element from a neighbor — the single tap covering it is the
+    // neighbor's (taps are taken before repeats merge, so re-tapping the same button is not lumping).
     if (status !== 'exact' && status !== 'accepted') {
       const tap = mainOf(k, shiftedRaw);
       for (const nb of [key[i - 1], key[i + 1]]) {
@@ -301,7 +301,7 @@ export function gradeStudy(tl, elements, { offset = null, settings = null } = {}
 /**
  * A plausible trainee study generated from the key (reaction delays, one or two slips), used to
  * demonstrate grading without a real export. Deterministic for a given seed. `lookup` resolves
- * button names (the active catalogue by default).
+ * button names (the active catalog by default).
  */
 export function sampleStudy(tl, seed = 7, lookup = findTask) {
   let s = seed >>> 0;

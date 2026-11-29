@@ -231,7 +231,7 @@ export class Workpiece {
     for (const tg of this.tags) tg.mesh.visible = t >= tg.tag.t && t < tg.until;
   }
 
-  /** World point at the centre of the work (for cameras). */
+  /** World point at the center of the work (for cameras). */
   centre() {
     if (!this.wp) return new THREE.Vector3(-14.6, 2.9, 2.8);
     const p = fuselageArcPoint(this.wp.cx, this.wp.cy, 0, 0);

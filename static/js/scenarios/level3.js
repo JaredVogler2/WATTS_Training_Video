@@ -25,7 +25,7 @@ export default {
     'reams the hole to the next oversize and installs a new fastener; QA re-inspects and accepts. The mechanic then ' +
     'breaks down tools and completes the buy-off and log-off.',
   objectives: [
-    'Recognise wasteful work (NVAW): searching for tools and every rework step.',
+    'Recognize wasteful work (NVAW): searching for tools and every rework step.',
     'Split the rework into its own elements: remove, ream, re-install.',
     'Keep timing the QA inspection that ends in a rejection — it is still a QA element.',
   ],

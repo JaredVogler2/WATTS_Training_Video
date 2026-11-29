@@ -34,7 +34,7 @@ function tube(a, b, r, mat, parent) {
   return m;
 }
 
-/** Staggered punched openings in a non-slip galvanised deck. The walking surface stays flat. */
+/** Staggered punched openings in a non-slip galvanized deck. The walking surface stays flat. */
 function gripSteel(repeatX, repeatY) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
@@ -311,7 +311,7 @@ export function buildCrib(cabinet) {
   for (const y of [0.45, 1.95]) for (let z = z0 + 0.25; z < z1 - 1.1; z += 0.42) {
     shelfBin(g, binCols[k++ % 4], (x0 + x1) / 2 + 0.05, y, z);
   }
-  // Mesh side panels with galvanised frames.
+  // Mesh side panels with galvanized frames.
   const mesh = wireMeshMaterial();
   for (const z of [z0 - 0.4, z1 + 0.4]) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), mesh);
@@ -400,7 +400,7 @@ export function buildQADesk(screenTexture) {
   return g;
 }
 
-/** Neighbouring job where the orange teammate starts (Level 2): parts cart and a small stand. */
+/** Neighboring job where the orange teammate starts (Level 2): parts cart and a small stand. */
 export function buildNeighbourJob() {
   const g = new THREE.Group();
   const cart = std('#607d8b', { roughness: 0.5, metalness: 0.3 });

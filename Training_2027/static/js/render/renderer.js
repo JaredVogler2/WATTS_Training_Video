@@ -239,7 +239,7 @@ export class SceneRenderer {
       this.updateScreens(t);
     }
     this.director.update(t);
-    // Keep the shadow frustum centred on what the camera is looking at.
+    // Keep the shadow frustum centered on what the camera is looking at.
     if (this.q.shadows) {
       const tg = this.director.controls.target;
       const snap = SHADOW_SPAN / this.q.shadowSize;

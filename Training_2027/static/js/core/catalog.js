@@ -4,13 +4,13 @@
  * `CATALOG` mirrors `CATALOG` in WATTS `templates/perform_study.html` exactly; scenario scripts are
  * written against it. WATTS does not let the analyst override a task's lean type, so every
  * answer-key element maps to one of these buttons and inherits its lean type. If WATTS changes its
- * buttons, the catalogue can be edited in the configuration panel (`setActiveCatalog`) without
- * touching code; the answer keys and the grader then use the active catalogue.
+ * buttons, the catalog can be edited in the configuration panel (`setActiveCatalog`) without
+ * touching code; the answer keys and the grader then use the active catalog.
  */
 
-// Colours follow the WATTS perform-study lean colours (--ps-va, --ps-nvan, --ps-nvaw, --ps-nvad), with VA and
-// NVAN nudged one step apart so every adjacent pair clears the colour-vision checks. NVAN stays a neutral
-// grey on purpose ("necessary, no value"); lean codes are always printed beside the colour.
+// Colors follow the WATTS perform-study lean colors (--ps-va, --ps-nvan, --ps-nvaw, --ps-nvad), with VA and
+// NVAN nudged one step apart so every adjacent pair clears the color-vision checks. NVAN stays a neutral
+// gray on purpose ("necessary, no value"); lean codes are always printed beside the color.
 export const LEAN = {
   VA: { code: 'VA', name: 'Value Added', short: 'VA', color: '#1E8A50', ink: '#ffffff',
     help: 'Work that directly transforms the product (drilling, fastening, sealing, installing).' },
@@ -63,12 +63,12 @@ export const CATALOG = [
   ] },
 ];
 
-/** The default catalogue as editable data: [{ name, tasks: [{ name, lean }] }]. */
+/** The default catalog as editable data: [{ name, tasks: [{ name, lean }] }]. */
 export function defaultCatalogList() {
   return CATALOG.map((c) => ({ name: c.name, tasks: c.tasks.map(([name, lean]) => ({ name, lean })) }));
 }
 
-/** Index a catalogue list: { list, tasks: Map(name → { task, category, lean }), normalized }. */
+/** Index a catalog list: { list, tasks: Map(name → { task, category, lean }), normalized }. */
 export function catalogIndex(list) {
   if (!list || !list.length) list = defaultCatalogList();
   const tasks = new Map();
@@ -84,21 +84,21 @@ export function normalizeTaskName(name) {
 
 const DEFAULT_INDEX = catalogIndex(defaultCatalogList());
 
-/** task name → { task, category, lean } in the built-in WATTS catalogue (what scenarios are authored against). */
+/** task name → { task, category, lean } in the built-in WATTS catalog (what scenarios are authored against). */
 export const TASKS = DEFAULT_INDEX.tasks;
 
-/** Strict lookup in the built-in catalogue — used when compiling scenario scripts. */
+/** Strict lookup in the built-in catalog — used when compiling scenario scripts. */
 export function lookupTask(name) {
   const t = TASKS.get(name);
   if (!t) throw new Error(`Unknown WATTS task "${name}" — it must match a button in the WATTS catalog`);
   return t;
 }
 
-// ── Active catalogue (may be replaced from the configuration panel) ─────────────────────────────
+// ── Active catalog (may be replaced from the configuration panel) ─────────────────────────────
 
 let ACTIVE = DEFAULT_INDEX;
 
-/** Replace the active catalogue (null restores the built-in WATTS catalogue). */
+/** Replace the active catalog (null restores the built-in WATTS catalog). */
 export function setActiveCatalog(list) {
   ACTIVE = list && list.length ? catalogIndex(list) : DEFAULT_INDEX;
 }
@@ -107,12 +107,12 @@ export function activeCatalog() {
   return ACTIVE;
 }
 
-/** Exact lookup in the active catalogue; null when the task is not a button there. */
+/** Exact lookup in the active catalog; null when the task is not a button there. */
 export function taskInfo(name) {
   return ACTIVE.tasks.get(name) || null;
 }
 
-/** Loose lookup in the active catalogue (for names typed by people or read from exports). */
+/** Loose lookup in the active catalog (for names typed by people or read from exports). */
 export function findTask(name) {
   const key = ACTIVE.normalized.get(normalizeTaskName(name));
   return key ? ACTIVE.tasks.get(key) : null;

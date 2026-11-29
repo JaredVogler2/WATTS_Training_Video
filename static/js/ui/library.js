@@ -8,7 +8,7 @@ export function renderLibrary(root, timelines) {
   page.append(
     h('section', { class: 'hero' },
       h('div', {},
-        h('h1', { text: 'Practise WATTS time studies on animated jobs' }),
+        h('h1', { text: 'Practice WATTS time studies on animated jobs' }),
         h('p', { class: 'lede', text: 'Each scenario is a short, real-time animation of mechanics doing a job at an aircraft work stand. The class watches it and records a WATTS time study as they would on the shop floor; then the teacher walks through the answer key — every element, its WATTS element and sub-element, lean classification and time.' }),
         h('div', { class: 'legend-strip' }, LEAN_ORDER.map((k) => h('span', {}, h('i', { class: 'swatch', style: { background: LEAN[k].color } }), h('b', { text: k }), ` ${LEAN[k].name.replace('Non-Value Added — ', 'NVA ')}`))),
       ),

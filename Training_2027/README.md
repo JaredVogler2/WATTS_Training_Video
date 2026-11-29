@@ -3,14 +3,14 @@
 `Training_2027` is the graphics edition of the WATTS trainer. Run the commands below from the
 `Training_2027` directory.
 
-Animated, real-time work scenarios for practising **WATTS time studies**. The teacher projects a
+Animated, real-time work scenarios for practicing **WATTS time studies**. The teacher projects a
 scenario; the class watches a mechanic do a job at an aircraft work stand and records a WATTS
 study as they would on the shop floor. Then the teacher walks through the **answer key**: every
 element, its WATTS element and sub-element (the button to tap), its lean classification, sub-steps
 and times. Students' studies stay in WATTS — nothing is linked between WATTS and the trainer.
 
 The teacher can change **how each element maps to WATTS** (element › sub-element and lean
-classification), split or merge elements and keep the WATTS catalogue in step with the real
+classification), split or merge elements and keep the WATTS catalog in step with the real
 time-study elements — in the app, without touching code.
 
 ![Level 1 in review mode: drilling the splice strap](docs/screenshots/player-review-drilling.jpg)
@@ -44,14 +44,14 @@ are for the built-in mapping; splitting or merging elements in the configuration
 4. When **End of study** appears, students tap **Complete Study** in WATTS.
 5. Open the **Answer key** (it asks for confirmation first, so nobody sees it early) and walk
    through it together. **Watch with answers** replays any element with its WATTS element,
-   sub-element and lean classification labelled.
+   sub-element and lean classification labeled.
 
 ### Player
 
 | | |
 |---|---|
 | Play / pause · stop · ±10 s · speed 0.5×–8× · scrubber | `Space`, `←` `→`, `1`–`5` |
-| **Test** mode (no answers) / **Review** mode (each element, its WATTS button and lean type labelled live; colour-coded scrubber; element list you can click) | `R` |
+| **Test** mode (no answers) / **Review** mode (each element, its WATTS button and lean type labeled live; color-coded scrubber; element list you can click) | `R` |
 | **Auto camera** (zooms and pans to keep each element clearly visible) / **Free** camera (drag to orbit, right-drag to pan, scroll or pinch to zoom) / **Follow** a person | `C`, `+` `−` |
 | Name tags, floor-plan minimap, sound, full screen, graphics quality (auto drops to "low" on slow PCs) | `M`, `F` |
 
@@ -97,7 +97,7 @@ class looks at the key.
   elements, each with its own button and lean) or **Merge with next**. A live preview shows the
   answer key as it will be scored, the lean totals against the scenario script, and checks
   (unknown buttons, two elements with the same button in a row, stale settings).
-- **WATTS catalogue** — the WATTS button grid itself: rename a button (every element that uses it
+- **WATTS catalog** — the WATTS button grid itself: rename a button (every element that uses it
   follows), change its lean type, move it to another category, add or delete buttons and
   categories. Use this when the true time-study elements change in WATTS.
 - **Self-grading** — optional and **off by default** (see below).
@@ -114,7 +114,7 @@ settings service (static hosting) download the JSON and commit it as
 `static/config/trainer-config.json`; the app uses that file whenever nothing has been saved on the
 server.
 
-![Configuration: the WATTS catalogue](docs/screenshots/config-catalog.jpg)
+![Configuration: the WATTS catalog](docs/screenshots/config-catalog.jpg)
 
 ### Optional self-grading
 
@@ -123,7 +123,7 @@ the `.xlsx` from WATTS *Export Excel* (sheet `TimeStudyElements`), the older tab
 sheet, or a CSV with the same headers. The file is read in the browser only — nothing is sent to
 the server. The grader aligns the first tap with START, merges repeated taps of the same button,
 classifies every key element (**exact**, **accepted** alternate, **right lean** but other button,
-**lumped** into a neighbour, **wrong**, **missed**), pairs every change between elements with a tap
+**lumped** into a neighbor, **wrong**, **missed**), pairs every change between elements with a tap
 within a tolerance, and scores lean agreement, element matches and element-change timing. Weights,
 tolerance and partial credits are set on the same tab, which also compares sample studies under
 the shared and the edited rules.
@@ -168,7 +168,7 @@ your server prefers it. Configuration changes then stay in each browser unless y
 
 | Variable | Purpose |
 |---|---|
-| `WATTS_TRAINER_ADMINS` | Comma-separated Posit Connect usernames who may **Save for everyone** (they are recognised automatically). |
+| `WATTS_TRAINER_ADMINS` | Comma-separated Posit Connect usernames who may **Save for everyone** (they are recognized automatically). |
 | `WATTS_TRAINER_ADMIN_GROUPS` | Comma-separated Connect groups whose members may save. |
 | `WATTS_TRAINER_ADMIN_KEY` | A shared key teachers type into Save & share (alternative to, or as well as, the above). |
 | `WATTS_TRAINER_DATA_DIR` | Folder for the saved configuration and its history. **Use a persistent folder** the content can write to: the default (`data/` next to `app.py`) is replaced on every redeploy. |
@@ -209,7 +209,7 @@ python -m http.server 8000 --directory static
 The trainer uses Three.js. The scenario clock and answer-key data drive a separate renderer, which
 combines real surface textures and textured models with geometry fitted to the training cell.
 
-- `static/js/core/` — pure, testable logic: WATTS task catalogue, factory layout and walk graph,
+- `static/js/core/` — pure, testable logic: WATTS task catalog, factory layout and walk graph,
   the **scenario compiler** (`timeline.js`) that turns a script of elements into timed actor
   tracks, prop hand-offs, workpiece events, camera shots and the script's answer key; the
   **configuration** layer (`config.js`, `mapping.js`) that turns the script's key into the key in
@@ -256,7 +256,7 @@ Copy `static/js/scenarios/level1.js`, change the steps, and register it in
 }
 ```
 
-`task` must be a WATTS catalogue button (`static/js/core/catalog.js` mirrors WATTS
+`task` must be a WATTS catalog button (`static/js/core/catalog.js` mirrors WATTS
 `perform_study.html`); walks are timed from the route length; activities (`kiosk`, `gather`,
 `setup`, `drill`, `fasten`, `seal`, `cure`, `inspect`, `pack`, `search`, `rework`, panel holding)
 generate the poses, tool hand-offs, sounds and sub-steps. Run `npm test` to check the answer key.
@@ -280,11 +280,11 @@ deployed manifest).
 
 ## Third-party code
 
-| Package | Licence | Use |
+| Package | License | Use |
 |---|---|---|
 | three.js r186 (`static/vendor/three.min.js`, built by `scripts/build-vendor.mjs`) | MIT | 3D rendering |
 | SheetJS Community Edition 0.18.5 (`static/vendor/xlsx.mini.min.js`) | Apache-2.0 | Reading WATTS Excel exports (optional self-grading) |
 | Flask | BSD-3-Clause | Serving the app on Posit Connect |
 
-Library licence texts are in `static/vendor/`. Model and texture credits are listed in
+Library license texts are in `static/vendor/`. Model and texture credits are listed in
 `static/assets/LICENSES.txt`. Text in the app uses the system UI font.

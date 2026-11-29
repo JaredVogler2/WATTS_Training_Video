@@ -1,5 +1,5 @@
 /**
- * Where the trainer configuration (answer-key mapping, WATTS catalogue, options) comes from.
+ * Where the trainer configuration (answer-key mapping, WATTS catalog, options) comes from.
  *
  * Shared configuration, first that answers:
  *   1. GET api/config               the Flask app (Posit Connect) — "Save for everyone" writes here

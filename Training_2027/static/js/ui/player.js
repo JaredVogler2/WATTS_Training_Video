@@ -337,7 +337,7 @@ export function renderPlayer(root, tl, opts = {}) {
       const go = t >= 0;
       const big = go ? 'START' : n <= 3 ? String(n) : 'Get ready';
       countdown.replaceChildren(h('div', { class: 'box' }, h('div', { class: `n${go ? ' go' : ''}`, text: big, style: { fontSize: big.length > 5 && !go ? '54px' : null } }),
-        h('p', { text: mode === 'test' ? 'Tap Begin Study in WATTS at START. Keep playback at 1×.' : 'Review mode — each element is labelled as it happens.' })));
+        h('p', { text: mode === 'test' ? 'Tap Begin Study in WATTS at START. Keep playback at 1×.' : 'Review mode — each element is labeled as it happens.' })));
       countdown.style.background = clock.playing ? 'rgba(8,14,24,.25)' : 'rgba(8,14,24,.45)';
     } else countdown.hidden = true;
     const isEnd = t >= tEnd;

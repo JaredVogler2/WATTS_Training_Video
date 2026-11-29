@@ -1,12 +1,12 @@
 /**
  * Factory floor layout shared by the timeline compiler (walk routes, timings) and the renderer
- * (where props are built). Units are metres, Y is up, the aircraft fuselage axis runs along X at
+ * (where props are built). Units are meters, Y is up, the aircraft fuselage axis runs along X at
  * z = 0 and the camera normally looks from +Z. Plain objects only — no three.js here, so the
  * timeline can be built and tested in Node.
  *
  * Top view (x → right, z ↓ toward the camera):
  *
- *   z≈-0    ══════════════ fuselage (y centre 3.9, radius 2.9) ═══════════════
+ *   z≈-0    ══════════════ fuselage (y center 3.9, radius 2.9) ═══════════════
  *   z 2–4.1   [stairs]=====WORK STAND PLATFORM (y 1.5)=====
  *   z 5–8.4   stairs_appr   bench   panel rack            (work area, yellow tape)
  *   z 7–10  crib  kiosk                                    QA desk
@@ -104,7 +104,7 @@ export function fuselagePoint(x, y, out = 0) {
   return { x, y: y + n.y * out, z: z + n.z * out, n };
 }
 
-/** Point on the fuselage from an arc offset v (metres along the surface) about a centre height. */
+/** Point on the fuselage from an arc offset v (meters along the surface) about a center height. */
 export function fuselageArcPoint(x, yCentre, v, out = 0) {
   const phi = Math.asin((yCentre - FUSELAGE.yc) / FUSELAGE.r) + v / FUSELAGE.r;
   const n = { x: 0, y: Math.sin(phi), z: Math.cos(phi) };
@@ -117,7 +117,7 @@ export const WORKPIECES = {
   // Splice strap on the forward fuselage — Level 1 (6 holes) and Level 3 (4 holes).
   strap6: { kind: 'strap', cx: -14.6, cy: 2.86, len: 1.5, width: 0.14, holes: spaced(6, 0.22) },
   strap4: { kind: 'strap', cx: -14.6, cy: 2.86, len: 1.2, width: 0.14, holes: spaced(4, 0.26) },
-  // Access panel — Level 2. u along x, v along the arc (both metres from the panel centre).
+  // Access panel — Level 2. u along x, v along the arc (both meters from the panel center).
   panel8: {
     kind: 'panel', cx: -14.6, cy: 2.98, w: 0.9, h: 0.62,
     holes: [
@@ -131,7 +131,7 @@ function spaced(n, pitch) {
   return Array.from({ length: n }, (_, i) => ({ u: (i - (n - 1) / 2) * pitch, v: 0 }));
 }
 
-/** World position (and normal) of hole i on a workpiece, `out` metres off the skin. */
+/** World position (and normal) of hole i on a workpiece, `out` meters off the skin. */
 export function holePoint(wpId, i, out = 0) {
   const wp = WORKPIECES[wpId];
   const h = wp.holes[i];

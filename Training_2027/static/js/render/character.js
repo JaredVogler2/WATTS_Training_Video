@@ -74,7 +74,7 @@ function torsoGeo(segments, vest = false) {
   return g;
 }
 
-/** Tapered limb segment along +Y (near joint at -Y, far joint at +Y), centred, `len` long. */
+/** Tapered limb segment along +Y (near joint at -Y, far joint at +Y), centered, `len` long. */
 function limbGeo(rNear, rFar, len, segs = 24, fabric = false) {
   if (!fabric) return new THREE.CylinderGeometry(rFar, rNear, len, segs, 1, true);
   const pts = Array.from({ length: 13 }, (_, i) => {
@@ -112,7 +112,7 @@ function fabricShade(x, y, z) {
   return 0.96 + 0.035 * Math.cos(6 * a + 39 * y) + 0.02 * Math.sin(18 * a - 25 * y) - 0.09 * seamShade;
 }
 
-/** Collects coloured part geometries, each bound to its own bone, and merges them. */
+/** Collects colored part geometries, each bound to its own bone, and merges them. */
 class PartsBody {
   constructor() {
     this.bones = [];
@@ -128,7 +128,7 @@ class PartsBody {
     return b;
   }
 
-  /** Add geometry in the bone's local space with optional per-vertex colour variation. */
+  /** Add geometry in the bone's local space with optional per-vertex color variation. */
   add(boneName, geo, color, shadeAt) {
     this.parts.push({ bone: this.index[boneName], geo, color: new THREE.Color(color), shadeAt });
     return this;
@@ -526,7 +526,10 @@ export class Character {
       boot.position.copy(end).addScaledVector(Y, -0.03).addScaledVector(fwd, 0.055);
     }
 
-    this.skin?.update(s, k, b, this.hands);
+    if (this.skin) {
+      this.skin.update(s, k, b, this.hands);
+      this.headPos.copy(this.skin.headCenter);
+    }
     this.blob.position.set(s.x, s.y + 0.012, s.z);
     const lift = Math.max(0, pelvis.y - s.y - 0.7);
     this.blob.material.opacity = 0.39 - lift * 0.23;

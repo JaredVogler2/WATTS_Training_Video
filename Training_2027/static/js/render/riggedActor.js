@@ -37,11 +37,11 @@ export class RiggedActor {
     this.spine = ['Spine', 'Spine1', 'Spine2'].map(joint);
     this.neck = joint('Neck');
     this.head = joint('Head');
+    this.headInNeck = this.head.pivot.clone().applyMatrix4(this.neck.node.matrixWorld.clone().invert());
     const eyes = ['LEye', 'REye'].map((name) => joints.get(name).getWorldPosition(new THREE.Vector3()));
-    this.headPivot = eyes[0].clone().lerp(eyes[1], 0.5);
+    this.headCenterOffset = eyes[0].clone().lerp(eyes[1], 0.5).addScaledVector(FORWARD, -0.055).sub(this.head.pivot);
+    this.headCenter = new THREE.Vector3();
     this.head.node.attach(safetyGlasses(eyes));
-    // The pose sampler's head position is the head centre, slightly behind the eye line.
-    this.headPivot.addScaledVector(FORWARD, -0.055);
     this.arms = SIDES.map((side) => {
       const collar = joint(`${side} Clavicle`);
       const upper = joint(`${side} UpperArm`);
@@ -52,8 +52,11 @@ export class RiggedActor {
       const palm = index.clone().lerp(little, 0.5).sub(hand.pivot);
       const palmNormal = new THREE.Vector3().crossVectors(palm, index.clone().sub(little)).normalize();
       if (palmNormal.x * hand.pivot.x > 0) palmNormal.negate();
+      const palmDirection = palm.clone().normalize();
+      const palmSide = new THREE.Vector3().crossVectors(palmDirection, palmNormal);
+      const restPalm = new THREE.Matrix4().makeBasis(palmSide, palmDirection, palmNormal).transpose();
       return {
-        side, collar, upper, fore, hand, palm,
+        side, collar, upper, fore, hand, palm, restPalm,
         upperLine: restLine(upper, fore), foreLine: restLine(fore, hand),
         fingers: fingerJoints(joints, side, palmNormal),
       };
@@ -73,6 +76,12 @@ export class RiggedActor {
     this.curl = new THREE.Quaternion();
     this.proximal = new THREE.Quaternion();
     this.collar = new THREE.Quaternion();
+    this.neckRotation = new THREE.Quaternion();
+    this.braceRotation = new THREE.Quaternion();
+    this.braceMatrix = new THREE.Matrix4();
+    this.braceUp = new THREE.Vector3();
+    this.braceIn = new THREE.Vector3();
+    this.braceSide = new THREE.Vector3();
     this.delta = new THREE.Vector3();
     this.aim = new THREE.Vector3();
     this.restAim = new THREE.Vector3();
@@ -117,10 +126,14 @@ export class RiggedActor {
     const hips = frames.pelvis.quaternion;
     this.put(this.pelvis, pelvis, hips);
     for (const joint of this.spine) this.putTorso(joint, pelvis, torso);
-    this.put(this.neck, vector(body.neck), torso);
+    // Keep the head's authored joint seated on the neck as the torso leans and the gaze turns.
     const head = frames.head.quaternion;
-    this.delta.subVectors(this.head.pivot, this.headPivot).applyQuaternion(head).add(frames.head.position);
+    this.neckRotation.copy(torso).slerp(head, 0.3);
+    this.putTorso(this.neck, pelvis, torso, this.neckRotation);
+    this.neck.node.updateWorldMatrix(true, false);
+    this.delta.copy(this.headInNeck).applyMatrix4(this.neck.node.matrixWorld);
     this.put(this.head, this.delta, head);
+    this.headCenter.copy(this.headCenterOffset).applyQuaternion(head).add(this.delta);
 
     for (const arm of this.arms) {
       const { side } = arm;
@@ -131,13 +144,24 @@ export class RiggedActor {
       const collarRotation = this.collar.copy(torso).slerp(upperRotation, 0.3);
       this.putTorso(arm.collar, pelvis, torso, collarRotation);
       this.put(arm.upper, shoulder, upperRotation, arm.upperLine.axis, upperScale);
-      // The training tool attaches at the centre of the palm, beyond the wrist joint.
+      // The training tool attaches at the center of the palm, beyond the wrist joint.
       const direction = hands[side].pos.clone().sub(elbow).normalize();
+      const brace = sample.brace?.[side] || 0;
+      if (brace > 0) {
+        const { up, normal } = sample.brace;
+        this.braceUp.set(up.x, up.y, up.z);
+        this.braceIn.set(-normal.x, -normal.y, -normal.z);
+        this.braceSide.crossVectors(this.braceUp, this.braceIn);
+        this.braceMatrix.makeBasis(this.braceSide, this.braceUp, this.braceIn).multiply(arm.restPalm);
+        this.braceRotation.setFromRotationMatrix(this.braceMatrix);
+        direction.lerp(this.braceUp, brace).normalize();
+      }
       const wrist = hands[side].pos.clone().addScaledVector(direction, -arm.palm.length() * 0.84);
       this.aimBetween(arm.fore, arm.foreLine, elbow, wrist, upperRotation);
       this.restAim.copy(arm.palm).normalize().applyQuaternion(this.rot);
       this.curl.setFromUnitVectors(this.restAim, direction);
       this.rot.premultiply(this.curl);
+      if (brace > 0) this.rot.slerp(this.braceRotation, brace);
       this.put(arm.hand, wrist, this.rot);
 
       const grip = sample.grip?.[side] || 0;

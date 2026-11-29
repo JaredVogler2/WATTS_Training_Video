@@ -12,9 +12,9 @@
  * counts × per-item times), so the answer key can never drift from what is on screen.
  */
 import { lookupTask, LEAN_ORDER } from './catalog.js';
-import { NODES, FIX, insideWorkArea, holePoint, WORKPIECES } from './layout.js';
+import { NODES, FIX, groundHeight, insideWorkArea, holePoint, WORKPIECES } from './layout.js';
 import { buildWalk, pointAt, distanceAt } from './path.js';
-import { carryFrame, installedPanelFrame } from './poses.js';
+import { carryFrame, installedPanelFrame, rackPanelFrame } from './poses.js';
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -23,7 +23,7 @@ const round1 = (v) => Math.round(v * 10) / 10;
 export const walk = (to, opts = {}) => ({ type: 'walk', to, ...opts });
 export const act = (name, dur, params = {}) => ({ type: 'act', name, dur, params });
 
-// ── Kiosk programmes (screen states + hand items as fractions of the duration) ──
+// ── Kiosk programs (screen states + hand items as fractions of the duration) ──
 
 const KIOSK = {
   logon: {
@@ -296,7 +296,7 @@ const ACTIVITIES = {
 
   kiosk(ctx, { start, dur, p, seg }) {
     const prog = KIOSK[p.program];
-    if (!prog) throw new Error(`Unknown kiosk programme ${p.program}`);
+    if (!prog) throw new Error(`Unknown kiosk program ${p.program}`);
     let acc = 0;
     seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: acc * dur, t1: (acc + f) * dur }; acc += f; return it; });
     for (const [f, state] of prog.screens) ctx.screen(start + f * dur, state, p.inspection);
@@ -325,7 +325,8 @@ const ACTIVITIES = {
       ctx.sub(`Pick ${LABEL[id] || id}`, start + t0, start + t1);
       ctx.sfx(start + t0 + per * 0.9, 'clink');
       const dz = from.z - NODES.crib.z;
-      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: 0, y: 0, z: clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75) } };
+      const dx = clamp(from.x - seg.x + 0.6, -0.28, 0);
+      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75) } };
     });
     if (p.lift === false) return;
     seg.params.liftAt = dur - lift;
@@ -337,18 +338,22 @@ const ACTIVITIES = {
   search(ctx, { start, dur, p, seg, actorId }) {
     const spots = [FIX.shadow.bitmissing, { ...FIX.cribShelf.drill, y: 1.5 }, { ...FIX.cribShelf.hikit, z: 7.4 }, FIX.shadow.drawer];
     const per = dur / (spots.length + 2);
-    seg.params.moves = spots.map((sp, i) => ({ hand: sp.z > NODES.crib.z + 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per, shift: { x: 0, y: 0, z: clamp(sp.z - NODES.crib.z - Math.sign(sp.z - NODES.crib.z) * 0.15, -0.85, 0.85) } }));
+    seg.params.moves = spots.map((sp, i) => {
+      const dz = sp.z - seg.z;
+      return { hand: dz > 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per,
+        shift: { x: -0.2, y: 0, z: clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85) } };
+    });
     ctx.sub('Look for drill bit on shadow board', start, start + per * 1.6);
     ctx.sub('Search shelves and drawers', start + per * 1.6, start + dur - per);
     ctx.sub('Find bit in wrong drawer', start + dur - per, start + dur);
     if (p.found) {
       ctx.prop(p.found, start + dur - per * 1.2, { mode: 'hand', actor: actorId, hand: 'L' });
       ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4 });
-      seg.params.moves.push({ hand: 'L', from: FIX.shadow.drawer, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: 0, y: 0, z: 0.75 } });
+      seg.params.moves.push({ hand: 'L', from: FIX.shadow.drawer, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.2, y: 0, z: 0.85 } });
     }
     // Lift the tote and go.
-    ctx.prop('tote', start + dur - 0.25, { mode: 'hand', actor: actorId, hand: 'R' });
-    seg.params.endR = null;
+    seg.params.toteLiftAt = dur - 0.25;
+    ctx.prop('tote', start + seg.params.toteLiftAt, { mode: 'hand', actor: actorId, hand: 'R' });
   },
 
   /** Lay tools out on the bench and prepare the drill (or driver). */
@@ -456,17 +461,20 @@ const ACTIVITIES = {
   },
 
   /** Level 2 — orange lifts the panel from the rack. */
-  pickPanel(ctx, { start, seg, actorId }) {
+  pickPanel(ctx, { start, dur, seg, actorId }) {
     const grab = 1.4;
+    const end = start + dur;
+    const carried = carryFrame({ x: seg.x, z: seg.z, y: groundHeight(seg.x, seg.z), yaw: seg.yaw });
     seg.params.grab = grab;
-    ctx.prop('panel', start + grab, { mode: 'carry', actor: actorId });
+    ctx.prop('panel', start + grab, { mode: 'install', from: rackPanelFrame(), to: carried, t1: end });
+    ctx.prop('panel', end, { mode: 'carry', actor: actorId });
     ctx.sfx(start + grab, 'thud');
   },
 
   /** Level 2 — orange lifts the panel into the opening and holds it until `release`. */
   holdPanel(ctx, { start, dur, p, seg, actorId }) {
     const n = NODES[ctx.tl.actors[actorId].node];
-    const from = carryFrame({ x: n.x, y: 1.5, z: n.z, yaw: seg.yaw });
+    const from = carryFrame({ x: n.x, y: groundHeight(n.x, n.z), z: n.z, yaw: seg.yaw });
     const lift0 = start + (p.lift ?? 0.4);
     const lift1 = lift0 + (p.liftDur ?? 3.2);
     ctx.prop('panel', lift0, { mode: 'install', from, to: installedPanelFrame(), t1: lift1 });

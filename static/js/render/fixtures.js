@@ -234,7 +234,7 @@ export function buildQADesk(screenTexture) {
   return g;
 }
 
-/** Neighbouring job where the orange teammate starts (Level 2): parts cart and a small stand. */
+/** Neighboring job where the orange teammate starts (Level 2): parts cart and a small stand. */
 export function buildNeighbourJob() {
   const g = new THREE.Group();
   const cart = std('#607d8b', { roughness: 0.5, metalness: 0.3 });

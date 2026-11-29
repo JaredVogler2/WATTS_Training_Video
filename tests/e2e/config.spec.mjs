@@ -67,7 +67,7 @@ test('the teacher edits the mapping in the panel; it applies at once and can be 
   await expect(other.locator('.key-src')).toContainText('Saved');
   await expect(other.locator('#banner')).toBeHidden();
 
-  // Renaming a catalogue button updates every element that uses it.
+  // Renaming a catalog button updates every element that uses it.
   await page.goto('./#/config/catalog');
   const input = page.locator('.cat-card[data-category="Delays"] tr[data-task="Waiting for Parts"] input[type="text"]');
   await input.fill('Waiting for Material');

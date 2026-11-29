@@ -102,7 +102,7 @@ function tote() {
   add(g, new THREE.BoxGeometry(w, h, t), mat, 0, b + h / 2, -d / 2 + t / 2);
   add(g, new THREE.BoxGeometry(t, h, d), mat, w / 2 - t / 2, b + h / 2, 0);
   add(g, new THREE.BoxGeometry(t, h, d), mat, -w / 2 + t / 2, b + h / 2, 0);
-  // carry handle (centre bar)
+  // carry handle (center bar)
   add(g, new THREE.BoxGeometry(t, 0.06, d - 0.02), mat, 0, b + h + 0.03 - 0.01, 0);
   add(g, cylZ(0.012, 0.012, d - 0.04, 8), std('#16457f'), 0, 0, 0);
   for (const z of [-d / 2 + 0.02, d / 2 - 0.02]) add(g, new THREE.BoxGeometry(0.02, 0.06, 0.02), mat, 0, -0.03, z);
@@ -133,7 +133,7 @@ function kit(color) {
   return g;
 }
 
-/** Curved access panel (Level 2) — origin at the panel centre, +Z = outer face normal. */
+/** Curved access panel (Level 2) — origin at the panel center, +Z = outer face normal. */
 function panel() {
   const wp = WORKPIECES.panel8;
   const g = new THREE.Group();

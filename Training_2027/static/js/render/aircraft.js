@@ -161,7 +161,7 @@ export function primerFinish(panel = false) {
   return new THREE.MeshStandardMaterial({ map, roughness: 0.49, metalness: 0.19, ...(panel ? { side: THREE.DoubleSide } : {}) });
 }
 
-/** Fuselage radius and centre height along x (nose ellipse, constant section, tail cone). */
+/** Fuselage radius and center height along x (nose ellipse, constant section, tail cone). */
 export function fuselageSection(x) {
   const noseLen = 6.5;
   const tailStart = 11.5;
