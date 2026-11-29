@@ -3,6 +3,7 @@ import globals from 'globals';
 
 export default [
   { ignores: ['static/vendor/**', 'node_modules/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['Training_2027/**'] }, // The standalone edition has its own ESLint config.
   js.configs.recommended,
   {
     files: ['static/js/**/*.js'],
