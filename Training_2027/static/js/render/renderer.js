@@ -8,25 +8,37 @@ import { mergeGeometries } from '../../vendor/three.min.js';
 import { buildFactory } from './factory.js';
 import { buildActorContactShadows, buildFloorDecals } from './decals.js';
 import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
-import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighbourJob } from './fixtures.js';
+import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighborJob } from './fixtures.js';
 import { buildTool } from './tools.js';
 import { Character } from './character.js';
 import { Workpiece } from './workpiece.js';
 import { KioskScreen, QAScreen } from './screens.js';
 import { Director } from './camera.js';
+import { KEY_OFFSET, lightShop } from './lighting.js';
 import { loadSceneAssets } from './sceneAssets.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
-import { groundHeight, FIX } from '../core/layout.js';
-import { toteSlots } from '../core/timeline.js';
+import { FIX } from '../core/layout.js';
 
 export const QUALITY = {
-  low: { dpr: 1, shadows: false, shadowSize: 0, antialias: false },
-  medium: { dpr: 1.5, shadows: true, shadowSize: 2048, antialias: true },
-  high: { dpr: 2, shadows: true, shadowSize: 4096, antialias: true },
+  low: { dpr: 1, pixels: 1024 * 640, shadows: false, shadowSize: 0, antialias: false },
+  medium: { dpr: 1.5, pixels: 1920 * 1080, shadows: true, shadowSize: 2048, antialias: true },
+  high: { dpr: 2, pixels: 2560 * 1440, shadows: true, shadowSize: 3072, antialias: true },
 };
 
-const KEY_OFFSET = new THREE.Vector3(-14, 21, 16);
-const SHADOW_SPAN = 26;
+const SHADOW_SPAN = 24;
+
+// Tote coordinates relative to the carry bar. Roll large grips onto their sides
+// and tilt the long nozzle up out of the bin instead of through its end wall.
+const TOTE_POSES = {
+  drill: [-0.106, -0.158, 0.058, 0, Math.PI / 2, Math.PI / 2],
+  driver: [-0.101, -0.158, 0.073, 0, Math.PI / 2, Math.PI / 2],
+  sealgun: [-0.043, -0.018, 0.102, -0.8, Math.PI / 2, Math.PI / 2],
+  bitcase: [0.105, -0.181, -0.067],
+  hikit: [0.104, -0.089, -0.07],
+  boltkit: [0.104, -0.151, -0.07],
+  wrench: [-0.185, -0.1, -0.073, 0, Math.PI / 2, 0],
+  cutter: [-0.189, -0.066, -0.034, 0, Math.PI / 2, 0],
+};
 
 /** A compact, local reflection probe for the hangar's strip lights and large glazed openings. */
 function hangarReflections(renderer, quality) {
@@ -68,15 +80,14 @@ export class SceneRenderer {
     this.qualityName = quality;
     this.q = QUALITY[quality] || QUALITY.medium;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.q.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#a2a7a8');
-    this.scene.fog = new THREE.Fog('#a2a7a8', 34, 150);
+    this.scene.fog = new THREE.Fog('#9cacba', 10, 102);
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 320);
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
@@ -120,15 +131,13 @@ export class SceneRenderer {
     const r = this.renderer;
     const saved = [];
     this.scene.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    const autoShadows = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
+    // Initialize the comparison sampler before the first PCF draw.
     r.setScissorTest(true);
     r.setScissor(0, 0, 1, 1);
     try {
       r.render(this.scene, this.camera);
     } finally {
       r.setScissorTest(false);
-      r.shadowMap.autoUpdate = autoShadows;
       for (const [o, visible, culled] of saved) { o.visible = visible; o.frustumCulled = culled; }
     }
   }
@@ -144,9 +153,9 @@ export class SceneRenderer {
     }
     s.environment = this.reflections.texture;
     s.environmentRotation.y = -0.48;
-    s.environmentIntensity = assets.environment ? 0.52 : 0.62;
-    s.add(new THREE.HemisphereLight('#e8edf1', '#827a71', 0.22));
-    const sun = new THREE.DirectionalLight('#fff3de', 2.4);
+    s.environmentIntensity = assets.environment ? 0.48 : 0.61;
+    s.add(new THREE.HemisphereLight('#e2efff', '#b5a08b', 0.31));
+    const sun = new THREE.DirectionalLight('#fff0d8', 3.05);
     sun.position.copy(KEY_OFFSET);
     sun.castShadow = this.q.shadows;
     if (this.q.shadows) {
@@ -156,40 +165,43 @@ export class SceneRenderer {
       c.right = c.top = SHADOW_SPAN / 2;
       c.near = 1;
       c.far = 66;
-      sun.shadow.bias = -0.00022;
-      sun.shadow.normalBias = 0.014;
-      sun.shadow.radius = this.qualityName === 'high' ? 3 : 2.2;
+      sun.shadow.bias = -0.00012;
+      sun.shadow.normalBias = 0.009;
+      sun.shadow.radius = this.qualityName === 'high' ? 4 : 2.8;
     }
     s.add(sun);
     s.add(sun.target);
     this.sun = sun;
-    const fill = new THREE.DirectionalLight('#d7e7fa', 0.41);
-    fill.position.set(21, 11, 12);
+    const fill = new THREE.DirectionalLight('#cee4ff', 0.96);
+    fill.position.set(21, 15, -9);
     s.add(fill);
 
     const quality = this.qualityName;
-    s.add(mergeStatic(buildFactory(quality, assets)));
-    s.add(buildFloorDecals(this.tl));
+    // Draw opaque foreground meshes first. Early depth testing can then skip
+    // shading the hangar walls, floor and fuselage behind people and fixtures.
+    const factory = mergeStatic(buildFactory(quality, assets));
+    factory.renderOrder = 3;
+    s.add(factory);
+    s.add(buildFloorDecals(this.tl, !!assets.slab));
     const aircraft = buildAircraft(quality);
     s.add(aircraft);
-    s.add(buildWorkpieceBase(this.tl.workpiece));
+    s.add(mergeStatic(buildWorkpieceBase(this.tl.workpiece)));
     s.add(mergeStatic(buildWorkStand()));
     const actorPrimary = this.tl.actors[this.tl.primary];
     this.kioskScreen = new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: actorPrimary.name, bemsid: actorPrimary.bemsid });
     const kiosk = buildKiosk(this.kioskScreen.texture);
-    s.add(kiosk.group);
+    s.add(mergeStatic(kiosk.group));
     s.add(mergeStatic(buildCrib(assets.cabinet)));
     s.add(mergeStatic(buildBench(assets.cart)));
     if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
     this.qaScreen = new QAScreen();
-    s.add(buildQADesk(this.qaScreen.texture));
-    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighbourJob()));
+    s.add(mergeStatic(buildQADesk(this.qaScreen.texture)));
+    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighborJob()));
 
     // People
     this.characters = {};
     for (const [id, a] of Object.entries(this.tl.actors)) {
       const c = new Character(a, { quality, asset: assets.actors[id] });
-      c.groundUnder = (p) => groundHeight(p.x, p.z);
       this.characters[id] = c;
       s.add(c.group);
     }
@@ -198,12 +210,19 @@ export class SceneRenderer {
     // Tools / handled items
     this.tools = {};
     for (const [id, p] of Object.entries(this.tl.props)) {
-      const mesh = buildTool(p.kind);
+      const model = buildTool(p.kind);
+      const mesh = mergeStatic(model);
+      mesh.name = model.name;
+      mesh.userData = model.userData;
       this.tools[id] = mesh;
       s.add(mesh);
     }
+    // A tool in the tote uses the tote transform from this same sample.
+    this.toolOrder = Object.keys(this.tools).sort((a, b) => Number(b === 'tote') - Number(a === 'tote'));
     this.workpiece = new Workpiece(this.tl);
     s.add(this.workpiece.group);
+    this.slabMap = assets.slab;
+    this.updateLighting = lightShop(s, this.characters, this.slabMap, this.tools.flashlight);
 
     // QA desk screen shows a new request from the QA call until QA sets off.
     this.qaRequests = [];
@@ -215,8 +234,10 @@ export class SceneRenderer {
     }
   }
 
-  resize(w, h) {
-    this.renderer.setSize(w, h, false);
+  resize(w, h, scale = 1) {
+    // Avoid multiplying a laptop's native pixels by the OS scaling factor again.
+    const ratio = Math.min(window.devicePixelRatio || 1, this.q.dpr, Math.sqrt(this.q.pixels / (w * h))) * scale;
+    this.renderer.setDrawingBufferSize(w, h, ratio);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
     this.invalidateFrame();
@@ -227,14 +248,25 @@ export class SceneRenderer {
     if (!this.samples || t !== this.t) {
       this.t = t;
       const samples = {};
+      const held = {};
+      const props = {};
+      for (const id of this.toolOrder) {
+        const st = propState(this.tl, id, t);
+        props[id] = st;
+        const handle = this.tools[id].userData.handle;
+        if (st?.mode !== 'hand' || !handle) continue;
+        held[st.actor] ??= {};
+        held[st.actor][st.hand] = handle;
+      }
       for (const [id, c] of Object.entries(this.characters)) {
         const s = samplePose(this.tl, id, t);
         samples[id] = s;
-        c.update(s);
+        c.update(s, held[id]);
       }
       this.samples = samples;
       this.footShadows.update(samples);
-      this.updateTools(t);
+      this.updateTools(t, props);
+      this.updateLighting();
       this.workpiece.update(t);
       this.updateScreens(t);
     }
@@ -249,20 +281,22 @@ export class SceneRenderer {
     }
   }
 
-  updateTools(t) {
+  updateTools(t, props) {
     const tl = this.tl;
-    const order = Object.keys(this.tools).sort((a, b) => (a === 'tote' ? -1 : b === 'tote' ? 1 : 0));
-    for (const id of order) {
+    for (const id of this.toolOrder) {
       const mesh = this.tools[id];
-      const st = propState(tl, id, t);
+      const st = props[id];
       mesh.visible = true;
       const rest = mesh.userData.rest || { y: 0 };
-      const beam = mesh.getObjectByName('beam');
-      if (beam) beam.visible = false;
       if (!st || st.mode === 'pouch' || st.mode === 'hidden') { mesh.visible = false; continue; }
       if (st.mode === 'at') {
-        mesh.position.set(st.pos.x, st.pos.y + rest.y, st.pos.z);
-        mesh.rotation.set(rest.rx || 0, st.rotY || 0, rest.rz || 0, 'YXZ');
+        mesh.position.copy(st.pos);
+        if (st.pos === FIX.shadow[id]) {
+          mesh.rotation.set(0, 0, id === 'wrench' ? 0 : Math.PI / 2);
+        } else {
+          mesh.position.y += rest.y;
+          mesh.rotation.set(rest.rx || 0, st.rotY || 0, rest.rz || 0, 'YXZ');
+        }
       } else if (st.mode === 'hand') {
         const c = this.characters[st.actor];
         const h = c.hands[st.hand];
@@ -280,15 +314,13 @@ export class SceneRenderer {
         } else {
           mesh.position.copy(h.pos);
           mesh.quaternion.copy(h.quat);
-          if (beam) beam.visible = true;
         }
       } else if (st.mode === 'in') {
         const box = this.tools[st.container];
-        const slot = toteSlots[st.slot % toteSlots.length];
-        const local = new THREE.Vector3(slot.x * 1.4, box.userData.floor + 0.06 + slot.y, slot.z);
-        mesh.position.copy(local.applyMatrix4(box.matrixWorld));
-        mesh.quaternion.copy(box.quaternion);
-        mesh.rotateY(Math.PI / 2);
+        const [x, y, z, rx = 0, ry = 0, rz = 0] = TOTE_POSES[tl.props[id].kind] || [0, -0.12, 0];
+        mesh.position.set(x, y, z).applyMatrix4(box.matrixWorld);
+        mesh.rotation.set(rx, ry, rz, 'YXZ');
+        mesh.quaternion.premultiply(box.quaternion);
       } else if (st.mode === 'carry' || st.mode === 'frame' || st.mode === 'install') {
         const fr = panelFrame(tl, t);
         const m = new THREE.Matrix4().makeBasis(
@@ -358,6 +390,7 @@ export class SceneRenderer {
       material.dispose();
     }
     for (const texture of textures) texture.dispose();
+    this.slabMap?.dispose();
     this.sun?.shadow.dispose();
     this.reflections?.dispose();
     this.renderer.dispose();
@@ -387,6 +420,8 @@ export function mergeStatic(group) {
     const geo = mergeGeometries(b.geos, false);
     if (!geo) continue;
     const m = new THREE.Mesh(geo, b.mat);
+    // Draw detailed foreground objects before shading the slab behind them.
+    if (b.mat.userData.slab) m.renderOrder = 2;
     m.castShadow = b.cast;
     m.receiveShadow = b.receive;
     out.add(m);

@@ -8,14 +8,14 @@ import { mergeGeometries, RoomEnvironment } from '../../vendor/three.min.js';
 import { buildFactory } from './factory.js';
 import { buildFloorDecals } from './decals.js';
 import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
-import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighbourJob } from './fixtures.js';
+import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighborJob } from './fixtures.js';
 import { buildTool } from './tools.js';
 import { Character } from './character.js';
 import { Workpiece } from './workpiece.js';
 import { KioskScreen, QAScreen } from './screens.js';
 import { Director } from './camera.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
-import { groundHeight, FIX } from '../core/layout.js';
+import { FIX } from '../core/layout.js';
 import { toteSlots } from '../core/timeline.js';
 
 export const QUALITY = {
@@ -48,6 +48,9 @@ export class SceneRenderer {
     this.buildMs = performance.now() - t0;
     this.director = new Director(this.camera, canvas, tl);
     this.t = -tl.preroll;
+    this.lastFrame = { t: NaN, view: new THREE.Matrix4(), lightTarget: new THREE.Vector3() };
+    this.invalidateFrame = () => { this.lastFrame.t = NaN; };
+    canvas.addEventListener('webglcontextrestored', this.invalidateFrame);
     this.ready = false;
   }
 
@@ -78,15 +81,12 @@ export class SceneRenderer {
     const r = this.renderer;
     const saved = [];
     this.scene.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    const autoShadows = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
     r.setScissorTest(true);
     r.setScissor(0, 0, 1, 1);
     try {
       r.render(this.scene, this.camera);
     } finally {
       r.setScissorTest(false);
-      r.shadowMap.autoUpdate = autoShadows;
       for (const [o, visible, culled] of saved) { o.visible = visible; o.frustumCulled = culled; }
     }
   }
@@ -132,13 +132,12 @@ export class SceneRenderer {
     if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
     this.qaScreen = new QAScreen();
     s.add(buildQADesk(this.qaScreen.texture));
-    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighbourJob()));
+    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighborJob()));
 
     // People
     this.characters = {};
     for (const [id, a] of Object.entries(this.tl.actors)) {
       const c = new Character(a);
-      c.groundUnder = (p) => groundHeight(p.x, p.z);
       this.characters[id] = c;
       s.add(c.group);
     }
@@ -166,22 +165,32 @@ export class SceneRenderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    this.invalidateFrame();
   }
 
   /** Update everything for time t (seconds of study time; negative during the pre-roll). */
   setTime(t) {
-    this.t = t;
-    const tl = this.tl;
-    const samples = {};
-    for (const [id, c] of Object.entries(this.characters)) {
-      const s = samplePose(tl, id, t);
-      samples[id] = s;
-      c.update(s);
+    if (!this.samples || t !== this.t) {
+      this.t = t;
+      const tl = this.tl;
+      const samples = {};
+      const held = {};
+      for (const [id, tool] of Object.entries(this.tools)) {
+        const st = propState(this.tl, id, t);
+        if (st?.mode !== 'hand' || !tool.userData.handle) continue;
+        held[st.actor] ??= {};
+        held[st.actor][st.hand] = tool.userData.handle;
+      }
+      for (const [id, c] of Object.entries(this.characters)) {
+        const s = samplePose(tl, id, t);
+        samples[id] = s;
+        c.update(s, held[id]);
+      }
+      this.samples = samples;
+      this.updateTools(t);
+      this.workpiece.update(t);
+      this.updateScreens(t);
     }
-    this.samples = samples;
-    this.updateTools(t);
-    this.workpiece.update(t);
-    this.updateScreens(t);
     this.director.update(t);
     // Keep the shadow frustum centered on what the camera is looking at.
     if (this.q.shadows) {
@@ -259,7 +268,16 @@ export class SceneRenderer {
   }
 
   render() {
+    // A paused scene keeps its last image until time, camera, lighting or canvas size changes.
+    this.camera.updateMatrixWorld();
+    const { matrixWorld } = this.camera;
+    const lightTarget = this.sun.target.position;
+    const last = this.lastFrame;
+    if (last.t === this.t && last.view.equals(matrixWorld) && last.lightTarget.equals(lightTarget)) return;
     this.renderer.render(this.scene, this.camera);
+    last.t = this.t;
+    last.view.copy(matrixWorld);
+    last.lightTarget.copy(lightTarget);
   }
 
   /** Screen position (CSS px, relative to the canvas) of a world point; null if behind camera. */
@@ -278,6 +296,7 @@ export class SceneRenderer {
   }
 
   dispose() {
+    this.canvas.removeEventListener('webglcontextrestored', this.invalidateFrame);
     this.director.controls.dispose();
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

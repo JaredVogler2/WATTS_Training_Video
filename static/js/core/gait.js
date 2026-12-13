@@ -1,0 +1,195 @@
+/** Seekable walking. Each integer step is the instant the hips pass a planted boot. */
+import { PLATFORM, STAIRS } from './layout.js';
+import { distanceAt, pointAt, STAIR_STRIDE, STRIDE } from './path.js';
+import { angleLerp, clamp, fwdOf, lerp, lerpN, madd, rightOf, smooth, yawToward } from './vec.js';
+
+// In units of one step. The overlap between landing and push-off is double support.
+const STRIKE = 0.48;
+const PUSH = 0.7;
+const plans = new WeakMap();
+const RISER = PLATFORM.h / STAIRS.risers;
+const DOWN_SETBACK = 0.114;
+const TOE = 0.204;
+
+function heading(w, distance, turn) {
+  const yaw = yawToward(pointAt(w, distance - 0.24), pointAt(w, distance + 0.38));
+  return yaw + turn * smooth(1 - (w.length - distance) / 1.16);
+}
+
+// Evenly divide each level stretch between landings. Anchor the flight to the actual
+// tread edges, including a step on each landing, regardless of the approach length.
+function planSteps(seg) {
+  const w = seg.walk;
+  const loaded = seg.hold?.carry || seg.hold?.R === 'tote';
+  const step = loaded ? 0.62 : seg.actor === 'qa' ? 0.64 : STRIDE / 2;
+  // Pick the turn direction once. A changing path tangent can otherwise flip
+  // a near-180-degree turn from clockwise to counterclockwise mid-stride.
+  const arrival = heading(w, w.length, 0);
+  const turn = angleLerp(arrival, seg.endYaw ?? arrival, 1) - arrival;
+  const departure = heading(w, 0, 0);
+  const startYaw = seg.startYaw ?? departure;
+  const startTurn = angleLerp(startYaw, departure, 1) - startYaw;
+  const distances = [0];
+  function level(end, finish = false) {
+    const start = distances.at(-1);
+    // Shorter strides on departure and arrival give the feet time to turn.
+    const taper = w.length < 2.5 ? 0.14 : 0.32;
+    const first = start === 0 ? taper : 0;
+    const last = finish ? taper : 0;
+    const count = Math.max(1, Math.round((end - start) / step + first + last),
+      Math.ceil((end - start) / 0.71 + first + last));
+    const span = count - first - last;
+    for (let i = 1; i < count; i++) distances.push(lerpN(start, end, (i - first) / span));
+    distances.push(end);
+  }
+  for (let i = 1; i < w.points.length; i++) {
+    if (!w.points[i].stairs) continue;
+    const start = w.points[i - 1].x;
+    const up = w.points[i].x > start;
+    const run = STAIR_STRIDE / 2;
+    // Allow for the tread lip and the longer toe end of the boot. On descent
+    // the heel faces the next riser and needs a different setback.
+    const setback = up ? 0.036 : DOWN_SETBACK;
+    const first = w.cum[i - 1].s + (up ? STAIRS.x0 - start : start - STAIRS.x1) - run + setback;
+    level(first);
+    for (let n = 1; n <= STAIRS.risers + 1; n++) distances.push(first + n * run);
+  }
+  level(w.length, true);
+  const steps = distances.map((d) => ({ d, pos: pointAt(w, d), yaw: heading(w, d, turn) }));
+  // While the boot is flat it can pivot into the next turn. Leave it square
+  // on the narrow stair treads, with heel and toe clear of the edges.
+  for (const [i, step] of steps.entries()) {
+    const prev = steps[i - 1], next = steps[i + 1];
+    const onFlight = prev && next && prev.pos.y !== next.pos.y;
+    step.landYaw = !prev || onFlight ? step.yaw : angleLerp(step.yaw, prev.yaw, 0.32);
+    step.pushYaw = !next || onFlight ? step.yaw : angleLerp(step.yaw, next.yaw, 0.23);
+    // Downhill the toe overhangs the edge. Pivot on the ball of the foot.
+    step.pivot = next && step.pos.y > next.pos.y ? STAIR_STRIDE / 2 - DOWN_SETBACK : TOE;
+    step.strike = !prev || !next ? 0 : step.pos.y > prev.pos.y ? 0 : step.pos.y < prev.pos.y ? 0.19 : -0.22;
+  }
+  // Lead into a turn with the foot on the inside of it.
+  const support = startTurn < -0.15 ? -1 : 1;
+  return { steps, support, startYaw, turn, loaded };
+}
+
+function progress(seg, tau) {
+  if (!plans.has(seg)) plans.set(seg, planSteps(seg));
+  const plan = plans.get(seg);
+  const { steps } = plan;
+  const d = distanceAt(seg.walk, tau, seg.t1 - seg.t0);
+  let i = 0;
+  while (i < steps.length - 2 && d > steps[i + 1].d) i++;
+  const phase = i + (d - steps[i].d) / (steps[i + 1].d - steps[i].d);
+  return { ...plan, phase, d };
+}
+
+/** Sound and animation share the same contact times, including on stairs. */
+export function footfall(seg, tau) {
+  return Math.floor(progress(seg, tau).phase + STRIKE);
+}
+
+function plant(steps, i, sign, body, startYaw) {
+  const end = steps.length - 1;
+  const step = steps[clamp(i, 0, end)];
+  const yaw = i <= 0 ? startYaw : step.yaw;
+  const atRest = i <= 0 || i >= end;
+  const width = atRest ? body.stance : 0.074;
+  const p = madd(step.pos, rightOf(yaw), width * sign);
+  if (atRest) return { ...madd(p, fwdOf(yaw), -sign * 0.02), yaw };
+  return { ...p, yaw };
+}
+
+// Rotate the boot around the point of contact, keeping the heel or toe stationary.
+// A foot target is the ankle minus the fixed vertical ankle offset used by leg IK.
+function roll(pos, yaw, pitch, ankle, toe) {
+  const pivot = pitch < 0 ? -0.069 : toe;
+  const sin = Math.sin(pitch), oneMinusCos = 1 - Math.cos(pitch);
+  const foot = madd(pos, fwdOf(yaw), pivot * oneMinusCos + ankle * sin);
+  foot.y += pivot * sin - ankle * oneMinusCos;
+  return { ...foot, pitch, yaw };
+}
+
+function sampleFoot(plan, sign, body) {
+  const { steps, phase, support, startYaw } = plan;
+  const end = steps.length - 1;
+  const parity = sign === support ? 0 : 1;
+  const i = 2 * Math.floor((phase + STRIKE - parity) / 2) + parity;
+  const a = plant(steps, i, sign, body, startYaw);
+  const b = plant(steps, i + 2, sign, body, startYaw);
+  const from = steps[Math.max(i, 0)];
+  const to = steps[Math.min(i + 2, end)];
+  const rise = b.y - a.y;
+  let push = 0.68;
+  if (i < 0 || i >= end) push = 0;
+  else if (rise) push = rise < 0 ? 0.29 : 0.54;
+  else if (i === end - 1) push = 0.33;
+  const age = phase - i;
+  if (age <= PUSH || i >= end) {
+    const lift = rise ? smooth((age - 0.25) / (PUSH - 0.25)) : smooth((age - 0.27) / 0.67) / smooth((PUSH - 0.27) / 0.67);
+    const pitch = from.strike * (1 - smooth((age + STRIKE) / 0.2)) + push * lift;
+    const yaw = i === 0 ? angleLerp(startYaw, from.pushYaw, smooth(age / PUSH))
+      : angleLerp(from.landYaw, from.pushYaw, smooth((age + 0.28) / (i === end ? 0.28 : 0.53)));
+    return roll(a, yaw, pitch, body.ankle, from.pivot);
+  }
+
+  // Undo the route's quadratic acceleration/deceleration for the two half strides.
+  const closing = i + 2 > end;
+  const u = i < 0 ? Math.sqrt(phase / (1 - STRIKE))
+    : closing ? 1 - Math.sqrt((end - phase) / (1 - PUSH))
+      : (age - PUSH) / (2 - STRIKE - PUSH);
+  const arc = Math.sin(Math.PI * u) ** 2;
+  const across = rise > 0 ? smooth((u - 0.25) / 0.75) : rise < 0 ? smooth(u / 0.75) : smooth(u);
+  let pos = lerp(a, b, across);
+  // On a side-on finish the trailing boot arcs behind the supporting heel.
+  if (closing) pos = madd(pos, fwdOf(b.yaw), -0.155 * arc * Math.max(0, sign * Math.sin(plan.turn)));
+  if (rise) {
+    // Lift before advancing uphill. Downhill, clear the edge before lowering the heel.
+    const up = rise > 0;
+    const landingStep = up && steps[i + 1].pos.y === b.y;
+    const liftTime = landingStep ? 0.37 : 0.63;
+    pos.y = lerpN(a.y, b.y, smooth((u - (up ? 0 : 0.37)) / liftTime)) + 0.06 * arc;
+  } else {
+    pos.y += (i < 0 || closing ? 0.042 : 0.054) * arc;
+  }
+  const yaw = angleLerp(i < 0 ? startYaw : from.pushYaw, closing ? b.yaw : to.landYaw, smooth(u));
+  // Continue pointing the toe after it leaves the ground, then lead with the heel.
+  const curl = Math.min(1, u / 0.55);
+  const peak = rise ? 0.07 : 0.115;
+  const pitch = lerpN(push, to.strike, smooth((u - 0.2) / 0.72)) + peak * 6.75 * curl * (1 - curl) ** 2;
+  return roll(pos, yaw, pitch, body.ankle, lerpN(from.pivot, to.pivot, across));
+}
+
+export function sampleGait(seg, tau, body) {
+  const plan = progress(seg, tau);
+  const { steps, phase, d, support } = plan;
+  const end = steps.length - 1;
+  const strength = smooth(Math.min(phase, end - phase) / 0.65);
+  const yaw = heading(seg.walk, d, plan.turn);
+  const stance = support * Math.cos(Math.PI * phase) * strength;
+  const swing = support * Math.sin(Math.PI * phase) * strength;
+  const p = madd(pointAt(seg.walk, d), rightOf(yaw), 0.031 * stance);
+  // Transfer weight onto the higher leg before straightening it. Sample the
+  // support surface, independent of the height of the swinging boot.
+  const height = (q) => {
+    const v = clamp(q, 0, end);
+    const i = Math.min(Math.floor(v), end - 1);
+    return lerpN(steps[i].pos.y, steps[i + 1].pos.y, v - i);
+  };
+  const slope = clamp((height(phase + 1) - height(phase - 1)) / (2 * RISER), -1, 1);
+  const y = height(phase - 0.31 * slope);
+  const stairs = Math.abs(slope);
+  const { loaded } = plan;
+  const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs);
+  const feet = {
+    L: sampleFoot(plan, -1, body),
+    R: sampleFoot(plan, 1, body),
+  };
+  return {
+    x: p.x, y, z: p.z, yaw, feet, bob,
+    hipYaw: -0.092 * swing, hipRoll: 0.043 * stance,
+    twist: (loaded ? 0.035 : 0.096) * swing,
+    lean: 0.04 + strength * (0.038 + slope * 0.061),
+    side: -0.024 * stance,
+    swing: swing * (1 - 0.36 * stairs) * (loaded ? 0.73 : 1),
+  };
+}

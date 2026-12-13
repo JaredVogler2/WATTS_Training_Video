@@ -53,7 +53,7 @@ are for the built-in mapping; splitting or merging elements in the configuration
 | Play / pause · stop · ±10 s · speed 0.5×–8× · scrubber | `Space`, `←` `→`, `1`–`5` |
 | **Test** mode (no answers) / **Review** mode (each element, its WATTS button and lean type labeled live; color-coded scrubber; element list you can click) | `R` |
 | **Auto camera** (zooms and pans to keep each element clearly visible) / **Free** camera (drag to orbit, right-drag to pan, scroll or pinch to zoom) / **Follow** a person | `C`, `+` `−` |
-| Name tags, floor-plan minimap, sound, full screen, graphics quality (auto drops to "low" on slow PCs) | `M`, `F` |
+| Name tags, floor-plan minimap, sound, full screen, graphics quality (Auto adapts to playback speed) | `M`, `F` |
 
 ![Level 2: the orange teammate holds the panel while red fastens it](docs/screenshots/player-level2-panel.jpg)
 
@@ -220,24 +220,45 @@ combines real surface textures and textured models with geometry fitted to the t
   teammates, workpiece (holes, Hi-Loks, sealant, QA tags), floor decals and the camera director.
 - `static/js/ui/` — library, player, answer key, configuration panel, charts, sound, minimap.
 
+The walking planner (`static/js/core/gait.js`) places steps along each timed route and
+on individual stair treads. The pose sampler and footstep sounds share those landing times.
+Carrying a tote or panel shortens the stride. Changing the gait leaves the study clock and
+the actor's arrival time intact. The gait tests check knee motion, boot contact and seeking.
+
 Every frame is a pure function of the study time **t**, so play, pause, seek, scrub, fast-forward
 and rewind always show exactly the same picture for a given time — and the answer-key times come
 from the same data that drives the animation, so they can never drift apart.
 
-The existing pose sampler drives the skinned mechanics, including their finger grip and tool attach
-points. Photographed concrete and cladding, a textured cabinet and service cart, and an aircraft
-workshop HDR photograph add surface detail and reflections. The aircraft uses individual cockpit
-panes, a clear-coated finish on Medium and High, and assembly cradles shaped to its fuselage.
-Instanced contact shadows ground the fixtures and boots at every setting. Medium and High add
-normal maps and a shadow-casting key light. Both the static and Flask builds use relative asset
-paths. [Model and texture credits](static/assets/LICENSES.txt)
+Each tool has a grip point on its handle. While the mechanic works, the sampler aims the tip
+at the current fastener, then solves the arm from the shoulder to the wrist. The glove and
+tool use the same wrist pose. While the mechanic walks or turns, the tool follows the palm.
+The test suite samples every tool at 30 Hz and checks the rendered joints after seeking.
 
-### Load time and frame cost
+[Compare the drill, Hi-Lok wrench, and sealant gun grips at the same study times](docs/screenshots/tool-grips.jpg).
 
-The Auto, Low, Medium and High settings are available on desktop and phone. Auto can fall back to
-Low during playback. Low keeps the character and fixture models, color textures and contact shadows.
-Run `node scripts/perf.mjs` to compare download size, scene build time and frame cost using headless
-Chrome with software WebGL.
+Skylight patterns stay fixed to the hangar. The floor uses a local shadow map baked from the
+aircraft and fixtures. Moving shadows under boots and on the fuselage, including the QA
+flashlight spot, update with the study clock. The aircraft paint uses a repeating tile for
+rivets, seams and surface relief. Local models, materials and an aircraft workshop panorama
+supply the rest of the scene. See the [asset credits](static/assets/LICENSES.txt).
+
+### Laptop graphics settings
+
+Start with **Auto**. It begins at Medium and checks five seconds of active playback at a time.
+Below 22 frames per second, it first reduces the render dimensions on larger displays.
+It switches to Low if playback stays slow or the drawing buffer is already small. This leaves
+the study clock and the resolution of the on-screen text alone.
+
+| Setting | Maximum 3D pixels | Dynamic shadow map |
+|---|---:|---:|
+| Low | 655,360 | Off |
+| Medium | 2,073,600 | 2,048 × 2,048 |
+| High | 3,686,400 | 3,072 × 3,072 |
+
+All settings retain textured characters, baked floor shading and hand contact shadows.
+Medium and High add normal maps and clear coat. Run `node scripts/perf.mjs` with the local
+server running to compare frame costs in software WebGL. Use a physical laptop with hardware
+acceleration to measure real playback speed.
 
 The library preloads its modules in one round trip (`<link rel="modulepreload">`), fetches the 3D
 player in the background while you choose a level, and the server revalidates files with ETags.
@@ -271,7 +292,8 @@ python -m unittest discover -s tests/python    # Flask: static serving, configur
 PYTHON=python3 npm run test:e2e                # Playwright against app.py (needs Flask)
 npm run vendor          # rebuild static/vendor/three.min.js after using a new THREE.* name
 node scripts/preload.mjs                       # refresh index.html's modulepreload list
-node scripts/thumbs.mjs && node scripts/docs-shots.mjs   # screenshots (server on :5050)
+node scripts/bake-floor.mjs   # after moving a fixed station or aircraft (server on port 5050)
+node scripts/thumbs.mjs && node scripts/docs-shots.mjs --graphics   # library and player images
 node scripts/perf.mjs   # load time, draw calls, triangles, frame cost
 ```
 

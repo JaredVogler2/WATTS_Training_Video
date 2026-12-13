@@ -138,12 +138,15 @@ export function renderPlayer(root, tl, opts = {}) {
   let canvasEl = canvas;
   let autoQuality = 'medium';
   let playWhenReady = false;
-  let fpsWindowStart = performance.now();
+  let fpsWindowStart = 0;
+  let autoScale = 1;
   let frames = 0;
   const loading = h('div', { class: 'loading', text: 'Building the work cell…' });
   stage.append(loading);
 
   function createRenderer() {
+    fpsWindowStart = 0;
+    autoScale = 1;
     const q = prefs.quality === 'auto' ? autoQuality : prefs.quality;
     try {
       r = new SceneRenderer(canvasEl, tl, { quality: q });
@@ -182,7 +185,7 @@ export function renderPlayer(root, tl, opts = {}) {
   function resize() {
     if (!r) return;
     const w = stage.clientWidth, hgt = stage.clientHeight;
-    if (w && hgt) r.resize(w, hgt);
+    if (w && hgt) r.resize(w, hgt, autoScale);
   }
 
   // ── State changes ────────────────────────────────────
@@ -315,13 +318,6 @@ export function renderPlayer(root, tl, opts = {}) {
       }
     }
     const samples = r.samples;
-    // FPS watchdog: on "auto" quality, drop to low on machines that cannot keep ~22 fps.
-    const now = performance.now();
-    frames++;
-    if (now - fpsWindowStart > 5000) {
-      if (prefs.quality === 'auto' && autoQuality !== 'low' && clock.playing && frames / 5 < 22) { autoQuality = 'low'; rebuild(); }
-      frames = 0; fpsWindowStart = now;
-    }
     // transport
     if (!scrubbing) range.value = String(t);
     fill.style.width = `${((t - tMin) / (tMax - tMin)) * 100}%`;
@@ -405,6 +401,31 @@ export function renderPlayer(root, tl, opts = {}) {
       el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, calc(-100% - 34px))`;
     }
     if (prefs.map && minimap) minimap.draw(samples);
+
+    // Sample sustained playback only. On high-DPI screens try a smaller drawing
+    // buffer first, preserving the lighting, camera, WebGL context and study clock.
+    const now = performance.now();
+    if (!clock.playing || scrubbing || document.hidden || prefs.quality !== 'auto' || autoQuality === 'low') {
+      fpsWindowStart = 0;
+    } else if (!fpsWindowStart) {
+      fpsWindowStart = now;
+      frames = 0;
+    } else {
+      frames++;
+      const elapsed = now - fpsWindowStart;
+      if (elapsed >= 5000) {
+        if (frames * 1000 / elapsed < 22) {
+          if (autoScale === 1 && canvasEl.width * canvasEl.height > 800000) {
+            autoScale = 0.75;
+            resize();
+          } else {
+            autoQuality = 'low';
+            rebuild();
+          }
+        }
+        fpsWindowStart = 0;
+      }
+    }
   }
 
   // ── Keyboard ─────────────────────────────────────────

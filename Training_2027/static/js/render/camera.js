@@ -16,19 +16,20 @@ const smooth = (u) => { const t = Math.min(1, Math.max(0, u)); return t * t * (3
 const FIXED = {
   overview: { pos: v(-7.6, 8.6, 21.6), target: v(-16.4, 1.3, 7.0) },
   outro: { pos: v(-4.5, 12.5, 28), target: v(-18, 1.6, 6) },
-  kiosk: { pos: v(-20.45, 2.0, 11.05), target: v(-22.15, 1.32, 9.35) },
-  crib: { pos: v(-24.4, 2.3, 10.9), target: v(-27.3, 1.25, 7.6) },
-  bench: { pos: v(-16.1, 2.35, 9.5), target: v(-17.65, 1.0, 6.55) },
+  kiosk: { pos: v(-21.00, 1.79, 10.57), target: v(-22.15, 1.31, 9.4) },
+  crib: { pos: v(-23.7, 2.02, 9.38), target: v(-27.3, 1.25, 7.6) },
+  bench: { pos: v(-16.48, 1.98, 9.04), target: v(-17.65, 1.0, 6.55) },
   work: { pos: v(-11.4, 3.9, 8.6), target: v(-14.8, 2.4, 3.1) },
   'stand-wide': { pos: v(-8.5, 5.6, 15.5), target: v(-15.8, 1.7, 5.0) },
-  'qa-close': { pos: v(-12.2, 4.5, 6.1), target: v(-14.2, 2.45, 3.1) },
-  panel: { pos: v(-12.75, 3.85, 5.75), target: v(-14.6, 2.75, 3.0) },
+  'qa-close': { pos: v(-12.8, 4.02, 5.67), target: v(-14.44, 2.70, 3.14) },
+  panel: { pos: v(-13.09, 3.75, 5.16), target: v(-14.6, 2.82, 3.0) },
 };
 
 export class Director {
   constructor(camera, dom, tl) {
     this.camera = camera;
     this.tl = tl;
+    this.fastening = tl.actors[tl.primary].segs.find((s) => s.pose === 'fasten');
     this.mode = 'director'; // 'director' | 'free' | 'follow'
     this.followId = null;
     this.controls = new OrbitControls(camera, dom);
@@ -71,6 +72,9 @@ export class Director {
 
   evaluate(shot, t) {
     const name = shot.shot;
+    if (name === 'panel' && this.fastening && shot.t >= this.fastening.t0) {
+      return { pos: v(-13.15, 3.42, 3.94), target: v(-14.58, 2.92, 3.05) };
+    }
     if (FIXED[name]) return FIXED[name];
     const [kind, arg] = name.split(':');
     if (kind === 'track') {
@@ -81,12 +85,12 @@ export class Director {
       return { pos, target };
     }
     if (kind === 'work-close') {
-      // Low close-up from the stand deck, right of the mechanic, looking up at the skin: the
+      // Close-up from just below the work, right of the mechanic, looking up at the skin: the
       // strap faces slightly downward, so this sees holes and fasteners almost face-on while the
       // mechanic's body stays clear of the line of sight.
       const p = avgRoot(this.tl, this.tl.primary, t, 0.8);
-      const target = v(p.x + 0.12, 2.84, 2.76);
-      return { pos: target.clone().add(v(0.95, -0.88, 1.08)), target };
+      const target = v(p.x + 0.08, 2.86, 2.83);
+      return { pos: target.clone().add(v(0.93, -0.29, 0.85)), target };
     }
     return FIXED.overview;
   }

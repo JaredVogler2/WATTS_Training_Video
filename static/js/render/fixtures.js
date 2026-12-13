@@ -74,10 +74,13 @@ export function buildWorkStand() {
   const S = STAIRS;
   const run = (S.x1 - S.x0) / S.risers;
   const treadMat = std('#5c636d', { roughness: 0.85, metalness: 0.3 });
-  for (let k = 1; k < S.risers; k++) {
+  // The highest tread is flush with the platform and ends at the deck edge.
+  for (let k = 1; k <= S.risers; k++) {
     const top = (k / S.risers) * P.h;
-    box(run + 0.02, 0.05, S.z1 - S.z0, treadMat, S.x0 + (k - 0.5) * run, top - 0.025, (S.z0 + S.z1) / 2, g);
-    box(run + 0.02, 0.012, 0.06, yellow, S.x0 + (k - 0.5) * run, top + 0.003, S.z1 - 0.06, g, { cast: false });
+    const width = run + (k === S.risers ? 0.01 : 0.02);
+    const x = S.x0 + (k - 1) * run - 0.01 + width / 2;
+    box(width, 0.05, S.z1 - S.z0, treadMat, x, top - 0.025, (S.z0 + S.z1) / 2, g);
+    box(width, 0.012, 0.06, yellow, x, top + 0.003, S.z1 - 0.06, g, { cast: false });
   }
   for (const z of [S.z0 - 0.03, S.z1 + 0.03]) {
     // stringer
@@ -100,13 +103,13 @@ export function buildWorkStand() {
 export function buildKiosk(screenTexture) {
   const g = new THREE.Group();
   g.name = 'kiosk';
-  const grey = std('#55606c', { roughness: 0.5, metalness: 0.3 });
+  const gray = std('#55606c', { roughness: 0.5, metalness: 0.3 });
   const dark = std('#23282f', { roughness: 0.5 });
   const x = KIOSK.x, z = KIOSK.z;
-  box(0.55, 0.06, 0.7, grey, x, 0.03, z, g);
-  box(0.12, 1.25, 0.12, grey, x - 0.06, 0.65, z, g);
+  box(0.55, 0.06, 0.7, gray, x, 0.03, z, g);
+  box(0.12, 1.25, 0.12, gray, x - 0.06, 0.65, z, g);
   // keyboard tray
-  const tray = box(0.34, 0.03, 0.6, grey, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g);
+  const tray = box(0.34, 0.03, 0.6, gray, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g);
   tray.rotation.z = 0.12;
   const kb = box(0.16, 0.018, 0.44, dark, FIX.keyboard.x, FIX.keyboard.y - 0.006, z, g);
   kb.rotation.z = 0.12;
@@ -128,7 +131,7 @@ export function buildKiosk(screenTexture) {
   sign.position.set(x - 0.02, 2.05, z);
   sign.rotation.y = Math.PI / 2;
   g.add(sign);
-  box(0.04, 0.6, 0.04, grey, x - 0.06, 1.75, z, g);
+  box(0.04, 0.6, 0.04, gray, x - 0.06, 1.75, z, g);
   return { group: g, screen };
 }
 
@@ -151,7 +154,7 @@ export function buildCrib() {
   // drawers below the shadow board
   for (let i = 0; i < 3; i++) {
     box(0.48, 0.18, 0.95, std('#2f5d92', { roughness: 0.5, metalness: 0.2 }), (x0 + x1) / 2, 0.15 + i * 0.2, z1 - 0.5, g);
-    box(0.02, 0.03, 0.3, MAT.aluminium(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
+    box(0.02, 0.03, 0.3, MAT.aluminum(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
   }
   // bins
   const binCols = ['#e8b21e', '#2e7dd1', '#d8462f', '#3d9b55'];
@@ -188,9 +191,9 @@ export function buildBench() {
     c.position.set(B.x + dx * (B.w / 2 - 0.06), 0.05, B.z + dz * (B.d / 2 - 0.06));
   }
   // push handle on the left end
-  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], 0.015, MAT.aluminium(), g);
-  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z + 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.015, MAT.aluminium(), g);
-  tube([B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.017, MAT.aluminium(), g);
+  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], 0.015, MAT.aluminum(), g);
+  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z + 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.015, MAT.aluminum(), g);
+  tube([B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.017, MAT.aluminum(), g);
   return g;
 }
 
@@ -212,9 +215,9 @@ export function buildQADesk(screenTexture) {
   const g = new THREE.Group();
   g.name = 'qaDesk';
   const x = QA_DESK.x, z = QA_DESK.z;
-  const grey = std('#cfd5dc', { roughness: 0.5 });
+  const gray = std('#cfd5dc', { roughness: 0.5 });
   const dark = std('#23282f', { roughness: 0.5 });
-  box(0.7, 0.04, 1.4, grey, x, 1.0, z, g);
+  box(0.7, 0.04, 1.4, gray, x, 1.0, z, g);
   for (const dz of [-0.6, 0.6]) box(0.06, 1.0, 0.06, dark, x, 0.5, z + dz, g);
   box(0.16, 0.018, 0.44, dark, FIX.qaKeyboard.x, 1.03, z, g);
   box(0.04, 0.38, 0.6, dark, FIX.qaMonitor.x + 0.02, FIX.qaMonitor.y, z, g);
@@ -235,7 +238,7 @@ export function buildQADesk(screenTexture) {
 }
 
 /** Neighboring job where the orange teammate starts (Level 2): parts cart and a small stand. */
-export function buildNeighbourJob() {
+export function buildNeighborJob() {
   const g = new THREE.Group();
   const cart = std('#607d8b', { roughness: 0.5, metalness: 0.3 });
   box(1.2, 0.04, 0.6, cart, -1.0, 0.9, 15.6, g);

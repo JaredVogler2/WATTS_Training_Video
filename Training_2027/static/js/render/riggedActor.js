@@ -16,12 +16,20 @@ export class RiggedActor {
     this.model = cloneSkeleton(asset);
     this.model.updateMatrixWorld(true);
     const joints = new Map();
+    this.bounds = [];
     this.model.traverse((node) => {
       if (node.isBone) joints.set(node.name.replace(/^Bip01[ _]+/, '').replaceAll('_', ' '), node);
       if (!node.isSkinnedMesh) return;
-      node.frustumCulled = false;
+      // The rig moves its bones in world space. Bind-pose bounds would stay at
+      // the origin, and recomputing bounds from every skinned vertex is expensive.
+      const toLocal = node.matrixWorld.clone().invert();
+      node.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.36 * toLocal.getMaxScaleOnAxis());
+      this.bounds.push({ center: node.boundingSphere.center, toLocal });
       node.castShadow = true;
+      node.receiveShadow = true;
       const material = node.material.clone();
+      if (material.name.endsWith('_helmet')) material.roughness = 0.28;
+      if (material.name.endsWith('_body')) material.roughness = 0.86;
       if (quality === 'low') material.normalMap = null;
       node.material = material;
     });
@@ -122,6 +130,7 @@ export class RiggedActor {
 
   update(sample, body, frames, hands) {
     const pelvis = vector(body.pelvis);
+    for (const { center, toLocal } of this.bounds) center.copy(pelvis).applyMatrix4(toLocal);
     const torso = frames.torso.quaternion;
     const hips = frames.pelvis.quaternion;
     this.put(this.pelvis, pelvis, hips);
@@ -145,6 +154,7 @@ export class RiggedActor {
       this.putTorso(arm.collar, pelvis, torso, collarRotation);
       this.put(arm.upper, shoulder, upperRotation, arm.upperLine.axis, upperScale);
       // The training tool attaches at the center of the palm, beyond the wrist joint.
+      const grip = hands[side].grip;
       const direction = hands[side].pos.clone().sub(elbow).normalize();
       const brace = sample.brace?.[side] || 0;
       if (brace > 0) {
@@ -156,17 +166,23 @@ export class RiggedActor {
         this.braceRotation.setFromRotationMatrix(this.braceMatrix);
         direction.lerp(this.braceUp, brace).normalize();
       }
-      const wrist = hands[side].pos.clone().addScaledVector(direction, -arm.palm.length() * 0.84);
+      const wrist = grip ? grip.end : hands[side].pos.clone().addScaledVector(direction, -arm.palm.length() * 0.84);
       this.aimBetween(arm.fore, arm.foreLine, elbow, wrist, upperRotation);
-      this.restAim.copy(arm.palm).normalize().applyQuaternion(this.rot);
-      this.curl.setFromUnitVectors(this.restAim, direction);
-      this.rot.premultiply(this.curl);
-      if (brace > 0) this.rot.slerp(this.braceRotation, brace);
+      if (grip) {
+        // Rotate about the same wrist used to terminate the sleeve. Use the avatar's
+        // bind palm basis so the thumb stays on top of the grip on either side.
+        this.rot.setFromRotationMatrix(this.braceMatrix.multiplyMatrices(grip.frame, arm.restPalm));
+      } else {
+        this.restAim.copy(arm.palm).normalize().applyQuaternion(this.rot);
+        this.curl.setFromUnitVectors(this.restAim, direction);
+        this.rot.premultiply(this.curl);
+        if (brace > 0) this.rot.slerp(this.braceRotation, brace);
+      }
       this.put(arm.hand, wrist, this.rot);
 
-      const grip = sample.grip?.[side] || 0;
+      const curl = grip ? 1.14 : sample.grip?.[side] || 0;
       for (const finger of arm.fingers) {
-        finger.node.quaternion.copy(finger.rest).multiply(this.curl.setFromAxisAngle(finger.axis, grip * finger.angle));
+        finger.node.quaternion.copy(finger.rest).multiply(this.curl.setFromAxisAngle(finger.axis, curl * finger.angle));
       }
     }
 
@@ -175,7 +191,7 @@ export class RiggedActor {
       const hip = vector(body[`hip${side}`]);
       const knee = frames[`knee${side}`].position;
       const boot = frames[`boot${side}`];
-      const ankle = boot.position.clone().addScaledVector(UP, 0.03).addScaledVector(vector(body.fwd), -0.055);
+      const ankle = boot.position;
       this.aimBetween(leg.thigh, leg.thighLine, hip, knee, hips);
       this.aimBetween(leg.calf, leg.calfLine, knee, ankle, this.proximal.copy(this.rot));
       this.put(leg.foot, ankle, boot.quaternion, UP, BODY.ankle / leg.foot.pivot.y);

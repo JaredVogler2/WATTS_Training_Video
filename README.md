@@ -1,5 +1,9 @@
 # WATTS Time Study Trainer
 
+For the detailed 3D hangar, textured mechanics, and laptop graphics settings, run the
+[Training_2027 graphics edition](Training_2027/README.md). The instructions below cover the
+original edition in this directory. Both use the same time study elements.
+
 Animated, real-time work scenarios for practicing **WATTS time studies**. The teacher projects a
 scenario; the class watches a mechanic do a job at an aircraft work stand and records a WATTS
 study as they would on the shop floor. Then the teacher walks through the **answer key**: every
@@ -209,6 +213,11 @@ is separate from the renderer.
   stairs, kiosk and QA screens (canvas textures), tool crib with shadow board, tool cart, tools,
   teammates, workpiece (holes, Hi-Loks, sealant, QA tags), floor decals and the camera director.
 - `static/js/ui/` — library, player, answer key, configuration panel, charts, sound, minimap.
+
+The walking planner (`static/js/core/gait.js`) places steps along each timed route and
+on individual stair treads. The pose sampler and footstep sounds share those landing times.
+Carrying a tote or panel shortens the stride. Changing the gait leaves the study clock and
+the actor's arrival time intact. The gait tests check knee motion, boot contact and seeking.
 
 Every frame is a pure function of the study time **t**, so play, pause, seek, scrub, fast-forward
 and rewind always show exactly the same picture for a given time — and the answer-key times come

@@ -58,7 +58,7 @@ function decalLayer(items, { color, power, additive = false, y }) {
 }
 
 /** @param tl compiled timeline (to know which fixtures the scenario has) */
-export function buildFloorDecals(tl) {
+export function buildFloorDecals(tl, baked) {
   const g = new THREE.Group();
   g.name = 'floor-decals';
   // [x, z, size x, size z, strength]
@@ -74,9 +74,10 @@ export function buildFloorDecals(tl) {
     [BENCH.x, BENCH.z, BENCH.w + 0.9, BENCH.d + 0.9, 0.5],
     [QA_DESK.x, QA_DESK.z, 2.4, 1.6, 0.4],
   ];
+  if (baked) ao.length = 0;
   if (tl.props.panel) ao.push([PANEL_RACK.x, PANEL_RACK.z, 1.6, 1.0, 0.45]);
   if (tl.actors.orange) ao.push([-1.0, 15.6, 1.9, 1.2, 0.45]);
-  g.add(decalLayer(ao, { color: '#0d1116', power: 1.4, y: 0.009 }));
+  if (ao.length) g.add(decalLayer(ao, { color: '#0d1116', power: 1.4, y: 0.009 }));
 
   // Light pools under the high-bay lamps (none under the fuselage or the wings, which block them).
   const pools = [];
@@ -84,7 +85,7 @@ export function buildFloorDecals(tl) {
     for (let z = HANGAR.z0 + 7; z < HANGAR.z1 - 2; z += 9) {
       const underBody = x > -32 && x < 28 && Math.abs(z) < 4.5;
       const underWing = x > -9 && x < 15 && Math.abs(z) < 18;
-      if (!underBody && !underWing) pools.push([x, z, 13, 13, 0.11]);
+      if (!underBody && !underWing) pools.push([x, z, 13, 13, 0.035]);
     }
   }
   g.add(decalLayer(pools, { color: '#fff3d6', power: 2.2, additive: true, y: 0.011 }));
@@ -110,10 +111,10 @@ export function buildActorContactShadows(actorIds) {
     let index = 0;
     for (const id of actorIds) {
       const { feet, yaw } = samples[id];
-      const dx = Math.sin(yaw);
-      const dz = Math.cos(yaw);
-      rotation.setFromAxisAngle(up, yaw);
-      for (const { x, y, z } of [feet.L, feet.R]) {
+      for (const { x, y, z, yaw: facing = yaw } of [feet.L, feet.R]) {
+        const dx = Math.sin(facing);
+        const dz = Math.cos(facing);
+        rotation.setFromAxisAngle(up, facing);
         const height = groundHeight(x, z);
         const lift = Math.max(0, y - height);
         const raised = THREE.MathUtils.clamp(lift / 0.2, 0, 1);

@@ -121,7 +121,7 @@ function nacelle() {
   const shell = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), std('#eef0f2', { roughness: 0.3, side: THREE.DoubleSide }));
   shell.rotation.z = -Math.PI / 2;
   g.add(shell);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 12, 40), MAT.aluminium());
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 12, 40), MAT.aluminum());
   lip.rotation.y = Math.PI / 2;
   lip.position.x = 0.05;
   g.add(lip);

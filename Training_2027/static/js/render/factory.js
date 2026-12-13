@@ -40,7 +40,7 @@ function floorJoints(width, depth) {
   for (let x = H.x0 + 5.2; x < H.x1; x += 5.2) spans.push([x, (H.z0 + H.z1) / 2, 0.014, depth]);
   for (let z = H.z0 + 4.8; z < H.z1; z += 4.8) spans.push([(H.x0 + H.x1) / 2, z, width, 0.014]);
   const geom = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const joints = new THREE.InstancedMesh(geom, std('#595651', { roughness: 0.9 }), spans.length);
+  const joints = new THREE.InstancedMesh(geom, new THREE.MeshStandardMaterial({ color: '#595651', roughness: 0.9 }), spans.length);
   const transform = new THREE.Matrix4();
   spans.forEach(([x, z, w, d], index) => {
     joints.setMatrixAt(index, transform.makeScale(w, 1, d).setPosition(x, 0.001, z));
@@ -62,10 +62,10 @@ export function buildFactory(quality, surfaces = {}) {
     map: made || tiled(surfaces.floor, ...repeats),
     ...(made && { bumpMap: made, bumpScale: 0.014 }),
     normalMap: tiled(surfaces.floorNormal, ...repeats),
-    normalScale: new THREE.Vector2(0.7, 0.7),
+    normalScale: new THREE.Vector2(0.29, 0.29),
     roughnessMap: tiled(surfaces.floorRoughness, ...repeats),
-    roughness: surfaces.floorRoughness ? 1 : 0.64,
-    color: '#f0eeeb',
+    roughness: surfaces.floorRoughness ? 0.49 : 0.43,
+    color: '#d4dce4', metalness: 0.13, envMapIntensity: 1.45,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -75,8 +75,8 @@ export function buildFactory(quality, surfaces = {}) {
   if (surfaces.floor) g.add(floorJoints(width, depth));
 
   // Aisle lines (walkway) and work-area hazard tape.
-  const lineMat = std('#e5e1d2', { roughness: 0.65 });
-  const yellow = std('#dba918', { roughness: 0.62 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: '#ccc9bb', roughness: 0.47 });
+  const yellow = new THREE.MeshStandardMaterial({ color: '#dea51c', roughness: 0.48 });
   const strip = (x0, x1, z0, z1, mat, y = 0.004) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(z1 - z0)), mat);
     m.rotation.x = -Math.PI / 2;
@@ -93,19 +93,20 @@ export function buildFactory(quality, surfaces = {}) {
     c.rotation.x = -Math.PI / 2;
     c.rotation.z = 0.5;
     c.position.set(x, 0.004, 13.25);
+    c.receiveShadow = true;
     g.add(c);
     const d = c.clone();
     d.rotation.z = -0.5;
     d.position.set(x, 0.004, 13.85);
     g.add(d);
   }
-  const hz = hazardTexture();
+  const hazardMat = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.49 });
   const tape = (x0, z0, x1, z1) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
-    const t = hz.clone();
-    t.needsUpdate = true;
-    t.repeat.set(len / 1.2, 1);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }));
+    const geo = new THREE.PlaneGeometry(len, 0.1);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 1.2);
+    const m = new THREE.Mesh(geo, hazardMat);
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = -Math.atan2(z1 - z0, x1 - x0);
     m.position.set((x0 + x1) / 2, 0.006, (z0 + z1) / 2);
@@ -118,12 +119,17 @@ export function buildFactory(quality, surfaces = {}) {
   tape(wa.x0, wa.z1, wa.x1, wa.z1);
   tape(wa.x0, wa.z0, wa.x0, wa.z1);
   // Floor stencil inside the work area.
-  const stencil = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({
+  const stencil = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshStandardMaterial({
     map: signTexture('WORK AREA', { bg: 'rgba(0,0,0,0)', fg: 'rgba(255,214,0,0.85)', w: 512, h: 128, font: 'bold 92px' }), transparent: true, depthWrite: false,
   }));
+  stencil.receiveShadow = true;
   stencil.rotation.set(-Math.PI / 2, 0, 0);
   stencil.position.set(-13.2, 0.007, 7.9);
   g.add(stencil);
+
+  g.traverse((o) => {
+    if (o.material?.isMeshStandardMaterial) o.material.userData.slab = true;
+  });
 
   // Walls
   const wallMaterials = new Map();
@@ -161,6 +167,18 @@ export function buildFactory(quality, surfaces = {}) {
   for (let z = H.z0 + 6; z < H.z1 - 4; z += 8) {
     clerestory(g, winMat, windowFrame, [H.x0 + 0.08, 16.5, z], Math.PI / 2);
   }
+  // Service conduit and impact guards below the high windows.
+  for (const y of [3.1, 3.35, 6.55]) {
+    solid(g, windowFrame, [width, 0.085, 0.11], [centerX, y, H.z0 + 0.91]);
+    solid(g, windowFrame, [0.11, 0.085, depth], [H.x0 + 0.91, y, centerZ]);
+  }
+  for (let z = H.z0 + 10; z < H.z1; z += 12) {
+    for (const y of [0.4, 1.04]) solid(g, MAT.steelYellow(), [0.76, 0.43, 0.76], [H.x0 + 0.44, y, z]);
+    solid(g, windowFrame, [0.76, 0.21, 0.76], [H.x0 + 0.44, 0.72, z]);
+    solid(g, windowFrame, [0.32, 2.5, 1.34], [H.x0 + 0.21, 1.25, z + 4]);
+    solid(g, band, [0.32, 2.39, 1.2], [H.x0 + 0.24, 1.195, z + 4]);
+    solid(g, winMat, [0.06, 0.23, 0.55], [H.x0 + 0.4, 2.8, z + 4]);
+  }
   // Closed, segmented hangar doors on the east wall.
   const door = std('#787b77', { roughness: 0.63, metalness: 0.36 });
   const track = std('#555a5a', { roughness: 0.51, metalness: 0.46 });
@@ -190,6 +208,18 @@ export function buildFactory(quality, surfaces = {}) {
   roof.rotation.x = Math.PI / 2;
   roof.position.set((H.x0 + H.x1) / 2, H.roof, (H.z0 + H.z1) / 2);
   g.add(roof);
+  // Roof glazing aligned with the light projected onto the slab in lighting.js.
+  const sky = new THREE.MeshBasicMaterial({ color: '#edf8ff', toneMapped: false });
+  const mullion = std('#657283', { metalness: 0.28 });
+  for (let x = -3 - 0.62 * H.roof - 40; x < H.x1 - 4; x += 10) {
+    for (let z = 1.05 * H.roof - 54; z < H.z1 - 2; z += 9) {
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 3.8), sky);
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(x, H.roof - 0.05, z);
+      g.add(glass);
+      for (const dx of [-2, 0, 2]) solid(g, mullion, [0.12, 0.12, 3.81], [x + dx, H.roof - 0.12, z]);
+    }
+  }
   const truss = buildTruss(H.z1 - H.z0);
   const lampGeo = new THREE.CylinderGeometry(0.55, 0.7, 0.35, 20);
   const housingGeo = new THREE.CylinderGeometry(0.42, 0.75, 0.6, 20, 1, true);

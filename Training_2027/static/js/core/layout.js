@@ -105,8 +105,8 @@ export function fuselagePoint(x, y, out = 0) {
 }
 
 /** Point on the fuselage from an arc offset v (meters along the surface) about a center height. */
-export function fuselageArcPoint(x, yCentre, v, out = 0) {
-  const phi = Math.asin((yCentre - FUSELAGE.yc) / FUSELAGE.r) + v / FUSELAGE.r;
+export function fuselageArcPoint(x, yCenter, v, out = 0) {
+  const phi = Math.asin((yCenter - FUSELAGE.yc) / FUSELAGE.r) + v / FUSELAGE.r;
   const n = { x: 0, y: Math.sin(phi), z: Math.cos(phi) };
   const r = FUSELAGE.r + out;
   return { x, y: FUSELAGE.yc + r * n.y, z: r * n.z, n };
@@ -138,7 +138,7 @@ export function holePoint(wpId, i, out = 0) {
   return fuselageArcPoint(wp.cx + h.u, wp.cy, h.v, out);
 }
 
-export function workpieceCentre(wpId, out = 0) {
+export function workpieceCenter(wpId, out = 0) {
   const wp = WORKPIECES[wpId];
   return fuselageArcPoint(wp.cx, wp.cy, 0, out);
 }
@@ -155,16 +155,22 @@ export const FIX = {
   qaKeyboard: { x: -6.68, y: 1.04, z: 10.4 },
   qaMonitor: { x: -6.36, y: 1.42, z: 10.4 },
   // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95.
-  cribTote: { x: -27.28, y: 0.97, z: 7.6 },
-  cribShelf: { drill: { x: -27.6, y: 1.47, z: 7.15 }, sealgun: { x: -27.6, y: 1.47, z: 7.95 },
-    hikit: { x: -27.6, y: 0.97, z: 6.95 }, boltkit: { x: -27.6, y: 0.97, z: 6.95 },
-    driver: { x: -27.6, y: 1.47, z: 7.15 }, oversize: { x: -27.6, y: 0.47, z: 7.3 } },
+  cribTote: { x: -27.28, y: 0.95, z: 7.6 },
+  cribShelf: { drill: { x: -27.6, y: 1.45, z: 7.15 }, sealgun: { x: -27.6, y: 1.45, z: 7.95 },
+    hikit: { x: -27.6, y: 0.95, z: 6.95 }, boltkit: { x: -27.6, y: 0.95, z: 6.95 },
+    driver: { x: -27.6, y: 1.45, z: 7.15 }, oversize: { x: -27.6, y: 0.45, z: 7.3 } },
   shadow: { bitcase: { x: -27.4, y: 1.32, z: 8.55 }, wrench: { x: -27.4, y: 1.62, z: 8.8 },
     bitmissing: { x: -27.4, y: 1.32, z: 8.55 }, drawer: { x: -27.4, y: 0.75, z: 8.75 } },
   // Bench layout seen from the mechanic (facing +z): their right hand is toward −x.
-  bench: { tote: { x: -17.6, y: 0.935, z: 6.86 }, drill: { x: -17.98, y: 0.94, z: 6.62 },
-    bitcase: { x: -18.02, y: 0.94, z: 6.88 }, hikit: { x: -17.22, y: 0.94, z: 6.66 }, boltkit: { x: -17.22, y: 0.94, z: 6.66 },
-    wrench: { x: -17.12, y: 0.94, z: 6.88 }, sealgun: { x: -17.32, y: 0.94, z: 6.95 },
-    driver: { x: -17.98, y: 0.94, z: 6.62 }, cutter: { x: -17.12, y: 0.94, z: 6.88 } },
+  bench: { tote: { x: -17.6, y: BENCH.h, z: 6.86 }, drill: { x: -18.18, y: BENCH.h, z: 6.62 },
+    bitcase: { x: -17.98, y: BENCH.h, z: 6.88 }, hikit: { x: -17.05, y: BENCH.h, z: 6.66 }, boltkit: { x: -17.05, y: BENCH.h, z: 6.66 },
+    wrench: { x: -16.99, y: BENCH.h, z: 6.88 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
+    driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -16.99, y: BENCH.h, z: 6.88 } },
   rackPanel: { x: -14.6, y: 0.62, z: 7.42 },
 };
+
+/** Distance from the work surface to a panel screw head or a Hi-Lok collar, in meters.
+ * A misaligned collar stops partway down. The tool and the part must follow the same travel. */
+export function fastenerOffset(panel, progress, bad = false) {
+  return panel ? 0.016 - progress * 0.013 : 0.02 - Math.min(progress, bad ? 0.55 : 1) * 0.0155;
+}

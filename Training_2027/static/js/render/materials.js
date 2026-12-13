@@ -15,13 +15,13 @@ export function std(color, opts = {}) {
 export const MAT = {
   white: () => std('#f2f3f5', { roughness: 0.35 }),
   steelYellow: () => std('#f2b705', { roughness: 0.45, metalness: 0.15 }),
-  steelGrey: () => std('#7d8590', { roughness: 0.5, metalness: 0.4 }),
+  steelGray: () => std('#7d8590', { roughness: 0.5, metalness: 0.4 }),
   darkSteel: () => std('#3b4048', { roughness: 0.55, metalness: 0.35 }),
-  aluminium: () => std('#c7ccd2', { roughness: 0.3, metalness: 0.75 }),
+  aluminum: () => std('#c7ccd2', { roughness: 0.3, metalness: 0.75 }),
   chrome: () => std('#dfe3e8', { roughness: 0.15, metalness: 0.95 }),
   rubber: () => std('#1d1f23', { roughness: 0.85 }),
   plasticBlue: () => std('#1f6fd1', { roughness: 0.5 }),
-  plasticGrey: () => std('#5a6068', { roughness: 0.6 }),
+  plasticGray: () => std('#5a6068', { roughness: 0.6 }),
   primer: () => std('#a9bf7d', { roughness: 0.55 }),
   wood: () => std('#a77c4f', { roughness: 0.8 }),
   screenOff: () => std('#0c1118', { roughness: 0.25, metalness: 0.2 }),
@@ -57,7 +57,7 @@ function tex(c, { repeat = [1, 1], srgb = true, aniso = 8 } = {}) {
   return t;
 }
 
-/** Trowelled concrete with aggregate, directional scuffs and broad saw-cut slab joints. */
+/** Troweled concrete with aggregate, directional scuffs and broad saw-cut slab joints. */
 export function floorTexture() {
   if (cache.has('concrete')) return cache.get('concrete');
   const size = 1024;
@@ -144,31 +144,78 @@ export function fuselageTexture() {
   return tex(c, { repeat: [1, 1] });
 }
 
-/** Pegboard shadow board with tool outlines. `missing` outlines are drawn red-highlighted. */
+// Worn powder coat. UVs follow each round tube so chips wrap with the rail.
+export function railPaint() {
+  const [c, g] = canvas(256, 512);
+  const random = rng(729);
+  g.fillStyle = '#dc9c19';
+  g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 4300; i++) {
+    const u = random(), v = random(), edge = Math.min(v, 1 - v);
+    const chip = i % 23 === 0 || (edge < 0.042 && random() > 0.55);
+    g.fillStyle = chip ? '#655e4c' : i % 2 ? '#f9d67142' : '#42251326';
+    g.fillRect(u * 256, v * 512, 1 + random() * 4, 0.3 + random() * 1.6);
+  }
+  const map = tex(c);
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.41, metalness: 0.26 });
+}
+
+export function shelfBacking() {
+  const [c, g] = canvas(128, 256);
+  const fade = g.createLinearGradient(0, 0, 0, 256);
+  for (const [stop, value] of [[0, '#212731'], [0.36, '#687680'], [0.8, '#8d999f'], [1, '#475261']]) fade.addColorStop(stop, value);
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 128, 256);
+  for (let x = 12; x < 128; x += 26) {
+    g.fillStyle = '#191c241c';
+    g.fillRect(x, 0, 3, 256);
+    g.fillStyle = '#fafffe20';
+    g.fillRect(x + 3, 0, 2, 256);
+  }
+  return tex(c, { repeat: [5, 1] });
+}
+
 export function shadowBoardTexture() {
-  const [c, g] = canvas(512, 512);
-  g.fillStyle = '#d9dde2';
+  const [c, g] = canvas(768, 832);
+  g.scale(1.5, 832 / 512);
+  const bg = g.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#c1c6c1');
+  bg.addColorStop(0.44, '#e6e6df');
+  bg.addColorStop(1, '#a5a99f');
+  g.fillStyle = bg;
   g.fillRect(0, 0, 512, 512);
-  g.fillStyle = 'rgba(70,80,90,0.35)';
-  for (let x = 12; x < 512; x += 24) for (let y = 12; y < 512; y += 24) { g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); }
-  g.fillStyle = '#20252b';
-  g.font = 'bold 28px Segoe UI, Arial, sans-serif';
-  g.fillText('TOOL CRIB — SHADOW BOARD', 24, 44);
-  g.strokeStyle = '#2b3138';
-  g.lineWidth = 6;
-  g.fillStyle = 'rgba(40,46,54,0.18)';
-  const outline = (x, y, w, h, r = 10) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.stroke(); };
-  outline(60, 120, 110, 50); // bits
-  outline(250, 90, 40, 170); // wrench
-  outline(340, 100, 120, 40);
-  outline(60, 300, 160, 60);
-  outline(300, 300, 60, 150);
-  outline(400, 320, 70, 110);
-  g.fillStyle = '#20252b';
-  g.font = '20px Segoe UI, Arial, sans-serif';
-  g.fillText('#30 BITS', 70, 200);
-  g.fillText('HI-LOK', 228, 285);
-  return tex(c, { repeat: [1, 1] });
+  g.fillStyle = '#53575599';
+  for (let x = 12; x < 512; x += 16) for (let y = 12; y < 512; y += 16) {
+    g.beginPath(); g.arc(x, y, 1.7, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = '#20344a';
+  g.fillRect(0, 0, 512, 64);
+  g.fillStyle = '#e3aa33';
+  g.fillRect(0, 64, 512, 6);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 28px Arial';
+  g.fillText('TOOL CONTROL', 22, 43);
+  g.font = 'bold 22px monospace';
+  g.fillText('BAY 14', 396, 41);
+  g.fillStyle = '#32414a';
+  const outline = (x, y, w, h, r = 6) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  // Match the hooks at z=8.80 and z=8.55 on a board facing +X.
+  outline(174, 163, 97, 27);
+  outline(241, 173, 30, 82);
+  outline(346, 260, 76, 113);
+  g.fillStyle = '#19232a';
+  g.font = 'bold 19px Arial';
+  g.fillText('HI-LOK', 187, 143);
+  g.fillText('#30 BITS', 342, 405);
+  g.fillStyle = '#faf9ed';
+  outline(34, 298, 212, 154, 2);
+  g.fillStyle = '#344151';
+  g.font = 'bold 17px Arial';
+  g.fillText('TOOL CHECKOUT', 48, 322);
+  for (let i = 0; i < 6; i++) g.fillRect(48, 337 + i * 19, 181, 1);
+  for (const x of [115, 176]) g.fillRect(x, 337, 1, 95);
+  g.fillRect(109, 288, 62, 18);
+  return tex(c);
 }
 
 /** Simple signage texture (text on a colored plate). */

@@ -33,7 +33,7 @@ export async function loadSceneAssets(actors, quality) {
     const loaded = await load(`actors/${id}.glb`, gltf);
     return [id, loaded?.scene];
   }));
-  const [entries, environment, floor, floorNormal, floorRoughness, wall, wallNormal, cabinet, cart] = await Promise.all([
+  const [entries, environment, floor, floorNormal, floorRoughness, wall, wallNormal, slab, cabinet, cart] = await Promise.all([
     actorModels,
     load('hangar/workshop-light.hdr', hdr),
     texture('concrete-color', true),
@@ -41,11 +41,12 @@ export async function loadSceneAssets(actors, quality) {
     detail ? texture('concrete-roughness', false) : null,
     texture('wall-color', true),
     detail ? texture('wall-normal', false) : null,
+    texture('slab-visibility', false),
     load('fixtures/crib-cabinet.glb', gltf),
     load('fixtures/bench-cart.glb', gltf),
   ]);
   return {
-    actors: Object.fromEntries(entries), environment, floor, floorNormal, floorRoughness, wall, wallNormal,
+    actors: Object.fromEntries(entries), environment, floor, floorNormal, floorRoughness, wall, wallNormal, slab,
     cabinet: cabinet?.scene, cart: cart?.scene,
   };
 }

@@ -5,7 +5,7 @@
  */
 import * as THREE from '../../vendor/three.min.js';
 import { std, labelTexture } from './materials.js';
-import { WORKPIECES, holePoint, fuselageArcPoint } from '../core/layout.js';
+import { WORKPIECES, holePoint, fastenerOffset, fuselageArcPoint } from '../core/layout.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const prog = (iv, t) => (iv ? clamp01((t - iv[0]) / Math.max(1e-6, iv[1] - iv[0])) : 0);
@@ -125,7 +125,7 @@ export class Workpiece {
       const big = second ? 1.18 : 1;
       it.pin.visible = on;
       if (it.slot) it.slot.visible = on;
-      if (it.collar) it.collar.visible = on && collarIv && t >= collarIv[0];
+      if (it.collar) it.collar.visible = on && !!collarIv && t >= collarIv[0];
       if (on) {
         const bad = first && s.bad;
         if (it.collar) {
@@ -133,8 +133,7 @@ export class Workpiece {
           it.pin.scale.set(big, big, 1);
           it.pin.position.copy(it.base).addScaledVector(it.n, -0.004 + removing * 0.02);
           const stop = bad ? 0.55 : 1;
-          const travel = Math.min(cp, stop);
-          const outC = 0.02 - travel * 0.0155 + removing * 0.03;
+          const outC = fastenerOffset(false, cp, bad) + removing * 0.03;
           it.collar.position.copy(it.base).addScaledVector(it.n, outC);
           it.collar.quaternion.copy(it.q);
           it.collar.rotateZ(cp * 18);
@@ -142,7 +141,7 @@ export class Workpiece {
           it.collar.scale.setScalar(big * (1 - removing * 0.6));
         } else {
           // Panel screw: head drives down while turning.
-          const outS = 0.016 - cp * 0.013;
+          const outS = fastenerOffset(true, cp);
           it.pin.position.copy(it.base).addScaledVector(it.n, outS);
           it.slot.position.copy(it.base).addScaledVector(it.n, outS + 0.0035);
           it.slot.quaternion.copy(it.q);
@@ -151,7 +150,7 @@ export class Workpiece {
       }
       // Sealant dome
       const sp = prog(s.seal, t);
-      it.seal.visible = s.seal && t >= s.seal[0] && on;
+      it.seal.visible = !!s.seal && t >= s.seal[0] && on;
       if (it.seal.visible) {
         const g = 0.25 + 0.75 * sp;
         it.seal.scale.set(g, g, g * 0.75);
@@ -179,7 +178,7 @@ export class Workpiece {
   }
 
   /** World point at the center of the work (for cameras). */
-  centre() {
+  center() {
     if (!this.wp) return new THREE.Vector3(-14.6, 2.9, 2.8);
     const p = fuselageArcPoint(this.wp.cx, this.wp.cy, 0, 0);
     return new THREE.Vector3(p.x, p.y, p.z);

@@ -1,7 +1,7 @@
 /** Work cell fixtures: work stand with stairs, job kiosk, tool crib, tool cart, panel rack, QA desk. */
 import * as THREE from '../../vendor/three.min.js';
 import { RoundedBoxGeometry } from '../../vendor/three.min.js';
-import { std, MAT, shadowBoardTexture, signTexture } from './materials.js';
+import { std, MAT, shadowBoardTexture, signTexture, shelfBacking, railPaint } from './materials.js';
 import { PLATFORM, STAIRS, KIOSK, CRIB, BENCH, PANEL_RACK, QA_DESK, FIX } from '../core/layout.js';
 
 const box = (w, h, d, mat, x, y, z, parent, { cast = true, receive = true, radius = 0 } = {}) => {
@@ -64,7 +64,7 @@ function gripSteel(repeatX, repeatY) {
 
 function wheelAssembly(x, y, z, radius, thickness, parent) {
   const caster = cyl(radius, radius, thickness, MAT.rubber(), parent, 18);
-  const hub = cyl(radius * 0.42, radius * 0.42, thickness + 0.005, MAT.steelGrey(), parent, 12);
+  const hub = cyl(radius * 0.42, radius * 0.42, thickness + 0.005, MAT.steelGray(), parent, 12);
   for (const part of [caster, hub]) {
     part.rotation.z = Math.PI / 2;
     part.position.set(x, y, z);
@@ -148,10 +148,10 @@ export function buildWorkStand() {
   const g = new THREE.Group();
   g.name = 'workstand';
   const P = PLATFORM;
-  const yellow = MAT.steelYellow();
+  const yellow = railPaint();
   const w = P.x1 - P.x0, d = P.z1 - P.z0;
   const deckMat = gripSteel(w / 0.34, d / 0.34);
-  const galvanized = MAT.steelGrey();
+  const galvanized = MAT.steelGray();
   const panelSeam = std('#424648', { metalness: 0.25, roughness: 0.77 });
   box(w, 0.06, d, deckMat, (P.x0 + P.x1) / 2, P.h - 0.03, (P.z0 + P.z1) / 2, g);
   for (let i = 1; i < 5; i++) {
@@ -176,6 +176,9 @@ export function buildWorkStand() {
   const railX = [];
   for (let x = P.x0 + 0.05; x <= P.x1 - 0.04; x += (w - 0.1) / 4) railX.push(x);
   for (const x of railX) {
+    // Clamps and black plugs break up the long rails.
+    tube([x, P.h + 0.11, P.z1 - 0.04], [x, P.h + 0.18, P.z1 - 0.04], 0.026, galvanized, g);
+    tube([x, rh - 0.054, P.z1 - 0.04], [x, rh - 0.034, P.z1 - 0.04], 0.024, galvanized, g);
     tube([x, P.h, P.z1 - 0.04], [x, rh, P.z1 - 0.04], 0.022, yellow, g);
     box(0.07, 0.01, 0.075, yellow, x, P.h + 0.005, P.z1 - 0.048, g);
     for (const dx of [-0.025, 0.025]) {
@@ -189,6 +192,9 @@ export function buildWorkStand() {
   for (const z of [P.z0 + 0.05, P.z1 - 0.05]) tube([P.x1 - 0.05, P.h, z], [P.x1 - 0.05, rh, z], 0.022, yellow, g);
   tube([P.x1 - 0.05, rh, P.z0 + 0.05], [P.x1 - 0.05, rh, P.z1 - 0.05], 0.025, yellow, g);
   tube([P.x1 - 0.05, P.h + 0.55, P.z0 + 0.05], [P.x1 - 0.05, P.h + 0.55, P.z1 - 0.05], 0.02, yellow, g);
+  for (const x of [railX[0], railX[railX.length - 1]]) {
+    tube([x - 0.034, rh, P.z1 - 0.04], [x + 0.034, rh, P.z1 - 0.04], 0.027, MAT.rubber(), g);
+  }
   // Stair-end rail stops at the stair opening.
   tube([P.x0 + 0.05, P.h, P.z0 + 0.05], [P.x0 + 0.05, rh, P.z0 + 0.05], 0.022, yellow, g);
   tube([P.x0 + 0.05, rh, P.z0 + 0.05], [P.x0 + 0.05, rh, STAIRS.z0 - 0.02], 0.025, yellow, g);
@@ -197,10 +203,13 @@ export function buildWorkStand() {
   const S = STAIRS;
   const run = (S.x1 - S.x0) / S.risers;
   const treadMat = gripSteel(run / 0.34, (S.z1 - S.z0) / 0.34);
-  for (let k = 1; k < S.risers; k++) {
+  // The highest tread is flush with the platform and ends at the deck edge.
+  for (let k = 1; k <= S.risers; k++) {
     const top = (k / S.risers) * P.h;
-    box(run + 0.02, 0.05, S.z1 - S.z0, treadMat, S.x0 + (k - 0.5) * run, top - 0.025, (S.z0 + S.z1) / 2, g);
-    box(run + 0.02, 0.012, 0.06, yellow, S.x0 + (k - 0.5) * run, top + 0.003, S.z1 - 0.06, g, { cast: false });
+    const width = run + (k === S.risers ? 0.01 : 0.02);
+    const x = S.x0 + (k - 1) * run - 0.01 + width / 2;
+    box(width, 0.05, S.z1 - S.z0, treadMat, x, top - 0.025, (S.z0 + S.z1) / 2, g);
+    box(width, 0.012, 0.06, yellow, x, top + 0.003, S.z1 - 0.06, g, { cast: false });
     box(0.025, 0.013, S.z1 - S.z0 - 0.13, galvanized, S.x0 + (k - 1) * run + 0.013, top - 0.006, (S.z0 + S.z1) / 2, g, { cast: false });
   }
   for (const z of [S.z0 - 0.03, S.z1 + 0.03]) {
@@ -225,23 +234,23 @@ export function buildWorkStand() {
 export function buildKiosk(screenTexture) {
   const g = new THREE.Group();
   g.name = 'kiosk';
-  const grey = std('#525957', { roughness: 0.56, metalness: 0.24 });
+  const gray = std('#525957', { roughness: 0.56, metalness: 0.24 });
   const dark = std('#252929', { roughness: 0.58 });
   const x = KIOSK.x, z = KIOSK.z;
-  box(0.55, 0.054, 0.7, grey, x, 0.027, z, g, { radius: 0.017 });
-  box(0.18, 0.07, 0.18, grey, x - 0.06, 0.08, z, g, { radius: 0.008 });
-  box(0.12, 1.25, 0.12, grey, x - 0.06, 0.65, z, g, { radius: 0.009 });
+  box(0.55, 0.054, 0.7, gray, x, 0.027, z, g, { radius: 0.017 });
+  box(0.18, 0.07, 0.18, gray, x - 0.06, 0.08, z, g, { radius: 0.008 });
+  box(0.12, 1.25, 0.12, gray, x - 0.06, 0.65, z, g, { radius: 0.009 });
   for (const dx of [-0.19, 0.19]) for (const dz of [-0.27, 0.27]) {
-    const bolt = cyl(0.015, 0.015, 0.009, MAT.steelGrey(), g, 8);
+    const bolt = cyl(0.015, 0.015, 0.009, MAT.steelGray(), g, 8);
     bolt.position.set(x + dx, 0.058, z + dz);
   }
-  box(0.23, 0.38, 0.3, grey, x - 0.13, 0.67, z - 0.13, g, { radius: 0.012 });
+  box(0.23, 0.38, 0.3, gray, x - 0.13, 0.67, z - 0.13, g, { radius: 0.012 });
   box(0.012, 0.35, 0.27, dark, x - 0.246, 0.67, z - 0.13, g, { radius: 0.003 });
   const conduit = MAT.rubber();
   tube([x - 0.129, 0.84, z - 0.22], [x - 0.129, 1.35, z - 0.22], 0.009, conduit, g);
   tube([x - 0.129, 1.35, z - 0.22], [x, 1.35, z - 0.16], 0.009, conduit, g);
   // keyboard tray
-  const tray = box(0.34, 0.03, 0.6, grey, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g, { radius: 0.006 });
+  const tray = box(0.34, 0.03, 0.6, gray, FIX.keyboard.x + 0.02, FIX.keyboard.y - 0.03, z, g, { radius: 0.006 });
   tray.rotation.z = 0.12;
   keyboard(g, dark, FIX.keyboard.x, FIX.keyboard.y - 0.006, z, 0.12);
   const mouse = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.025, 0.05, 2, 0.01), dark);
@@ -250,7 +259,7 @@ export function buildKiosk(screenTexture) {
   g.add(mouse);
   // monitor
   box(0.061, 0.4, 0.62, dark, x + 0.016, FIX.monitor.y, z, g, { radius: 0.010 });
-  box(0.12, 0.163, 0.196, grey, x - 0.062, FIX.monitor.y - 0.045, z, g, { radius: 0.011 });
+  box(0.12, 0.163, 0.196, gray, x - 0.062, FIX.monitor.y - 0.045, z, g, { radius: 0.011 });
   for (let i = 0; i < 8; i++) {
     box(0.006, 0.004, 0.027, MAT.rubber(), x - 0.016, FIX.monitor.y + 0.162, z + (i - 3.5) * 0.045, g, { cast: false });
   }
@@ -270,7 +279,7 @@ export function buildKiosk(screenTexture) {
   sign.position.set(x - 0.02, 2.05, z);
   sign.rotation.y = Math.PI / 2;
   g.add(sign);
-  box(0.04, 0.6, 0.04, grey, x - 0.06, 1.75, z, g);
+  box(0.04, 0.6, 0.04, gray, x - 0.06, 1.75, z, g);
   return { group: g, screen };
 }
 
@@ -288,6 +297,23 @@ export function buildCrib(cabinet) {
   }
   // back panel
   box(0.02, 2.2, z1 - z0, std('#9aa6b4', { roughness: 0.8 }), x0 - 0.01, 1.1, (z0 + z1) / 2, g);
+  const backing = new THREE.MeshStandardMaterial({ map: shelfBacking(), roughness: 0.7 });
+  for (const y of [0.7, 1.2, 1.7]) {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.5), backing);
+    sheet.position.set(x0 + 0.004, y, z0 + 1.2);
+    sheet.rotation.y = Math.PI / 2;
+    g.add(sheet);
+  }
+  // Slide-out shelf under the tote and hanging pegs on the shadow board.
+  box(0.455, 0.04, 0.52, shelfMat, x1 + 0.215, 0.93, FIX.cribTote.z, g);
+  for (const z of [7.38, 7.82]) {
+    tube([x1, 0.68, z], [x1 + 0.397, 0.91, z], 0.017, steel, g);
+    box(0.043, 0.31, 0.043, steel, x1 - 0.024, 0.79, z, g);
+  }
+  for (const [z, y] of [[8.86, 1.61], [8.8, 1.59], [8.51, 1.211], [8.59, 1.211]]) {
+    tube([x1 + 0.02, y, z], [x1 + 0.08, y, z], 0.006, MAT.aluminum(), g);
+    tube([x1 + 0.08, y, z], [x1 + 0.08, y + 0.018, z], 0.006, MAT.aluminum(), g);
+  }
   // shadow board section
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.1), new THREE.MeshStandardMaterial({ map: shadowBoardTexture(), roughness: 0.75 }));
   board.position.set(x1 + 0.02, 1.45, z1 - 0.5);
@@ -302,7 +328,7 @@ export function buildCrib(cabinet) {
   } else {
     for (let i = 0; i < 3; i++) {
       box(0.48, 0.18, 0.95, steel, (x0 + x1) / 2, 0.15 + i * 0.2, z1 - 0.5, g);
-      box(0.02, 0.03, 0.3, MAT.aluminium(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
+      box(0.02, 0.03, 0.3, MAT.aluminum(), x1 + 0.01, 0.17 + i * 0.2, z1 - 0.5, g);
     }
   }
   // Open picking bins with recessed interiors and replaceable paper labels.
@@ -321,6 +347,8 @@ export function buildCrib(cabinet) {
     for (const y of [0.025, 2.4]) box(2.02, 0.04, 0.04, shelfMat, x0 + 0.8, y, z, g);
   }
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.36), new THREE.MeshStandardMaterial({ map: signTexture(['TOOL CRIB'], { w: 512, h: 128, font: 'bold 80px' }) }));
+  box(0.045, 0.41, 1.65, steel, x1 + 0.004, 2.45, CRIB.z, g);
+  for (const z of [7.04, 8.16]) box(0.032, 0.36, 0.038, steel, x1, 2.115, z, g);
   sign.position.set(x1 + 0.03, 2.45, CRIB.z);
   sign.rotation.y = Math.PI / 2;
   g.add(sign);
@@ -352,9 +380,9 @@ export function buildBench(cart) {
   box(B.w - 0.15, 0.1, 0.4, body, B.x, B.h - 0.133, B.z, g);
   box(0.47, 0.018, 0.025, top, B.x, B.h - 0.119, B.z - 0.21, g);
   // push handle on the left end
-  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], 0.015, MAT.aluminium(), g);
-  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z + 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.015, MAT.aluminium(), g);
-  tube([B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.017, MAT.aluminium(), g);
+  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], 0.015, MAT.aluminum(), g);
+  tube([B.x + B.w / 2 + 0.02, B.h - 0.05, B.z + 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.015, MAT.aluminum(), g);
+  tube([B.x + B.w / 2 + 0.14, B.h + 0.1, B.z - 0.25], [B.x + B.w / 2 + 0.14, B.h + 0.1, B.z + 0.25], 0.017, MAT.aluminum(), g);
   return g;
 }
 
@@ -376,9 +404,9 @@ export function buildQADesk(screenTexture) {
   const g = new THREE.Group();
   g.name = 'qaDesk';
   const x = QA_DESK.x, z = QA_DESK.z;
-  const grey = std('#cfd5dc', { roughness: 0.5 });
+  const gray = std('#cfd5dc', { roughness: 0.5 });
   const dark = std('#23282f', { roughness: 0.5 });
-  box(0.7, 0.04, 1.4, grey, x, 1.0, z, g);
+  box(0.7, 0.04, 1.4, gray, x, 1.0, z, g);
   for (const dz of [-0.6, 0.6]) box(0.06, 1.0, 0.06, dark, x, 0.5, z + dz, g);
   keyboard(g, dark, FIX.qaKeyboard.x, 1.03, z);
   box(0.04, 0.38, 0.6, dark, FIX.qaMonitor.x + 0.02, FIX.qaMonitor.y, z, g);
@@ -401,7 +429,7 @@ export function buildQADesk(screenTexture) {
 }
 
 /** Neighboring job where the orange teammate starts (Level 2): parts cart and a small stand. */
-export function buildNeighbourJob() {
+export function buildNeighborJob() {
   const g = new THREE.Group();
   const cart = std('#607d8b', { roughness: 0.5, metalness: 0.3 });
   box(1.2, 0.04, 0.6, cart, -1.0, 0.9, 15.6, g);
