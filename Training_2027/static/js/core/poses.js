@@ -11,7 +11,7 @@ import {
   angleLerp, keyLerp, keyLerpN, wobble,
 } from './vec.js';
 import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX } from './layout.js';
-import { pointAt, distanceAt, phaseAtS, sAtPhase } from './path.js';
+import { sampleGait } from './gait.js';
 
 export const BODY = {
   hip: 0.97, // pelvis center above the ground when standing tall
@@ -48,6 +48,9 @@ export function skeleton(s) {
   const pelvis = v3(s.x, s.y + BODY.hip - (s.crouch || 0) + (s.bob || 0), s.z);
   const chestC = madd(pelvis, spineDir, BODY.spine);
   const right = rightOf(s.yaw);
+  const hipRight = rightOf(s.yaw + (s.hipYaw || 0));
+  const roll = s.hipRoll || 0;
+  const hipAxis = madd(mul(hipRight, Math.cos(roll)), UP, Math.sin(roll));
   return {
     fwd, fwdT, rightT, right, spineDir, pelvis,
     chest: madd(pelvis, spineDir, BODY.spine * 0.62),
@@ -56,8 +59,8 @@ export function skeleton(s) {
     shoulderR: madd(chestC, rightT, BODY.shoulderHalf),
     neck: madd(pelvis, spineDir, BODY.neck),
     head: madd(pelvis, spineDir, BODY.head),
-    hipL: madd(madd(pelvis, right, -BODY.hipHalf), UP, -0.04),
-    hipR: madd(madd(pelvis, right, BODY.hipHalf), UP, -0.04),
+    hipL: madd(madd(pelvis, hipAxis, -BODY.hipHalf), UP, -0.04),
+    hipR: madd(madd(pelvis, hipAxis, BODY.hipHalf), UP, -0.04),
   };
 }
 
@@ -87,9 +90,9 @@ function relaxHands(s, swingL = 0, swingR = 0) {
   const k = skeleton(s);
   const hang = (sh, sign, swing) => {
     let p = madd(sh, UP, -0.56);
-    p = madd(p, k.fwdT, 0.05 + swing * 0.17);
+    p = madd(p, k.fwdT, 0.05 + swing * 0.19);
     p = madd(p, k.rightT, sign * 0.035);
-    p.y += Math.abs(swing) * 0.03;
+    p.y += swing * swing * 0.035 + swing * 0.019;
     return p;
   };
   if (!s.hands.L) s.hands.L = hang(k.shoulderL, -1, swingL);
@@ -125,18 +128,31 @@ function reachBody(s, target, { maxLean = 0.5 } = {}) {
 function shuffle(s, keys, tau) {
   if (!keys || keys.length < 2) return;
   const off = keyLerp(keys, tau);
-  const a = keyLerp(keys, tau - 0.12);
-  const b = keyLerp(keys, tau + 0.12);
-  const speed = Math.hypot(b.x - a.x, b.z - a.z) / 0.24;
   s.x += off.x;
   s.z += off.z;
   s.y = groundHeight(s.x, s.z);
-  const lagL = keyLerp(keys, tau - 0.18);
-  const lagR = keyLerp(keys, tau - 0.02);
-  const fl = stanceFeet(s.x - off.x + lagL.x, s.y, s.z - off.z + lagL.z, s.yaw);
-  const fr = stanceFeet(s.x - off.x + lagR.x, s.y, s.z - off.z + lagR.z, s.yaw);
-  const lift = clamp(speed * 0.35, 0, 0.07);
-  s.feet = { L: madd(fl.L, UP, lift * (0.5 + 0.5 * Math.sin(tau * 14))), R: madd(fr.R, UP, lift * (0.5 - 0.5 * Math.sin(tau * 14))) };
+  s.feet = stanceFeet(s.x, s.y, s.z, s.yaw);
+
+  // Lead with the foot nearest the destination. Bring the other foot in
+  // after the weight transfer, with both feet settled at each work stop.
+  const i = keys.findIndex((key) => key.t > tau);
+  if (i < 1) return;
+  const a = keys[i - 1], b = keys[i];
+  const delta = sub(b.p, a.p);
+  const distance = Math.hypot(delta.x, delta.z);
+  if (distance < 1e-6) return;
+  const pairs = Math.ceil(distance / 0.52);
+  const progress = (tau - a.t) / (b.t - a.t) * pairs;
+  const step = Math.floor(progress);
+  const u = progress - step;
+  const lead = dot(delta, rightOf(s.yaw)) > 0 ? 'R' : 'L';
+  for (const side of ['L', 'R']) {
+    const f = smooth(2 * u - (side === lead ? 0 : 1));
+    const shift = lerpN(smooth(step / pairs), smooth((step + 1) / pairs), f);
+    const foot = madd(s.feet[side], delta, shift - smooth(progress / pairs));
+    foot.y += Math.min(0.055, distance * 0.18) * Math.sin(Math.PI * f);
+    s.feet[side] = foot;
+  }
 }
 
 /** Find the schedule item active at tau and its 0..1 progress. */
@@ -156,57 +172,28 @@ function breathe(s, tau, seed = 0) {
 // ── Walking ───────────────────────────────────────────────────────────────────
 
 function sampleWalk(seg, tau, ctx) {
-  const w = seg.walk;
-  const dur = seg.t1 - seg.t0;
-  const sd = distanceAt(w, tau, dur);
-  const p = pointAt(w, sd);
-  const ahead = pointAt(w, Math.min(w.length, sd + 0.45));
-  let yaw = Math.atan2(ahead.x - p.x, ahead.z - p.z);
-  if (Math.hypot(ahead.x - p.x, ahead.z - p.z) < 0.05) yaw = Math.atan2(p.tx, p.tz);
-  // In the last meter turn toward the destination's facing.
-  if (seg.endYaw != null && w.length - sd < 0.6) yaw = angleLerp(yaw, seg.endYaw, smooth(1 - (w.length - sd) / 0.6));
-  const s = base(p.x, p.z, yaw);
+  const gait = sampleGait(seg, tau, BODY);
+  const s = Object.assign(base(gait.x, gait.z, gait.yaw), gait);
 
-  const ph = phaseAtS(w, sd);
-  const moving = sd > 0.02 && sd < w.length - 0.02;
-  const footAt = (offset, sign) => {
-    const c = ph + offset;
-    const k = Math.floor(c);
-    const f = c - k;
-    // Convert the foot's offset gait phase back to the shared distance along the walk.
-    const plantS = (q) => clamp(sAtPhase(w, q - offset), 0, w.length);
-    const place = (sp, lift) => {
-      const q = pointAt(w, sp);
-      const r = { x: -Math.cos(Math.atan2(q.tx, q.tz)), z: Math.sin(Math.atan2(q.tx, q.tz)) };
-      const x = q.x + r.x * BODY.stance * sign;
-      const z = q.z + r.z * BODY.stance * sign;
-      return v3(x, groundHeight(x, z) + lift, z);
-    };
-    if (f < 0.62 || !moving) return { pos: place(plantS(k + 0.31), 0), swing: 0, f };
-    const u = (f - 0.62) / 0.38;
-    const a = place(plantS(k + 0.31), 0);
-    const b = place(plantS(k + 1.31), 0);
-    const pos = lerp(a, b, smooth(u));
-    const lift = (Math.abs(b.y - a.y) > 0.05 ? 0.16 : 0.085) * Math.sin(Math.PI * u);
-    pos.y = Math.max(a.y, b.y) * smooth(u * 1.6) + Math.min(a.y, b.y) * (1 - smooth(u * 1.6));
-    if (b.y < a.y) pos.y = lerpN(a.y, b.y, smooth(u));
-    pos.y += lift;
-    return { pos, swing: 1, f };
-  };
-  const L = footAt(0, -1);
-  const R = footAt(0.5, 1);
-  s.feet = { L: L.pos, R: R.pos };
-  // Root height follows the feet, so the body rises smoothly up the stairs.
-  s.y = (L.pos.y + R.pos.y) / 2;
-  const speedFactor = smooth(Math.min(sd, w.length - sd) / 0.23);
-  s.bob = -0.022 * speedFactor * (0.5 + 0.5 * Math.cos(ph * Math.PI * 4));
-  s.lean = 0.07 * speedFactor + 0.03;
-  s.twist = -0.08 * Math.sin(ph * Math.PI * 2) * speedFactor;
+  supportLegs(s);
   s.look = lookAhead(s, 4, 1.45);
+  holdStyle(s, seg.hold || {}, ctx, { swingL: -gait.swing, swingR: gait.swing });
+  return s;
+}
 
-  const swing = Math.cos(2 * Math.PI * ph) * speedFactor; // left foot ahead ↔ +1
-  const hold = seg.hold || {};
-  holdStyle(s, hold, ctx, { swingL: -swing, swingR: swing, ph, moving });
+function supportLegs(s) {
+  // Keep a little bend in both knees, even on the outside of a tight turn.
+  // Lower the hips before the IK solver has to pull a planted boot off the floor.
+  const k = skeleton(s);
+  const desired = s.bob;
+  const reach = BODY.thigh + BODY.shin - 0.006;
+  for (const side of ['L', 'R']) {
+    const hip = k['hip' + side];
+    const foot = s.feet[side];
+    const horizontal2 = (hip.x - foot.x) ** 2 + (hip.z - foot.z) ** 2;
+    const top = foot.y + BODY.ankle + Math.sqrt(Math.max(0, reach ** 2 - horizontal2));
+    s.bob = Math.min(s.bob, desired + top - hip.y);
+  }
   return s;
 }
 
@@ -269,7 +256,7 @@ function stepIntoPanelStance(s, progress) {
 export function carryFrame(s) {
   const f = fwdOf(s.yaw);
   const r = rightOf(s.yaw);
-  return { o: v3(s.x + f.x * 0.38, s.y + 1.12, s.z + f.z * 0.38), right: r, up: UP, n: mul(f, -1) };
+  return { o: v3(s.x + f.x * 0.38, s.y + 1.12 + (s.bob || 0), s.z + f.z * 0.38), right: r, up: UP, n: mul(f, -1) };
 }
 
 export function installedPanelFrame(out = 0.014) {
@@ -899,12 +886,15 @@ export function blendSamples(a, b, w) {
     return v3(s.x + dx * c + dz * sn, hand.y, s.z + dz * c - dx * sn);
   };
   const hand = (side) => L(rotated(a, a.hands[side]), rotated(b, b.hands[side]));
-  return {
-    x: lerpN(a.x, b.x, w), y: lerpN(a.y, b.y, w), z: lerpN(a.z, b.z, w),
+  const leaving = b.feet.L.pitch != null;
+  const pose = {
+    x: leaving ? b.x : lerpN(a.x, b.x, w), y: lerpN(a.y, b.y, w), z: leaving ? b.z : lerpN(a.z, b.z, w),
     yaw,
     crouch: lerpN(a.crouch, b.crouch, w), lean: lerpN(a.lean, b.lean, w), twist: lerpN(a.twist, b.twist, w),
     side: lerpN(a.side || 0, b.side || 0, w), bob: lerpN(a.bob || 0, b.bob || 0, w),
-    feet: { L: L(a.feet.L, b.feet.L), R: L(a.feet.R, b.feet.R) },
+    hipYaw: lerpN(a.hipYaw || 0, b.hipYaw || 0, w), hipRoll: lerpN(a.hipRoll || 0, b.hipRoll || 0, w),
+    // The first stride already starts at the previous facing and stance.
+    feet: leaving ? b.feet : { L: L(a.feet.L, b.feet.L), R: L(a.feet.R, b.feet.R) },
     hands: { L: hand('L'), R: hand('R') },
     look: L(a.look, b.look),
     grip: { L: lerpN(a.grip.L, b.grip.L, w), R: lerpN(a.grip.R, b.grip.R, w) },
@@ -913,6 +903,7 @@ export function blendSamples(a, b, w) {
     tool: { L: L(a.tool.L, b.tool.L), R: L(a.tool.R, b.tool.R) },
     aimWeight: { L: lerpN(+!!a.tool.L, +!!b.tool.L, w), R: lerpN(+!!a.tool.R, +!!b.tool.R, w) },
   };
+  return leaving ? supportLegs(pose) : pose;
 }
 
 /** Full pose of an actor at time t. */

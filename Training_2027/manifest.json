@@ -25,7 +25,7 @@
       "checksum": "f3ca23377f516f26c814b288e489d8c7"
     },
     "static/index.html": {
-      "checksum": "887b41edd15f3ff30ef6392b35795f71"
+      "checksum": "825f7a9446938b0b6037632b322c31a2"
     },
     "static/assets/LICENSES.txt": {
       "checksum": "3987cfe294801886cb75cf66fdb3b91f"
@@ -96,6 +96,9 @@
     "static/js/core/format.js": {
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
     },
+    "static/js/core/gait.js": {
+      "checksum": "bbcf525414e70a624e19bbcb17077d84"
+    },
     "static/js/core/grade.js": {
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
@@ -106,13 +109,13 @@
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
     },
     "static/js/core/path.js": {
-      "checksum": "73104f78648096fd7faac0d377763c22"
+      "checksum": "70c07887cad7adcb60f1e9b8f4a38cc2"
     },
     "static/js/core/poses.js": {
-      "checksum": "38a3df79c1657a5d7dcf3151842a97b5"
+      "checksum": "cab26c5ce9526981e20c478ca63cb7fb"
     },
     "static/js/core/timeline.js": {
-      "checksum": "51f64c1c1b0490131e21856f6f85db3a"
+      "checksum": "7fb2cb98b81bc9509a6040368758ab47"
     },
     "static/js/core/vec.js": {
       "checksum": "fc464b3c02791c2ad814ef1c9c01fc30"
@@ -124,16 +127,16 @@
       "checksum": "0bf498367fbd3ee9faedc26c05d4c270"
     },
     "static/js/render/character.js": {
-      "checksum": "158b853a022dd9e41fe39b960ea1932e"
+      "checksum": "a327a5f6afd169a0e77023a822f3f6a7"
     },
     "static/js/render/decals.js": {
-      "checksum": "1a4a24498294cd5a96d9d48c163f9f2b"
+      "checksum": "a307f1a23ef4d6a339946c3e03c39cda"
     },
     "static/js/render/factory.js": {
       "checksum": "e651433b9736749f173fb7a2438330f1"
     },
     "static/js/render/fixtures.js": {
-      "checksum": "7ef6668321ee773ad44688f090f474aa"
+      "checksum": "f58d5b5e12ac52f6751d3f3735fc75f7"
     },
     "static/js/render/lighting.js": {
       "checksum": "964341acdcf677f5c21256967a1f762e"
@@ -142,10 +145,10 @@
       "checksum": "9358c144b0e2ea5f38345fd0e3869c30"
     },
     "static/js/render/renderer.js": {
-      "checksum": "619054dba019ac590e53fff69d529db3"
+      "checksum": "5c5308a46b310d431437b4d177bc3b9d"
     },
     "static/js/render/riggedActor.js": {
-      "checksum": "9d2497ae14b07084d1cd11a7ba24815e"
+      "checksum": "6ca44a3e91b5455c2d86946745c2f9a0"
     },
     "static/js/render/sceneAssets.js": {
       "checksum": "b3da10af721d0708a6e903573d575c70"
@@ -178,7 +181,7 @@
       "checksum": "e63b8b408e92c10de39a56a80a1f668f"
     },
     "static/js/ui/audio.js": {
-      "checksum": "0bbbd1318b7b588e3ebbebf5c9fd3ad1"
+      "checksum": "f5b604fd78b60faa62117146b15a5957"
     },
     "static/js/ui/charts.js": {
       "checksum": "741edeeaa7d401d5deac1eca695af71f"

@@ -253,11 +253,8 @@ export class Character {
     const pelvis = V(k.pelvis);
     b.torso.quaternion.setFromRotationMatrix(tmpM);
     b.torso.position.copy(pelvis);
-    // Pelvis faces the walking direction (no twist).
-    const fwd = V(k.fwd);
-    const xP = new THREE.Vector3().crossVectors(Y, fwd).normalize();
-    tmpM.makeBasis(xP, Y, fwd);
-    b.pelvis.quaternion.setFromRotationMatrix(tmpM);
+    // Rotate the pelvis with the advancing thigh, opposite the shoulders.
+    b.pelvis.rotation.set(0, s.yaw + (s.hipYaw || 0), -(s.hipRoll || 0), 'YXZ');
     b.pelvis.position.copy(pelvis).addScaledVector(Y, -0.02);
     const right = V(k.rightT);
 
@@ -334,28 +331,25 @@ export class Character {
     // Legs
     for (const side of ['L', 'R']) {
       const hip = V(side === 'L' ? k.hipL : k.hipR);
-      const foot = V(s.feet[side]);
-      const ankle = foot.clone().addScaledVector(Y, BODY.ankle);
-      const pole = fwd.clone().addScaledVector(V(k.right), side === 'L' ? -0.15 : 0.15);
+      const ankle = V(s.feet[side]).addScaledVector(Y, BODY.ankle);
+      const yaw = s.feet[side].yaw ?? s.yaw;
+      const pole = V(k.fwd).lerp(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.4)
+        .addScaledVector(V(k.right), side === 'L' ? -0.1 : 0.1);
       const { elbow: knee, end } = solveIK(hip, ankle, BODY.thigh, BODY.shin, pole);
       placeLimb(b[`thigh${side}`], hip, knee, REST.thigh);
       b[`knee${side}`].position.copy(knee);
       placeLimb(b[`shin${side}`], knee, end, REST.shin);
       const boot = b[`boot${side}`];
-      const lift = Math.max(0, foot.y - this.groundUnder(foot));
-      const pitch = THREE.MathUtils.clamp(lift * 2.2, 0, 0.45);
-      boot.quaternion.setFromRotationMatrix(tmpM.makeBasis(xP, Y, fwd));
-      boot.rotateX(pitch);
-      boot.position.copy(end).addScaledVector(Y, -0.03).addScaledVector(fwd, 0.055);
+      const pitch = s.feet[side].pitch ?? 0;
+      boot.rotation.set(pitch, yaw, 0, 'YXZ');
+      // The ankle is the pivot for both the boot.
+      boot.position.set(0, 0.055 - BODY.ankle, 0.055).applyQuaternion(boot.quaternion).add(end);
     }
 
     this.blob.position.set(s.x, s.y + 0.012, s.z);
     const lift = Math.max(0, pelvis.y - s.y - 0.7);
     this.blob.material.opacity = 0.5 - lift * 0.3;
   }
-
-  /** Overridden by the renderer with the layout's ground height function. */
-  groundUnder() { return 0; }
 }
 
 /** Put a limb bone between joints a and b (geometry built `rest` long along +Y). */

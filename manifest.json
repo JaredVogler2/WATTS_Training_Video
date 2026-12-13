@@ -25,7 +25,7 @@
       "checksum": "f3ca23377f516f26c814b288e489d8c7"
     },
     "static/index.html": {
-      "checksum": "887b41edd15f3ff30ef6392b35795f71"
+      "checksum": "825f7a9446938b0b6037632b322c31a2"
     },
     "static/css/app.css": {
       "checksum": "f0b73df31ea801ecaaffe2fbc81ee6ac"
@@ -57,6 +57,9 @@
     "static/js/core/format.js": {
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
     },
+    "static/js/core/gait.js": {
+      "checksum": "bbcf525414e70a624e19bbcb17077d84"
+    },
     "static/js/core/grade.js": {
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
@@ -67,13 +70,13 @@
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
     },
     "static/js/core/path.js": {
-      "checksum": "73104f78648096fd7faac0d377763c22"
+      "checksum": "70c07887cad7adcb60f1e9b8f4a38cc2"
     },
     "static/js/core/poses.js": {
-      "checksum": "704179d72a1791e786721ed925c9761d"
+      "checksum": "24001b266b10174315bcc30e8a607ef1"
     },
     "static/js/core/timeline.js": {
-      "checksum": "9a21f0bf1919896c4d2194c54c2f3180"
+      "checksum": "370e96344a1184c9a20e2f4525267a83"
     },
     "static/js/core/vec.js": {
       "checksum": "fc464b3c02791c2ad814ef1c9c01fc30"
@@ -85,7 +88,7 @@
       "checksum": "fc78b15827290922c3a9acadac7a3701"
     },
     "static/js/render/character.js": {
-      "checksum": "c2629e0c854822033b00143cbeee6018"
+      "checksum": "4f76a3b3effeecc46eb57071ebccd293"
     },
     "static/js/render/decals.js": {
       "checksum": "0706127a67d7d776e3434d8edff1c3df"
@@ -94,13 +97,13 @@
       "checksum": "ed1b75505bbac189ba0b90b5e50fb707"
     },
     "static/js/render/fixtures.js": {
-      "checksum": "ce256db2ebb4d4a5b57c24e325dad7a9"
+      "checksum": "49f78b4febdc167335a9e41e2aff40a3"
     },
     "static/js/render/materials.js": {
       "checksum": "5187e6b34d0c3a7f427a5200cb7682bc"
     },
     "static/js/render/renderer.js": {
-      "checksum": "d87bc6a64904ed832fec1adb5b185d40"
+      "checksum": "459adcab6fad4fde2f894db5ed64499d"
     },
     "static/js/render/screens.js": {
       "checksum": "61ff4af57301c663d595bfb89227b372"
@@ -130,7 +133,7 @@
       "checksum": "e63b8b408e92c10de39a56a80a1f668f"
     },
     "static/js/ui/audio.js": {
-      "checksum": "0bbbd1318b7b588e3ebbebf5c9fd3ad1"
+      "checksum": "f5b604fd78b60faa62117146b15a5957"
     },
     "static/js/ui/charts.js": {
       "checksum": "741edeeaa7d401d5deac1eca695af71f"

@@ -130,7 +130,7 @@ function withTangent(points, i, f) {
 export function distanceAt(walk, tau, dur) {
   if (dur <= 0) return walk.length;
   const u = Math.min(1, Math.max(0, tau / dur));
-  const e = easeWalk(u, Math.min(0.5, 0.45 / dur));
+  const e = easeWalk(u, Math.min(0.18, 0.45 / dur));
   const tn = e * walk.natural;
   const { cum } = walk;
   if (tn <= 0) return 0;

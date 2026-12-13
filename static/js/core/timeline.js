@@ -239,7 +239,7 @@ function runAction(ctx, actorId, a, start) {
     const end = start + dur;
     const node = NODES[a.to];
     const endYaw = a.facing ?? node.facing ?? null;
-    pushSeg(ctx, actorId, { kind: 'walk', t0: start, t1: end, walk: w, endYaw, actor: actorId });
+    pushSeg(ctx, actorId, { kind: 'walk', t0: start, t1: end, walk: w, startYaw: actor.yaw, endYaw, actor: actorId });
     actor.node = a.to;
     if (endYaw != null) actor.yaw = endYaw;
     else { const p = w.points[w.points.length - 1], q = w.points[w.points.length - 2] || p; actor.yaw = Math.atan2(p.x - q.x, p.z - q.z); }

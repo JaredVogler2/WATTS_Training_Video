@@ -15,7 +15,7 @@ import { Workpiece } from './workpiece.js';
 import { KioskScreen, QAScreen } from './screens.js';
 import { Director } from './camera.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
-import { groundHeight, FIX } from '../core/layout.js';
+import { FIX } from '../core/layout.js';
 import { toteSlots } from '../core/timeline.js';
 
 export const QUALITY = {
@@ -138,7 +138,6 @@ export class SceneRenderer {
     this.characters = {};
     for (const [id, a] of Object.entries(this.tl.actors)) {
       const c = new Character(a);
-      c.groundUnder = (p) => groundHeight(p.x, p.z);
       this.characters[id] = c;
       s.add(c.group);
     }

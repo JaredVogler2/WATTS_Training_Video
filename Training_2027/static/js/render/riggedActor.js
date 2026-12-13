@@ -191,7 +191,7 @@ export class RiggedActor {
       const hip = vector(body[`hip${side}`]);
       const knee = frames[`knee${side}`].position;
       const boot = frames[`boot${side}`];
-      const ankle = boot.position.clone().addScaledVector(UP, 0.03).addScaledVector(vector(body.fwd), -0.055);
+      const ankle = boot.position;
       this.aimBetween(leg.thigh, leg.thighLine, hip, knee, hips);
       this.aimBetween(leg.calf, leg.calfLine, knee, ankle, this.proximal.copy(this.rot));
       this.put(leg.foot, ankle, boot.quaternion, UP, BODY.ankle / leg.foot.pivot.y);

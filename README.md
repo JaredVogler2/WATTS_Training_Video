@@ -214,6 +214,11 @@ is separate from the renderer.
   teammates, workpiece (holes, Hi-Loks, sealant, QA tags), floor decals and the camera director.
 - `static/js/ui/` — library, player, answer key, configuration panel, charts, sound, minimap.
 
+The walking planner (`static/js/core/gait.js`) places steps along each timed route and
+on individual stair treads. The pose sampler and footstep sounds share those landing times.
+Carrying a tote or panel shortens the stride. Changing the gait leaves the study clock and
+the actor's arrival time intact. The gait tests check knee motion, boot contact and seeking.
+
 Every frame is a pure function of the study time **t**, so play, pause, seek, scrub, fast-forward
 and rewind always show exactly the same picture for a given time — and the answer-key times come
 from the same data that drives the animation, so they can never drift apart.

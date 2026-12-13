@@ -111,10 +111,10 @@ export function buildActorContactShadows(actorIds) {
     let index = 0;
     for (const id of actorIds) {
       const { feet, yaw } = samples[id];
-      const dx = Math.sin(yaw);
-      const dz = Math.cos(yaw);
-      rotation.setFromAxisAngle(up, yaw);
-      for (const { x, y, z } of [feet.L, feet.R]) {
+      for (const { x, y, z, yaw: facing = yaw } of [feet.L, feet.R]) {
+        const dx = Math.sin(facing);
+        const dz = Math.cos(facing);
+        rotation.setFromAxisAngle(up, facing);
         const height = groundHeight(x, z);
         const lift = Math.max(0, y - height);
         const raised = THREE.MathUtils.clamp(lift / 0.2, 0, 1);

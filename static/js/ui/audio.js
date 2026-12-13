@@ -3,7 +3,7 @@
  * chime, drill whine, ratchet, sealant gun and a low factory hum. Sound helps observers hear
  * element boundaries the way they would on the floor. Muted above 2× speed and while scrubbing.
  */
-import { distanceAt, phaseAtS } from '../core/path.js';
+import { footfall } from '../core/gait.js';
 
 export class Sfx {
   constructor() {
@@ -62,8 +62,7 @@ export class Sfx {
     for (const [id, a] of Object.entries(tl.actors)) {
       const seg = a.segs.find((s) => s.kind === 'walk' && t >= s.t0 && t < s.t1);
       if (!seg) { this.lastStep.delete(id); continue; }
-      const sd = distanceAt(seg.walk, t - seg.t0, seg.t1 - seg.t0);
-      const step = Math.floor(phaseAtS(seg.walk, sd) * 2);
+      const step = footfall(seg, t - seg.t0);
       const last = this.lastStep.get(id);
       if (last != null && step !== last) this.step(id === primary ? 0.22 : 0.09);
       this.lastStep.set(id, step);

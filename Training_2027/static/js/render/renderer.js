@@ -17,7 +17,7 @@ import { Director } from './camera.js';
 import { KEY_OFFSET, lightShop } from './lighting.js';
 import { loadSceneAssets } from './sceneAssets.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
-import { groundHeight, FIX } from '../core/layout.js';
+import { FIX } from '../core/layout.js';
 
 export const QUALITY = {
   low: { dpr: 1, pixels: 1024 * 640, shadows: false, shadowSize: 0, antialias: false },
@@ -202,7 +202,6 @@ export class SceneRenderer {
     this.characters = {};
     for (const [id, a] of Object.entries(this.tl.actors)) {
       const c = new Character(a, { quality, asset: assets.actors[id] });
-      c.groundUnder = (p) => groundHeight(p.x, p.z);
       this.characters[id] = c;
       s.add(c.group);
     }

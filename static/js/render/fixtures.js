@@ -74,10 +74,13 @@ export function buildWorkStand() {
   const S = STAIRS;
   const run = (S.x1 - S.x0) / S.risers;
   const treadMat = std('#5c636d', { roughness: 0.85, metalness: 0.3 });
-  for (let k = 1; k < S.risers; k++) {
+  // The highest tread is flush with the platform and ends at the deck edge.
+  for (let k = 1; k <= S.risers; k++) {
     const top = (k / S.risers) * P.h;
-    box(run + 0.02, 0.05, S.z1 - S.z0, treadMat, S.x0 + (k - 0.5) * run, top - 0.025, (S.z0 + S.z1) / 2, g);
-    box(run + 0.02, 0.012, 0.06, yellow, S.x0 + (k - 0.5) * run, top + 0.003, S.z1 - 0.06, g, { cast: false });
+    const width = run + (k === S.risers ? 0.01 : 0.02);
+    const x = S.x0 + (k - 1) * run - 0.01 + width / 2;
+    box(width, 0.05, S.z1 - S.z0, treadMat, x, top - 0.025, (S.z0 + S.z1) / 2, g);
+    box(width, 0.012, 0.06, yellow, x, top + 0.003, S.z1 - 0.06, g, { cast: false });
   }
   for (const z of [S.z0 - 0.03, S.z1 + 0.03]) {
     // stringer
