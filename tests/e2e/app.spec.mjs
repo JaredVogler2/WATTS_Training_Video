@@ -49,9 +49,23 @@ test('review mode labels the current element and jumps from the list', async ({ 
   await page.goto('./#/play/level-1?mode=review');
   await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await page.evaluate(() => window.__player.seek(95));
+  await page.waitForFunction(() => window.__player.renderer.lastFrame.t === 95);
+  // A paused review should not keep submitting the same expensive frame.
+  const paused = await page.evaluate(async () => {
+    const r = window.__player.renderer;
+    const frame = r.renderer.info.render.frame;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return r.renderer.info.render.frame === frame;
+  });
+  expect(paused).toBe(true);
   await expect(page.locator('.caption')).toContainText('Drill 6 holes');
   await expect(page.locator('.caption')).toContainText('Fastener Installation › Drilling Hole');
   await page.locator('.side li').nth(15).locator('button').click();
+  await page.waitForFunction(() => {
+    const { renderer, tl } = window.__player;
+    const { t0, t1 } = tl.elements[15];
+    return renderer.lastFrame.t >= t0 && renderer.lastFrame.t < t1;
+  });
   await expect(page.locator('.caption')).toContainText('sealant cure');
   await expect(page.locator('.cure-card')).toBeVisible();
   // Free camera takes over on drag; Auto hands control back.
