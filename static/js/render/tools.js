@@ -1,5 +1,5 @@
 /**
- * Hand tools and handled items. Each tool's origin is the grip point, +Z is the working
+ * Hand tools and handled items. Each tool's origin is on its working axis, +Z is the working
  * direction (drill bit, nozzle, light beam) and +Y is up. `rest` describes how the tool sits
  * when put down on a shelf or the cart (height of the origin above the surface and a rotation).
  */
@@ -171,10 +171,22 @@ function panel() {
   return g;
 }
 
+// Centers of the molded handles in model space, measured from the working axis.
+// The timeline drives that axis (so the bit lands on the hole), not the wrist.
+const HANDLES = {
+  drill: [-0.069, -0.041], driver: [-0.071, -0.04], sealgun: [-0.065, -0.041],
+  wrench: [-0.051, 0], cutter: [-0.05, -0.01], flashlight: [0, 0.018],
+};
+
 const BUILDERS = {
   drill, driver, wrench, cutter, sealgun, flashlight, tablet, tote, panel,
   bitcase: () => smallCase('#6d7782'), hikit: () => kit('#f2b705'), boltkit: () => kit('#43a047'), oversize: () => smallCase('#c62828'),
 };
+
+const scaleFor = (kind) => ['tote', 'panel', 'tablet'].includes(kind) ? 1 : 1.25;
+export function handleOffset(kind) {
+  return HANDLES[kind] && new THREE.Vector3(0, ...HANDLES[kind]).multiplyScalar(scaleFor(kind));
+}
 
 export function buildTool(kind) {
   const fn = BUILDERS[kind];
@@ -182,9 +194,8 @@ export function buildTool(kind) {
   const g = fn();
   g.name = `tool:${kind}`;
   // Hand tools are drawn ~25% oversize so they read clearly at training-video distances.
-  if (!['tote', 'panel', 'tablet'].includes(kind)) {
-    g.scale.setScalar(1.25);
-    g.userData.rest = { ...g.userData.rest, y: g.userData.rest.y * 1.25 };
-  }
+  g.scale.setScalar(scaleFor(kind));
+  g.userData.rest.y *= g.scale.x;
+  g.userData.handle = handleOffset(kind);
   return g;
 }

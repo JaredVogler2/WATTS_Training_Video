@@ -1,5 +1,9 @@
 # WATTS Time Study Trainer
 
+For the detailed 3D hangar, textured mechanics, and laptop graphics settings, run the
+[Training_2027 graphics edition](Training_2027/README.md). The instructions below cover the
+original edition in this directory. Both use the same time study elements.
+
 Animated, real-time work scenarios for practicing **WATTS time studies**. The teacher projects a
 scenario; the class watches a mechanic do a job at an aircraft work stand and records a WATTS
 study as they would on the shop floor. Then the teacher walks through the **answer key**: every

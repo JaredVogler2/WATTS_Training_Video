@@ -61,7 +61,7 @@
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "68172b83982a91aadf347af8edb8b8c1"
+      "checksum": "f7181e82db33236ce08d4cc5958cbdcc"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
@@ -70,22 +70,22 @@
       "checksum": "73104f78648096fd7faac0d377763c22"
     },
     "static/js/core/poses.js": {
-      "checksum": "544880521c35b6b48022020fe72f00b8"
+      "checksum": "704179d72a1791e786721ed925c9761d"
     },
     "static/js/core/timeline.js": {
-      "checksum": "3e34ed4ba6fe7d13ba30992a1f08492c"
+      "checksum": "9a21f0bf1919896c4d2194c54c2f3180"
     },
     "static/js/core/vec.js": {
       "checksum": "fc464b3c02791c2ad814ef1c9c01fc30"
     },
     "static/js/render/aircraft.js": {
-      "checksum": "f3a28b87be372ee33c2e15f3b2fee72c"
+      "checksum": "001f0e349f0e88e4f0e988868bb17858"
     },
     "static/js/render/camera.js": {
       "checksum": "fc78b15827290922c3a9acadac7a3701"
     },
     "static/js/render/character.js": {
-      "checksum": "3ef0d23a9ca76acb255000d057e860d8"
+      "checksum": "c2629e0c854822033b00143cbeee6018"
     },
     "static/js/render/decals.js": {
       "checksum": "0706127a67d7d776e3434d8edff1c3df"
@@ -94,22 +94,22 @@
       "checksum": "ed1b75505bbac189ba0b90b5e50fb707"
     },
     "static/js/render/fixtures.js": {
-      "checksum": "9dbddc985366a600baa34980f83c94b5"
+      "checksum": "ce256db2ebb4d4a5b57c24e325dad7a9"
     },
     "static/js/render/materials.js": {
-      "checksum": "58cbfb1069214597af71ae3f69f1693b"
+      "checksum": "5187e6b34d0c3a7f427a5200cb7682bc"
     },
     "static/js/render/renderer.js": {
-      "checksum": "ed5718d015b57f4b2383399e8fdffa25"
+      "checksum": "4ca7b906e08fbe99d8e54cd1ebd7ebaf"
     },
     "static/js/render/screens.js": {
       "checksum": "61ff4af57301c663d595bfb89227b372"
     },
     "static/js/render/tools.js": {
-      "checksum": "c6cf960a549b95224b472877b03b319c"
+      "checksum": "d7d1e2e759ce1898e57dd22d2fc26e2c"
     },
     "static/js/render/workpiece.js": {
-      "checksum": "11342319c636ca63b94240f258d9d034"
+      "checksum": "a05763015f9b05b8c5b1b93e9c90205e"
     },
     "static/js/scenarios/common.js": {
       "checksum": "4b111c0ba76b80f49b56f025da113305"
@@ -130,7 +130,7 @@
       "checksum": "e63b8b408e92c10de39a56a80a1f668f"
     },
     "static/js/ui/audio.js": {
-      "checksum": "52978c1505e58201b5b5921178fa334b"
+      "checksum": "0bbbd1318b7b588e3ebbebf5c9fd3ad1"
     },
     "static/js/ui/charts.js": {
       "checksum": "741edeeaa7d401d5deac1eca695af71f"

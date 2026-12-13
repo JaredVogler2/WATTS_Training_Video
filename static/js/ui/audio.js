@@ -1,5 +1,5 @@
 /**
- * Synthesised sound effects (Web Audio, no sound files): footsteps, keyboard, badge beep, QA
+ * Synthesized sound effects (Web Audio, no sound files): footsteps, keyboard, badge beep, QA
  * chime, drill whine, ratchet, sealant gun and a low factory hum. Sound helps observers hear
  * element boundaries the way they would on the floor. Muted above 2× speed and while scrubbing.
  */

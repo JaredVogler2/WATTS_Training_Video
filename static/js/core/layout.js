@@ -105,8 +105,8 @@ export function fuselagePoint(x, y, out = 0) {
 }
 
 /** Point on the fuselage from an arc offset v (meters along the surface) about a center height. */
-export function fuselageArcPoint(x, yCentre, v, out = 0) {
-  const phi = Math.asin((yCentre - FUSELAGE.yc) / FUSELAGE.r) + v / FUSELAGE.r;
+export function fuselageArcPoint(x, yCenter, v, out = 0) {
+  const phi = Math.asin((yCenter - FUSELAGE.yc) / FUSELAGE.r) + v / FUSELAGE.r;
   const n = { x: 0, y: Math.sin(phi), z: Math.cos(phi) };
   const r = FUSELAGE.r + out;
   return { x, y: FUSELAGE.yc + r * n.y, z: r * n.z, n };
@@ -138,7 +138,7 @@ export function holePoint(wpId, i, out = 0) {
   return fuselageArcPoint(wp.cx + h.u, wp.cy, h.v, out);
 }
 
-export function workpieceCentre(wpId, out = 0) {
+export function workpieceCenter(wpId, out = 0) {
   const wp = WORKPIECES[wpId];
   return fuselageArcPoint(wp.cx, wp.cy, 0, out);
 }
@@ -168,3 +168,9 @@ export const FIX = {
     driver: { x: -17.98, y: 0.94, z: 6.62 }, cutter: { x: -17.12, y: 0.94, z: 6.88 } },
   rackPanel: { x: -14.6, y: 0.62, z: 7.42 },
 };
+
+/** Distance from the work surface to a panel screw head or a Hi-Lok collar, in meters.
+ * A misaligned collar stops partway down. The tool and the part must follow the same travel. */
+export function fastenerOffset(panel, progress, bad = false) {
+  return panel ? 0.016 - progress * 0.013 : 0.02 - Math.min(progress, bad ? 0.55 : 1) * 0.0155;
+}

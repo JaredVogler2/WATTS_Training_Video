@@ -8,7 +8,7 @@ import { mergeGeometries, RoomEnvironment } from '../../vendor/three.min.js';
 import { buildFactory } from './factory.js';
 import { buildFloorDecals } from './decals.js';
 import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
-import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighbourJob } from './fixtures.js';
+import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighborJob } from './fixtures.js';
 import { buildTool } from './tools.js';
 import { Character } from './character.js';
 import { Workpiece } from './workpiece.js';
@@ -132,7 +132,7 @@ export class SceneRenderer {
     if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
     this.qaScreen = new QAScreen();
     s.add(buildQADesk(this.qaScreen.texture));
-    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighbourJob()));
+    if (this.tl.actors.orange) s.add(mergeStatic(buildNeighborJob()));
 
     // People
     this.characters = {};
@@ -173,10 +173,17 @@ export class SceneRenderer {
     this.t = t;
     const tl = this.tl;
     const samples = {};
+    const held = {};
+    for (const [id, tool] of Object.entries(this.tools)) {
+      const st = propState(this.tl, id, t);
+      if (st?.mode !== 'hand' || !tool.userData.handle) continue;
+      held[st.actor] ??= {};
+      held[st.actor][st.hand] = tool.userData.handle;
+    }
     for (const [id, c] of Object.entries(this.characters)) {
       const s = samplePose(tl, id, t);
       samples[id] = s;
-      c.update(s);
+      c.update(s, held[id]);
     }
     this.samples = samples;
     this.updateTools(t);
