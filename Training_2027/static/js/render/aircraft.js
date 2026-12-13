@@ -13,86 +13,97 @@ const YC = FUSELAGE.yc;
 const X0 = FUSELAGE.xNose;
 const X1 = FUSELAGE.xTail;
 
-/** Paint, flush rivets and shallow seams share the same UVs on the curved skins. */
+/** A 2.4 m tile gives seams, rivets and paint texture sub-centimeter resolution at the
+ * station without a giant unique texture for the whole 58 m airframe. */
 function skinFinish(withRelief) {
-  const w = 2048, h = 1024;
-  const paint = document.createElement('canvas');
-  paint.width = w;
-  paint.height = h;
-  const c = paint.getContext('2d');
-  const relief = withRelief ? document.createElement('canvas') : null;
-  const bump = relief?.getContext('2d');
-  if (relief) {
-    relief.width = w;
-    relief.height = h;
-    bump.fillStyle = '#aaaaaa';
-    bump.fillRect(0, 0, w, h);
+  const size = 1536;
+  function layer(color) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, size, size);
+    return ctx;
   }
-  const base = c.createLinearGradient(0, 0, 0, h);
-  for (const [at, color] of [[0, '#e4e6e4'], [0.22, '#e9e8e2'], [0.44, '#dddeda'], [0.5, '#c8cdd0'], [0.78, '#d9deda'], [1, '#e4e6e4']]) {
-    base.addColorStop(at, color);
-  }
-  c.fillStyle = base;
-  c.fillRect(0, 0, w, h);
-  for (let column = 0; column < 14; column++) {
-    const x = column * w / 14;
-    // Adjacent sheet batches have a slightly different finish.
-    c.fillStyle = `rgba(91,101,106,${(column * 3 % 7) / 170})`;
-    c.fillRect(x, 0, w / 14, h);
-    c.fillStyle = 'rgba(88,101,107,0.24)';
-    c.fillRect(x, 0, 1.6, h);
-    if (bump) {
-      bump.fillStyle = '#686868';
-      bump.fillRect(x, 0, 2, h);
-    }
-    for (let y = 3; y < h; y += 8) {
-      c.fillStyle = 'rgba(74,86,88,0.23)';
-      c.fillRect(x + 4, y, 1.6, 1.6);
-      c.fillStyle = 'rgba(255,255,252,0.6)';
-      c.fillRect(x + 4, y + 1, 1.2, 0.7);
-    }
-  }
-  for (const y of [156, 353, 476, 548, 671, 868]) {
-    c.fillStyle = 'rgba(88,101,107,0.24)';
-    c.fillRect(0, y, w, 1.6);
-    if (bump) {
-      bump.fillStyle = '#787878';
-      bump.fillRect(0, y, w, 1.6);
-    }
-  }
-
+  const paint = layer('#d5d9d8');
+  const relief = withRelief && layer('#b6b6b6');
   let seed = 417;
-  const noise = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  // Fine paint variation and faint cleaning streaks break up reflected hangar lighting.
-  for (let i = 0; i < 10000; i++) {
-    const x = noise() * w, y = noise() * h;
-    c.fillStyle = noise() < 0.5 ? 'rgba(255,255,250,0.09)' : 'rgba(91,95,93,0.07)';
-    c.fillRect(x, y, 1 + noise() * 3, 1 + noise() * 2);
+  const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+
+  // Very shallow ripples between frames catch the reflection of the high-bay lights.
+  for (let i = 0; i < 145; ++i) {
+    const x = noise() * size, y = noise() * size, r = 15 + noise() * 140;
+    for (const ctx of [paint, relief]) {
+      if (!ctx) continue;
+      const patch = ctx.createRadialGradient(x, y, 0, x, y, r);
+      patch.addColorStop(0, ctx === paint ? 'rgba(58,74,70,.036)' : 'rgba(40,40,40,.24)');
+      patch.addColorStop(1, 'transparent');
+      ctx.fillStyle = patch;
+      ctx.fillRect(x - r, y - r, 2*r, 2*r);
+    }
   }
-  for (let i = 0; i < 165; i++) {
-    const x = noise() * w, y = noise() * h, length = 10 + noise() * 52;
-    const streak = c.createLinearGradient(x, y, x + length, y);
-    streak.addColorStop(0, 'rgba(78,87,91,0)');
-    streak.addColorStop(0.5, 'rgba(78,87,91,0.065)');
-    streak.addColorStop(1, 'rgba(78,87,91,0)');
-    c.fillStyle = streak;
-    c.fillRect(x, y, length, 1 + noise() * 3);
+  function rivet(x, y, r) {
+    const edge = paint.createLinearGradient(x, y - r, x, y + r);
+    edge.addColorStop(0, '#777e7d');
+    edge.addColorStop(1, '#fcfffd');
+    for (const ctx of [paint, relief]) {
+      if (!ctx) continue;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = ctx === paint ? '#b8bfc1' : '#969696';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = ctx === paint ? edge : '#545454';
+      ctx.stroke();
+    }
   }
-  const map = new THREE.CanvasTexture(paint);
+  for (let column = 0; column < 4; column++) {
+    const x = 126 + column * size / 4;
+    paint.fillStyle = column % 2 ? 'rgba(255,255,255,.06)' : 'rgba(58,66,67,.024)';
+    paint.fillRect(x, 0, size / 4, size);
+    if (column % 2 === 0) {
+      for (const ctx of [paint, relief]) {
+        if (!ctx) continue;
+        ctx.fillStyle = ctx === paint ? '#8f9799' : '#474747';
+        ctx.fillRect(x, 0, 1.7, size);
+        ctx.fillStyle = '#eef0ee';
+        ctx.fillRect(x + 2, 0, 1.4, size);
+      }
+    }
+    for (let y = 15; y < size; y += 32) {
+      rivet(x + 13, y, 2.45);
+      if (column % 2 === 0) rivet(x - 12, y + 2, 2.55);
+    }
+  }
+  for (let y = 180; y < size; y += 768) {
+    paint.fillStyle = '#969b9a';
+    paint.fillRect(0, y, size, 1.6);
+    paint.fillStyle = '#edece7';
+    paint.fillRect(0, y + 2, size, 1.2);
+    for (let x = 14; x < size; x += 32) {
+      rivet(x, y - 11, 2.2);
+      rivet(x + 1, y + 12, 2.2);
+    }
+  }
+  for (let i = 0; i < 6800; ++i) {
+    const x = noise() * size, y = noise() * size;
+    paint.fillStyle = i % 2 ? 'rgba(64,58,37,.08)' : 'rgba(255,255,249,.22)';
+    paint.fillRect(x, y, i % 25 ? 1 : 15 + noise() * 80, 1);
+  }
+  function finish(ctx) {
+    const tex = new THREE.CanvasTexture(ctx.canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(24, 8);
+    tex.anisotropy = 4;
+    return tex;
+  }
+  const map = finish(paint);
   map.colorSpace = THREE.SRGBColorSpace;
-  const bumpMap = relief ? new THREE.CanvasTexture(relief) : null;
-  for (const texture of [map, bumpMap]) {
-    if (!texture) continue;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.anisotropy = 8;
-  }
-  const paintProps = { map, bumpMap, bumpScale: 0.0021, roughness: 0.30, metalness: 0.07, envMapIntensity: 1.14 };
-  return withRelief
-    ? new THREE.MeshPhysicalMaterial({ ...paintProps, clearcoat: 0.42, clearcoatRoughness: 0.22 })
-    : new THREE.MeshStandardMaterial(paintProps);
+  const props = { map, roughness: 0.26, metalness: 0.13 };
+  if (!withRelief) return new THREE.MeshStandardMaterial(props);
+  return new THREE.MeshPhysicalMaterial({
+    ...props, bumpMap: finish(relief), bumpScale: 0.31, clearcoat: 0.54, clearcoatRoughness: 0.15,
+  });
 }
 
 function doorFinish() {
@@ -128,8 +139,8 @@ function doorFinish() {
 /** Zinc-rich primer over machined aluminum with a narrow break at the finished edge. */
 export function primerFinish(panel = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = panel ? 512 : 128;
+  canvas.width = 1280;
+  canvas.height = panel ? 880 : 128;
   const c = canvas.getContext('2d');
   const { width: w, height: h } = canvas;
   const paint = c.createLinearGradient(0, 0, 0, h);
@@ -140,15 +151,29 @@ export function primerFinish(panel = false) {
   paint.addColorStop(1, '#697649');
   c.fillStyle = paint;
   c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 210; i++) {
-    const x = (i * 619 % 771), y = (i * 211 % (h - 3)) + 1;
-    c.fillStyle = i % 3 ? 'rgba(51,61,39,0.09)' : 'rgba(238,234,205,0.12)';
+  for (let i = 0; i < (panel ? 2400 : 450); i++) {
+    const x = (i * 619 % w), y = (i * 211 % (h - 3)) + 1;
+    c.fillStyle = i % 3 ? 'rgba(51,61,39,0.055)' : 'rgba(238,234,205,0.12)';
     c.fillRect(x, y, 6 + i * 13 % 137, 1);
   }
   c.strokeStyle = 'rgba(217,218,195,0.66)';
   c.lineWidth = panel ? 3 : 2;
   c.strokeRect(2, 2, w - 4, h - 4);
+  // Brushed primer, a bare machined edge and a small industrial ink stamp.
+  for (let i = 0; i < 6500; i++) {
+    c.fillStyle = i % 2 ? 'rgba(46,47,38,.12)' : 'rgba(240,238,218,.24)';
+    c.fillRect(i * 77 % w, (i * 433 + Math.floor(i / 35)) % h, 1.5, 1);
+  }
+  c.fillStyle = '#444c36';
+  c.font = 'bold 12px monospace';
+  c.fillText(panel ? 'AL  •  2024-T3' : 'SPLICE   /   AL', 14, 23);
+  for (let i = 0; i < 28; ++i) c.fillRect(15 + i*3, 27, 1 + i*11 % 3, 11);
   if (panel) {
+    c.strokeStyle = '#626d4b';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(90, 84, w - 180, h - 168, 42);
+    c.stroke();
     c.fillStyle = 'rgba(44,51,36,0.65)';
     c.font = 'bold 15px monospace';
     c.fillText('ACCESS PANEL', w - 195, h - 143);
@@ -158,7 +183,7 @@ export function primerFinish(panel = false) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.49, metalness: 0.19, ...(panel ? { side: THREE.DoubleSide } : {}) });
+  return new THREE.MeshStandardMaterial({ map, userData: { skin: true }, roughness: 0.41, metalness: 0.32, ...(panel ? { side: THREE.DoubleSide } : {}) });
 }
 
 /** Fuselage radius and center height along x (nose ellipse, constant section, tail cone). */
@@ -178,18 +203,19 @@ export function fuselageSection(x) {
 }
 
 function fuselageGeometry(withRelief) {
-  const nx = 120;
+  const nx = 128;
   const nt = withRelief ? 96 : 64;
   const pos = [];
   const uv = [];
   const idx = [];
   for (let i = 0; i <= nx; i++) {
-    const x = X0 + ((X1 - X0) * i) / nx;
+    // More rings on the nose to round off the radome.
+    const x = i < 22 ? X0 + 6.5 * (i / 22) ** 1.65 : X0 + 6.5 + (X1 - X0 - 6.5) * (i - 22) / (nx - 22);
     const { r, yc } = fuselageSection(x);
     for (let j = 0; j <= nt; j++) {
       const th = (j / nt) * Math.PI * 2;
       pos.push(x, yc + r * Math.cos(th), r * Math.sin(th));
-      uv.push((x - X0) / (X1 - X0) * 4, j / nt);
+      uv.push((x - X0) / (X1 - X0), j / nt);
     }
   }
   for (let i = 0; i < nx; i++) {
@@ -221,12 +247,15 @@ function windowPane(w, h, depth, radius) {
       }
     });
   }
-  const centre = pos.length / 3;
+  // Split the glass face from its bevel. Shared normals make the glass look faceted.
+  const face = pos.length / 3;
+  pos.push(...pos.slice(perimeter * 3));
+  const center = pos.length / 3;
   pos.push(0, 0, depth / 2);
   for (let i = 0; i < perimeter; i++) {
     const next = (i + 1) % perimeter;
     const front = i + perimeter, frontNext = next + perimeter;
-    idx.push(i, next, front, next, frontNext, front, centre, front, frontNext);
+    idx.push(i, next, front, next, frontNext, front, center, face + i, face + next);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -298,7 +327,7 @@ function nacelle() {
   const shell = new THREE.Mesh(new THREE.LatheGeometry(pts, 52), std('#dadfdf', { roughness: 0.32, metalness: 0.15, side: THREE.DoubleSide }));
   shell.rotation.z = -Math.PI / 2;
   g.add(shell);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 12, 40), MAT.aluminium());
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 12, 40), MAT.aluminum());
   lip.rotation.y = Math.PI / 2;
   lip.position.x = 0.05;
   g.add(lip);
@@ -342,6 +371,8 @@ export function buildAircraft(quality = 'medium') {
   g.name = 'aircraft';
   const withRelief = quality !== 'low';
   const fus = new THREE.Mesh(fuselageGeometry(withRelief), skinFinish(withRelief));
+  fus.material.userData.skin = true;
+  fus.renderOrder = 1;
   fus.castShadow = true;
   fus.receiveShadow = true;
   fus.name = 'fuselage';
@@ -350,10 +381,10 @@ export function buildAircraft(quality = 'medium') {
   // Windows (both sides) and cockpit glazing.
   const trimGeo = windowPane(0.295, 0.44, 0.027, 0.072);
   const glassGeo = windowPane(0.254, 0.399, 0.019, 0.059);
-  const winMat = std('#4d5b63', { roughness: 0.19, metalness: 0.73, envMapIntensity: 1.6 });
-  const trimMat = std('#626b6c', { roughness: 0.38, metalness: 0.6 });
+  const winMat = std('#1c2e3a', { roughness: 0.14, metalness: 0.61 });
+  const trimMat = std('#8b9292', { roughness: 0.38, metalness: 0.45 });
   const wins = [];
-  for (let x = -22.5; x < 10.5; x += 0.92) {
+  for (let x = -22.5; x < 10.5; x += 0.69) {
     if (Math.abs(x + 21) < 0.8 || Math.abs(x + 4.5) < 0.8 || Math.abs(x - 8.5) < 0.8) continue; // doors
     wins.push(x);
   }
@@ -384,6 +415,22 @@ export function buildAircraft(quality = 'medium') {
     g.add(skinPatch(x, YC + 0.25, 1.04, 1.8, 0.009, doorMat));
   }
   g.add(noseGlazing(), lowerSkinServicePanels());
+  // Small maintenance markings above the stand, clear of the inspection tags.
+  const marks = document.createElement('canvas');
+  marks.width = 768;
+  marks.height = 96;
+  const c = marks.getContext('2d');
+  c.fillStyle = '#394044';
+  c.font = 'bold 27px monospace';
+  c.fillText('FWD   ◀      SERVICE ACCESS', 4, 32);
+  c.font = '22px monospace';
+  c.fillText('STA   14     /     LH', 4, 68);
+  c.fillRect(495, 10, 249, 2);
+  for (let i = 0; i < 48; i++) c.fillRect(500 + 5*i, 23, 1 + (i*13 % 4), 40);
+  const map = new THREE.CanvasTexture(marks);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const ink = new THREE.MeshStandardMaterial({ map, roughness: 0.56, transparent: true, depthWrite: false });
+  g.add(skinPatch(-14.12, 3.41, 0.45, 0.056, 0.003, ink));
 
   // Wings with engines.
   const wingMat = std('#d9ddde', { roughness: 0.31, metalness: 0.24, side: THREE.DoubleSide });
@@ -452,7 +499,7 @@ function noseGlazing() {
   const glass = std('#253743', { roughness: 0.13, metalness: 0.66, envMapIntensity: 1.42 });
   const pane = (u, angle, out) => {
     const sweep = Math.pow(Math.abs(angle) / 1.4, 1.7);
-    const front = 2.28 + 0.66 * sweep, back = 3.69 + 0.65 * sweep;
+    const front = 1.83 + 1.98 * sweep, back = 2.62 + 1.72 * sweep;
     const x = X0 + THREE.MathUtils.lerp(front, back, u);
     const { r, yc } = fuselageSection(x);
     return [x, yc + (r + out) * Math.cos(angle), (r + out) * Math.sin(angle)];
@@ -582,18 +629,6 @@ export function buildWorkpieceBase(wpId) {
     const edge = std('#717c64', { roughness: 0.43, metalness: 0.38 });
     g.add(skinPatch(wp.cx, wp.cy, wp.len + 0.007, wp.width + 0.007, 0.003, edge, 'strap-edge'));
     g.add(skinPatch(wp.cx, wp.cy, wp.len, wp.width, 0.006, primerFinish(), 'strap'));
-    // pilot marks
-    const markMat = std('#2b3330', { roughness: 0.7 });
-    for (const h of wp.holes) {
-      const p = fuselageArcPoint(wp.cx + h.u, wp.cy, h.v, 0.0075);
-      for (const rot of [0, Math.PI / 2]) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.003, 0.0012), markMat);
-        m.position.set(p.x, p.y, p.z);
-        m.lookAt(p.x + p.n.x, p.y + p.n.y, p.z + p.n.z);
-        m.rotateZ(rot);
-        g.add(m);
-      }
-    }
   } else if (wp.kind === 'panel') {
     // Layer the flange, bevel and dark interior within the original panel mounting envelope.
     g.add(skinPatch(wp.cx, wp.cy, wp.w + 0.08, wp.h + 0.08, 0.001, std('#b5bbb8', { roughness: 0.45, metalness: 0.5 }), 'frame'));

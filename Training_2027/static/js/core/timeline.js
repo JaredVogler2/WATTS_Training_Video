@@ -388,10 +388,12 @@ const ACTIVITIES = {
     ctx.loop(start + a0 + 0.9 + assemble * 0.65, start + a0 + 0.9 + assemble * 0.85, main === 'drill' ? 'drill-test' : 'driver-test');
     // Stow the hand tools in the belt pouch.
     const g0 = a0 + 0.9 + assemble;
-    for (const id of p.pouch || []) {
-      moves.push({ hand: 'L', from: { ...FIX.bench[id], y: FIX.bench[id].y + 0.05 }, to: null, t0: g0, t1: g0 + grab });
-      ctx.prop(id, start + g0 + grab * 0.5, { mode: 'hand', actor: actorId, hand: 'L' });
-      ctx.prop(id, start + g0 + grab * 0.95, { mode: 'pouch', actor: actorId });
+    // The final sub-step is shorter than the pickup. Stow the kit together before
+    // walking away, without attaching several tools to the same palm on the stairs.
+    if (p.pouch?.length) {
+      const spot = FIX.bench[p.pouch[0]];
+      moves.push({ hand: 'L', from: { ...spot, y: spot.y + 0.05 }, to: null, t0: g0, t1: dur });
+      for (const id of p.pouch) ctx.prop(id, start + dur - 0.1, { mode: 'pouch', actor: actorId });
     }
     ctx.sub('Stow hand tools in pouch', start + g0, start + dur);
     seg.params.moves = moves;
@@ -443,7 +445,7 @@ const ACTIVITIES = {
     const sign = p.sign ?? 4;
     if (ctx.tl.props.flashlight) {
       ctx.prop('flashlight', start + 0.3, { mode: 'hand', actor: actorId, hand: 'R' });
-      ctx.prop('flashlight', start + dur - sign + 0.2, { mode: 'pouch', actor: actorId });
+      ctx.prop('flashlight', start + dur - sign, { mode: 'pouch', actor: actorId });
     }
     const per = (dur - sign) / p.holes.length;
     seg.params.wp = p.wp;
@@ -527,7 +529,7 @@ function workRun(ctx, { start, p, seg, actorId }, kind) {
   const tail = dur - (lead + swap + holes.length * per);
   seg.params.wp = p.wp;
   seg.params.tool = p.tool;
-  seg.params.items = holes.map((i, k) => ({ i, t0: lead + swap + k * per, t1: lead + swap + (k + 1) * per }));
+  seg.params.items = holes.map((i, k) => ({ i, bad: p.bad === i, t0: lead + swap + k * per, t1: lead + swap + (k + 1) * per }));
   if (swap) {
     seg.params.swap = [lead, lead + swap];
     if (p.swapFrom) ctx.prop(p.swapFrom, start + lead + swap * 0.35, { mode: 'pouch', actor: actorId });
@@ -567,6 +569,9 @@ function workRun(ctx, { start, p, seg, actorId }, kind) {
     if (holes.length > 1 || p.forceSubs) ctx.sub(`${sub} ${p.numberFrom ? p.numberFrom + k : hp}`, a, a + d);
     else ctx.sub(sub, a, a + d);
   });
+  // Finish the return to the belt before typing, folding arms or packing a different tool.
+  const stow = kind === 'fasten' || kind === 'seal' || (kind === 'rework' && p.tool === 'wrench');
+  if (stow && (p.tool || p.swapTo)) ctx.prop(p.tool || p.swapTo, start + dur, { mode: 'pouch', actor: actorId });
   if (seg.params.items.length && p.tail && p.tailLabel) ctx.sub(p.tailLabel, start + dur - tail, start + dur);
   seg.params.startShift = p.startShift;
   seg.params.endShift = p.endShift;

@@ -4,23 +4,28 @@ const base = 'http://localhost:5050/';
 const out = 'docs/screenshots';
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
-const jpg = (name) => page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 80 });
+const jpg = (name) => page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88 });
 await page.goto(base);
 await page.waitForSelector('.scn-card img, .scn-card');
 await page.waitForTimeout(500);
 await jpg('library');
 const play = async (id, mode, t, name) => {
-  await page.goto(`${base}#/play/${id}?mode=${mode}`);
-  await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
-  await page.evaluate((x) => window.__player.seek(x), t);
+  await page.goto(`${base}?shot=${name}#/play/${id}?mode=${mode}`);
+  await page.waitForFunction((id) => window.__player?.tl.id === id && window.__player.renderer?.ready, id, { timeout: 90000 });
+  await page.evaluate((x) => { window.__player.pause(); window.__player.seek(x); }, t);
+  await page.waitForFunction((x) => window.__player.renderer.t === x, t);
   await page.waitForTimeout(500);
   await jpg(name);
 };
 await play('level-1', 'test', -3.2, 'player-countdown');
-await play('level-1', 'review', 96, 'player-review-drilling');
+await play('level-1', 'review', 94, 'player-review-drilling');
 await play('level-1', 'test', 262, 'player-cure');
-await play('level-2', 'review', 80, 'player-level2-panel');
-await play('level-3', 'review', 201, 'player-level3-rework');
+await play('level-2', 'review', 93, 'player-level2-panel');
+await play('level-3', 'review', 198, 'player-level3-rework');
+if (process.argv.includes('--graphics')) {
+  await browser.close();
+  process.exit(0);
+}
 await page.goto(`${base}#/key/level-2?reveal=1`);
 await page.waitForSelector('[data-key]');
 await page.waitForTimeout(400);

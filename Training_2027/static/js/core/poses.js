@@ -10,7 +10,7 @@ import {
   v3, add, sub, mul, madd, lerp, norm, cross, dot, UP, clamp, smooth, lerpN, fwdOf, rightOf,
   angleLerp, keyLerp, keyLerpN, wobble,
 } from './vec.js';
-import { groundHeight, holePoint, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX } from './layout.js';
+import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX } from './layout.js';
 import { pointAt, distanceAt, phaseAtS, sAtPhase } from './path.js';
 
 export const BODY = {
@@ -22,6 +22,7 @@ export const BODY = {
   hipHalf: 0.095,
   upperArm: 0.29,
   foreArm: 0.29, // elbow → palm center
+  elbowToWrist: 0.27, // elbow → wrist joint for a closed grip
   thigh: 0.45,
   shin: 0.44,
   ankle: 0.075,
@@ -197,7 +198,7 @@ function sampleWalk(seg, tau, ctx) {
   s.feet = { L: L.pos, R: R.pos };
   // Root height follows the feet, so the body rises smoothly up the stairs.
   s.y = (L.pos.y + R.pos.y) / 2;
-  const speedFactor = moving ? 1 : 0;
+  const speedFactor = smooth(Math.min(sd, w.length - sd) / 0.23);
   s.bob = -0.022 * speedFactor * (0.5 + 0.5 * Math.cos(ph * Math.PI * 4));
   s.lean = 0.07 * speedFactor + 0.03;
   s.twist = -0.08 * Math.sin(ph * Math.PI * 2) * speedFactor;
@@ -223,8 +224,9 @@ function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
     swingR = 0;
     s.side = -0.06; // lean away from the load
   } else if (hold.R) {
-    // Tool carried low in the right hand, swinging less.
-    swingR *= 0.4;
+    // Leave room between the tool and the belt, especially during turns.
+    const low = madd(madd(k.shoulderR, UP, -0.52), k.rightT, 0.097);
+    s.hands.R = madd(low, k.fwdT, 0.09 + swingR * 0.032);
     s.grip.R = 1;
   }
   if (hold.L === 'tablet') {
@@ -343,23 +345,19 @@ const POSES = {
     const cyc = (tau + (seg.params?.phase || 0)) % 13;
     const look = seg.params?.look || lookAhead(s, 5, 1.4);
     s.look = look;
-    if (cyc < 1.2 || (cyc > 10.6)) {
-      relaxHands(s);
-    } else if (cyc < 6) {
-      // arms folded
-      s.hands.L = madd(madd(madd(k.shoulderC, UP, -0.33), k.fwdT, 0.2), k.rightT, 0.12);
-      s.hands.R = madd(madd(madd(k.shoulderC, UP, -0.28), k.fwdT, 0.22), k.rightT, -0.12);
-    } else if (cyc < 8.4) {
-      // check the wristwatch
-      s.hands.L = madd(madd(madd(k.shoulderC, UP, -0.22), k.fwdT, 0.3), k.rightT, -0.02);
-      s.look = s.hands.L;
-      relaxHands(s);
-    } else {
-      // hands on hips
-      s.hands.L = madd(madd(k.pelvis, k.rightT, -0.2), k.fwdT, 0.02);
-      s.hands.R = madd(madd(k.pelvis, k.rightT, 0.2), k.fwdT, 0.02);
-      s.side = Math.sin(tau * 0.7) * 0.03;
+    relaxHands(s);
+    const weight = (a, b) => smooth((cyc - a) / 0.54) * (1 - smooth((cyc - b + 0.54) / 0.54));
+    const folded = weight(1.2, 6), watch = weight(6, 8.4), hips = weight(8.4, 10.6);
+    for (const side of ['L', 'R']) {
+      const sign = side === 'L' ? -1 : 1;
+      const cross = bodyPoint(s, -sign * 0.12, side === 'L' ? 1.14 : 1.19, 0.25);
+      const belt = madd(madd(k.pelvis, k.rightT, sign * 0.2), k.fwdT, 0.02);
+      s.hands[side] = lerp(lerp(s.hands[side], cross, folded), belt, hips);
     }
+    const wrist = bodyPoint(s, -0.02, 1.25, 0.32);
+    s.hands.L = lerp(s.hands.L, wrist, watch);
+    s.look = lerp(look, wrist, watch);
+    s.side = hips * Math.sin(tau * 0.7) * 0.03;
     return s;
   },
 
@@ -429,12 +427,16 @@ const POSES = {
     s.look = keyLerp(keys.look, tau);
     reachBody(s, lerp(s.hands.R, s.hands.L, 0.5), { maxLean: 0.35 });
     const P = seg.params;
-    if (P.assemble && tau >= P.assemble[0] && tau <= P.assemble[1]) {
+    if (P.assemble && tau >= P.assemble[0]) {
       const k = skeleton(s);
-      const c = madd(madd(k.shoulderC, UP, -0.38), k.fwdT, 0.32);
-      const w = smooth((tau - P.assemble[0]) / 0.6) * (1 - smooth((tau - P.assemble[1] + 0.6) / 0.6));
-      s.hands.R = lerp(s.hands.R, madd(c, k.rightT, 0.06), w);
-      s.hands.L = lerp(s.hands.L, add(madd(c, k.rightT, -0.02), v3(0, 0.05 + Math.sin(tau * 9) * 0.015, 0)), w);
+      const c = madd(madd(k.shoulderC, UP, -0.33), k.fwdT, 0.32);
+      const w = smooth((tau - P.assemble[0]) / 0.55);
+      const lift = smooth((tau - P.assemble[1] + 0.3) / 0.6);
+      const hold = madd(c, k.rightT, 0.125);
+      // Keep the bit above the tray until the mechanic has turned away.
+      s.hands.R = lerp(s.hands.R, madd(hold, k.rightT, lift * 0.155), w);
+      const chuck = madd(madd(c, k.fwdT, 0.19), k.rightT, 0.076);
+      s.hands.L = lerp(s.hands.L, madd(chuck, UP, 0.086 + Math.sin(tau * 9) * 0.009), w * (1 - lift));
       s.look = lerp(s.look, c, w);
       s.lean = lerpN(s.lean, 0.18, w);
     }
@@ -479,9 +481,11 @@ const POSES = {
       s.lean = 0.12;
       const k = skeleton(s);
       const pad = madd(madd(madd(k.shoulderC, UP, -0.25), k.fwdT, 0.3), k.rightT, -0.04);
+      const signWeight = smooth((tau - P.sign[0]) / 0.55);
       s.hands.L = pad;
       const scribble = v3(Math.sin(tau * 11) * 0.03, 0.02 + Math.abs(Math.sin(tau * 7)) * 0.01, Math.cos(tau * 9) * 0.02);
-      s.hands.R = add(madd(pad, k.rightT, 0.1), u > 0.85 ? v3(0, 0.08 * smooth((u - 0.85) / 0.15), 0) : scribble);
+      s.hands.R = lerp(keyLerp(keys.handR, tau), add(madd(pad, k.rightT, 0.1),
+        u > 0.85 ? v3(0, 0.08 * smooth((u - 0.85) / 0.15), 0) : scribble), signWeight);
       s.look = pad;
       s.tool.R = null;
     }
@@ -588,6 +592,12 @@ function workPose(seg, tau, kind) {
   s.hands.R = add(hr, keys.vib ? vibration(keys.vib, tau) : v3());
   const hl = keyLerp(keys.handL, tau);
   s.hands.L = hl;
+  // Slide the support glove with the barrel as it advances and retracts.
+  if (kind === 'drill' || kind === 'seal') {
+    const weight = keyLerpN(keys.gripL, tau);
+    const barrel = madd(s.hands.R, keyLerp(keys.aim, tau), kind === 'drill' ? 0.095 : 0.144);
+    s.hands.L = lerp(hl, add(barrel, v3(-0.048, -0.017, -0.012)), weight);
+  }
   s.look = keyLerp(keys.look, tau);
   const focus = lerp(s.hands.R, s.look, 0.5);
   // Lean toward the left hand during pin placement, when it reaches past the driver.
@@ -650,19 +660,21 @@ function workKeys(seg, kind) {
   }
   for (const it of P.items) {
     const d = it.t1 - it.t0;
-    const hp = holePoint(wp, it.i, 0);
+    const hp = holePoint(wp, it.i, WORKPIECES[wp].kind === 'panel' ? 0.020 : 0.0065);
     const n = hp.n;
     const into = mul(n, -1);
     const off = (dist) => madd(hp, n, dist);
     root.push({ t: it.t0 + d * 0.05, p: root.length ? root[root.length - 1].p : v3() });
     root.push({ t: it.t0 + d * 0.22, p: rootFor(it.i) });
     look.push({ t: it.t0 + d * 0.2, p: hp });
-    aim.push({ t: it.t0 + d * 0.15, p: into });
+    // Hold the surface normal through contact. Start turning toward the next
+    // hole only after the tool has backed off the curved panel.
+    aim.push({ t: it.t0 + d * 0.15, p: into }, { t: it.t0 + d * 0.92, p: into });
     const ro = rootFor(it.i);
     if (kind === 'drill') {
       handR.push({ t: it.t0 + d * 0.18, p: off(tool + 0.06) });
-      handR.push({ t: it.t0 + d * 0.22, p: off(tool + 0.02) });
-      handR.push({ t: it.t0 + d * 0.78, p: off(tool - 0.012) });
+      handR.push({ t: it.t0 + d * 0.22, p: off(tool) });
+      handR.push({ t: it.t0 + d * 0.78, p: off(tool - 0.01) });
       handR.push({ t: it.t0 + d * 0.92, p: off(tool + 0.07) });
       vib.push([it.t0 + d * 0.22, it.t0 + d * 0.78]);
       // Left hand braces the drill motor.
@@ -674,14 +686,17 @@ function workKeys(seg, kind) {
       handL.push({ t: it.t0 + d * 0.22, p: pouch(-1, ro) });
       handL.push({ t: it.t0 + d * 0.32, p: off(0.035) });
       handL.push({ t: it.t0 + d * 0.42, p: off(0.02) });
-      handL.push({ t: it.t0 + d * 0.55, p: add(off(0.08), v3(-0.09, 0.07, 0)) });
+      handL.push({ t: it.t0 + d * 0.55, p: add(off(0.14), v3(-0.09, 0.072, 0)) });
       handR.push({ t: it.t0 + d * 0.42, p: add(off(tool + 0.08), v3(0.05, -0.04, 0)) });
-      handR.push({ t: it.t0 + d * 0.5, p: off(tool) });
-      for (let q = 0; q < 5; q++) {
-        const tq = it.t0 + d * (0.52 + q * 0.07);
-        handR.push({ t: tq, p: add(off(tool), v3(0.012 * Math.cos(q * 2.4), 0.012 * Math.sin(q * 2.4), 0)) });
+      // Keep the socket on the moving collar for the whole drive interval.
+      const panel = WORKPIECES[wp].kind === 'panel';
+      for (let q = 0; q <= 6; q++) {
+        const progress = q / 6;
+        const tq = it.t0 + d * (0.5 + 0.38 * progress);
+        const contact = fastenerOffset(panel, progress, it.bad) + (panel ? 0.002 : 0);
+        handR.push({ t: tq, p: off(tool + contact) });
       }
-      handR.push({ t: it.t0 + d * 0.92, p: off(tool + 0.07) });
+      handR.push({ t: it.t0 + d * 0.96, p: off(tool + 0.07) });
       gripL.push({ t: it.t0 + d * 0.22, v: 1 });
       gripL.push({ t: it.t0 + d * 0.5, v: 0 });
     } else if (kind === 'seal') {
@@ -833,17 +848,17 @@ function inspectKeys(seg) {
   for (const it of P.items) {
     const d = it.t1 - it.t0;
     const hp = holePoint(P.wp, it.i, 0);
-    const light = add(madd(hp, hp.n, 0.36), v3(0.12, 0.1, 0));
+    const light = add(madd(hp, hp.n, 0.27), v3(0.12, 0.065, 0));
     handR.push({ t: it.t0 + d * 0.3, p: light });
     handR.push({ t: it.t0 + d * 0.85, p: add(light, v3(0.01, -0.01, 0)) });
     look.push({ t: it.t0 + d * 0.25, p: hp });
     aim.push({ t: it.t0 + d * 0.25, p: hp });
-    const want = clamp(hp.x - node.x + 0.15, -0.6, 0.6);
+    const want = clamp(hp.x - node.x - 0.08, -0.6, 0.6);
     root.push({ t: it.t0, p: root[root.length - 1].p });
     root.push({ t: it.t0 + d * 0.3, p: v3(want, 0, 0) });
   }
   const end = P.sign ? P.sign[0] : P.dur;
-  handR.push({ t: end, p: rest });
+  handR.push({ t: end, p: add(rest, root[root.length - 1].p) });
   root.push({ t: end, p: root[root.length - 1].p });
   root.push({ t: end + 0.8, p: v3() });
   return { handR, look, aim, root };
@@ -876,16 +891,27 @@ export function blendSamples(a, b, w) {
   if (w >= 1) return b;
   if (w <= 0) return a;
   const L = (p, q) => (p && q ? lerp(p, q, w) : q || p);
+  const yaw = angleLerp(a.yaw, b.yaw, w);
+  // Interpolate in body space so the hands travel around the hips on a turn.
+  const rotated = (s, hand) => {
+    const dx = hand.x - s.x, dz = hand.z - s.z;
+    const c = Math.cos(yaw - s.yaw), sn = Math.sin(yaw - s.yaw);
+    return v3(s.x + dx * c + dz * sn, hand.y, s.z + dz * c - dx * sn);
+  };
+  const hand = (side) => L(rotated(a, a.hands[side]), rotated(b, b.hands[side]));
   return {
     x: lerpN(a.x, b.x, w), y: lerpN(a.y, b.y, w), z: lerpN(a.z, b.z, w),
-    yaw: angleLerp(a.yaw, b.yaw, w),
+    yaw,
     crouch: lerpN(a.crouch, b.crouch, w), lean: lerpN(a.lean, b.lean, w), twist: lerpN(a.twist, b.twist, w),
     side: lerpN(a.side || 0, b.side || 0, w), bob: lerpN(a.bob || 0, b.bob || 0, w),
     feet: { L: L(a.feet.L, b.feet.L), R: L(a.feet.R, b.feet.R) },
-    hands: { L: L(a.hands.L, b.hands.L), R: L(a.hands.R, b.hands.R) },
+    hands: { L: hand('L'), R: hand('R') },
     look: L(a.look, b.look),
     grip: { L: lerpN(a.grip.L, b.grip.L, w), R: lerpN(a.grip.R, b.grip.R, w) },
-    tool: { L: w < 0.5 ? a.tool.L : b.tool.L, R: b.tool.R && a.tool.R ? norm(lerp(a.tool.R, b.tool.R, w)) : (w < 0.5 ? a.tool.R : b.tool.R) },
+    // A walking target is a grip center, a working target is the tool axis.
+    // Cross-fade both the orientation and the offset when raising or lowering it.
+    tool: { L: L(a.tool.L, b.tool.L), R: L(a.tool.R, b.tool.R) },
+    aimWeight: { L: lerpN(+!!a.tool.L, +!!b.tool.L, w), R: lerpN(+!!a.tool.R, +!!b.tool.R, w) },
   };
 }
 

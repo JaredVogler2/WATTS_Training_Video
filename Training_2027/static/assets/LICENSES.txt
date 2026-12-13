@@ -55,3 +55,8 @@ https://polyhaven.com/a/tool_cart
 
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
+
+GENERATED IN THIS PROJECT
+
+hangar/slab-visibility.webp is a grayscale lighting map of the training cell.
+scripts/bake-floor.mjs generates it from the aircraft, stations and CC0 fixture models above.

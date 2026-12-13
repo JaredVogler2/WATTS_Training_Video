@@ -134,6 +134,46 @@ test('every scenario plays end to end on Low graphics at phone size', async ({ p
     });
     expect(quality).toBe('low');
     expect(loaded).toBe(expected);
+    // Nonsequential seeks exercise the actual glTF joints and the batched tool
+    // transforms. The unit sweep checks the full motion independent of WebGL.
+    const samples = {
+      'level-1': [[229, 'sealgun'], [94, 'drill'], [130, 'wrench'], [76, 'drill']],
+      'level-2': [[114, 'driver'], [93, 'driver']],
+      'level-3': [[212, 'drill'], [198, 'cutter'], [224, 'wrench']],
+    };
+    const checks = await page.evaluate((poses) => {
+      const { renderer: r, tl } = window.__player;
+      const red = r.characters.red;
+      const { hand, fore } = red.skin.arms.find((arm) => arm.side === 'R');
+      const failures = [];
+      for (const [t, tool] of poses) {
+        r.setTime(t);
+        const grip = red.hands.R.grip;
+        const wrist = hand.node.getWorldPosition(hand.pivot.clone());
+        const elbow = fore.node.getWorldPosition(fore.pivot.clone());
+        const prop = r.tools[tool];
+        const handle = prop.localToWorld(prop.userData.handle.clone());
+        if (!prop.visible || !grip || grip.center.distanceTo(handle) > 1e-5 ||
+          wrist.distanceTo(grip.end) > 1e-5 || Math.abs(wrist.distanceTo(elbow) - 0.27) > 1e-5) {
+          failures.push([t, tool]);
+        }
+      }
+      // In Three.js only a boolean false hides a mesh. Undefined would show an
+      // unplaced seal even on the panel and rework jobs that have no sealant.
+      for (const t of [tl.duration, 0, ...poses.map(([time]) => time)]) {
+        r.setTime(t);
+        for (const item of r.workpiece.items) {
+          const { drill, seal } = item.state;
+          if (item.seal.visible !== (!!seal && t >= seal[0])) failures.push([t, 'seal']);
+          if (item.pilot && item.pilot.visible !== (t < drill[0])) failures.push([t, 'pilot']);
+        }
+        for (const { tag, mesh, until } of r.workpiece.tags) {
+          if (mesh.visible !== (t >= tag.t && t < until)) failures.push([t, tag.kind]);
+        }
+      }
+      return failures;
+    }, samples[id]);
+    expect(checks).toEqual([]);
     const dur = await page.evaluate(() => window.__player.tl.duration);
     for (let t = -3; t < dur; t += 23) {
       await page.evaluate((x) => window.__player.seek(x), t);

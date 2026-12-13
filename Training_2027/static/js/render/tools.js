@@ -1,5 +1,5 @@
 /**
- * Hand tools and handled items. Each tool's origin is the grip point, +Z is the working
+ * Hand tools and handled items. Each tool's origin is on its working axis, +Z is the working
  * direction (drill bit, nozzle, light beam) and +Y is up. `rest` describes how the tool sits
  * when put down on a shelf or the cart (height of the origin above the surface and a rotation).
  */
@@ -14,6 +14,7 @@ const add = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   m.castShadow = true;
+  m.receiveShadow = true;
   parent.add(m);
   return m;
 };
@@ -55,38 +56,100 @@ function drillBit() {
   return g;
 }
 
+// Wrap the equipment ID around both sides of the housing. The patch follows the
+// barrel radius, so it stays legible even at grazing angles in the close shot.
+function inventoryBand(g, radius, z, color, model, number, y = 0) {
+  const label = document.createElement('canvas');
+  label.width = 384;
+  label.height = 128;
+  const c = label.getContext('2d');
+  c.fillStyle = color;
+  c.fillRect(0, 0, 384, 128);
+  c.fillStyle = '#e7e4d8';
+  c.fillRect(6, 6, 372, 116);
+  c.fillStyle = '#21272a';
+  c.font = 'bold 42px Arial';
+  c.fillText(model, 20, 52);
+  c.font = 'bold 31px monospace';
+  c.fillText(number, 20, 101);
+  for (let i = 0; i < 23; i++) c.fillRect(233 + i * 6, 20, 1 + (i * 79 % 5), 79);
+  const map = new THREE.CanvasTexture(label);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.48 });
+  const patch = new THREE.PlaneGeometry(0.062, 0.021, 1, 8);
+  const p = patch.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = p.getY(i) / radius;
+    p.setXYZ(i, p.getX(i), Math.sin(a) * radius, Math.cos(a) * radius);
+  }
+  patch.computeVertexNormals();
+  for (const side of [-1, 1]) add(g, patch, mat, 0, y, z, 0, side * Math.PI / 2);
+}
+
+function motor(g, driver) {
+  const shell = std(driver ? '#186d61' : '#1e5269', { roughness: 0.39, metalness: 0.22 });
+  const boot = MAT.rubber(), alloy = MAT.aluminum(), trim = std('#da701e', { roughness: 0.42 });
+  add(g, cylZ(0.0315, 0.0315, 0.141, 32), shell, 0, 0, 0.011);
+  add(g, cylZ(0.023, 0.034, 0.016, 24), boot, 0, 0, -0.065);
+  add(g, gripSleeve(0.034, 0.027, 4), boot, 0, 0, -0.045);
+  add(g, cylZ(0.032, 0.032, 0.004, 24), trim, 0, 0, -0.029);
+  add(g, cylZ(0.033, 0.033, 0.009, 24), boot, 0, 0, 0.077);
+  add(g, cylZ(0.033, 0.026, 0.035, 24), alloy, 0, 0, 0.099);
+  add(g, cylZ(0.027, 0.021, 0.014, 12), alloy, 0, 0, 0.123);
+  add(g, cylZ(0.032, 0.032, 0.004, 24), trim, 0, 0, 0.083);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const a = side * (0.59 + 0.17 * i);
+      add(g, new THREE.BoxGeometry(0.002, 0.003, 0.037), boot, side * 0.031 * Math.cos(a), side * 0.031 * Math.sin(a), -0.001, 0, 0, a);
+    }
+    for (const z of [-0.016, 0.062]) add(g, cylZ(0.003, 0.003, 0.003, 8), alloy, side * 0.031, 0, z, 0, Math.PI / 2);
+  }
+  inventoryBand(g, 0.0319, 0.024, '#102b39', driver ? 'DRIVER' : 'AIR DRILL', driver ? 'AT-3156' : 'AT-1402');
+
+  add(g, new RoundedBoxGeometry(0.037, 0.112, 0.045, 2, 0.011), boot, 0, -0.069, -0.041, 0.16);
+  add(g, new RoundedBoxGeometry(0.043, 0.047, 0.062, 2, 0.012), shell, 0, -0.028, -0.035, 0.16);
+  add(g, new RoundedBoxGeometry(0.016, 0.025, 0.015, 1, 0.004), trim, 0, -0.049, -0.012, 0.14);
+  add(g, new RoundedBoxGeometry(0.043, 0.018, 0.053, 1, 0.005), shell, 0, -0.118, -0.049);
+  g.userData.rest = { y: 0.034, rz: Math.PI / 2 };
+}
+
 function drill() {
   const g = new THREE.Group();
-  add(g, cylZ(0.033, 0.03, 0.22, 24), std('#aeb5b5', { metalness: 0.67, roughness: 0.36 }), 0, 0, 0.04);
-  add(g, gripSleeve(0.034, 0.036, 5), MAT.darkSteel(), 0, 0, -0.047);
-  add(g, cylZ(0.027, 0.021, 0.027), MAT.aluminium(), 0, 0, 0.143);
-  add(g, gripSleeve(0.0205, 0.034, 6), MAT.darkSteel(), 0, 0, 0.165);
+  motor(g, false);
+  add(g, cylZ(0.021, 0.019, 0.039, 20), MAT.darkSteel(), 0, 0, 0.146);
+  add(g, gripSleeve(0.023, 0.03, 6), MAT.darkSteel(), 0, 0, 0.145);
+  add(g, cylZ(0.0195, 0.008, 0.016, 16), MAT.chrome(), 0, 0, 0.173);
   add(g, drillBit(), std('#636b71', { metalness: 0.82, roughness: 0.28 }), 0, 0, 0.21);
-  add(g, new RoundedBoxGeometry(0.034, 0.12, 0.045, 3, 0.01), MAT.rubber(), 0, -0.065, -0.04, -0.25);
-  add(g, new RoundedBoxGeometry(0.019, 0.027, 0.011, 2, 0.005), std('#95352d'), 0, -0.033, -0.014, 0.18);
-  add(g, cylZ(0.008, 0.008, 0.05, 12), std('#94312a', { roughness: 0.5 }), 0, -0.13, -0.06, Math.PI / 2 - 0.25);
-  g.userData.rest = { y: 0.135, rx: 0, rz: 0 };
+  // Short air fitting anchored to the heel.
+  add(g, cylZ(0.011, 0.011, 0.012, 6), MAT.aluminum(), 0, -0.132, -0.049, Math.PI / 2);
+  add(g, cylZ(0.007, 0.0065, 0.012), MAT.chrome(), 0, -0.144, -0.049, Math.PI / 2);
   return g;
 }
 
 function driver() {
   const g = new THREE.Group();
-  add(g, cylZ(0.034, 0.03, 0.2, 24), std('#21605c', { roughness: 0.43, metalness: 0.16 }), 0, 0, 0.03);
-  add(g, gripSleeve(0.032, 0.026, 4), MAT.rubber(), 0, 0, 0.125);
-  add(g, cylZ(0.016, 0.014, 0.05, 20), MAT.chrome(), 0, 0, 0.16);
+  motor(g, true);
+  add(g, gripSleeve(0.026, 0.026, 4), MAT.rubber(), 0, 0, 0.124);
+  add(g, cylZ(0.016, 0.014, 0.055, 20), MAT.chrome(), 0, 0, 0.158);
   add(g, cylZ(0.009, 0.009, 0.03, 6), MAT.darkSteel(), 0, 0, 0.2);
-  add(g, new RoundedBoxGeometry(0.036, 0.13, 0.05, 2, 0.012), MAT.rubber(), 0, -0.07, -0.04, -0.2);
-  add(g, new RoundedBoxGeometry(0.05, 0.05, 0.07, 2, 0.01), MAT.rubber(), 0, -0.14, -0.05);
-  add(g, new RoundedBoxGeometry(0.052, 0.008, 0.064, 2, 0.0035), MAT.darkSteel(), 0, -0.147, -0.05);
-  g.userData.rest = { y: 0.165, rx: 0, rz: 0 };
+  add(g, new RoundedBoxGeometry(0.056, 0.043, 0.082, 2, 0.008), MAT.rubber(), 0, -0.144, -0.041);
+  add(g, new RoundedBoxGeometry(0.058, 0.006, 0.083, 1, 0.002), MAT.darkSteel(), 0, -0.151, -0.041);
   return g;
 }
 
 function wrench() {
   const g = new THREE.Group();
-  add(g, cylZ(0.006, 0.006, 0.12, 6), MAT.chrome(), 0, 0, 0.06);
-  add(g, new RoundedBoxGeometry(0.03, 0.11, 0.028, 2, 0.008), std('#d32f2f', { roughness: 0.6 }), 0, -0.05, 0);
-  g.userData.rest = { y: 0.016, rx: Math.PI / 2, rz: 0 };
+  const alloy = MAT.chrome();
+  add(g, cylZ(0.018, 0.018, 0.026, 20), MAT.aluminum());
+  add(g, cylZ(0.013, 0.013, 0.006, 12), MAT.darkSteel(), 0, 0, -0.015);
+  add(g, cylZ(0.007, 0.007, 0.09, 12), alloy, 0, 0, 0.056);
+  add(g, cylZ(0.012, 0.012, 0.021, 12), alloy, 0, 0, 0.1095);
+  add(g, cylZ(0.0122, 0.0122, 0.004, 12), MAT.darkSteel(), 0, 0, 0.105);
+  add(g, new RoundedBoxGeometry(0.022, 0.108, 0.019, 1, 0.006), alloy, 0, -0.056, 0);
+  add(g, new RoundedBoxGeometry(0.031, 0.094, 0.03, 2, 0.009), std('#b82c1b', { roughness: 0.52 }), 0, -0.075, 0);
+  for (const y of [-0.116, -0.035]) add(g, new RoundedBoxGeometry(0.032, 0.01, 0.031, 1, 0.004), MAT.rubber(), 0, y, 0);
+  g.userData.rest = { y: 0.018, rz: Math.PI / 2 };
   return g;
 }
 
@@ -95,20 +158,22 @@ function cutter() {
   add(g, cylZ(0.02, 0.016, 0.12), std('#303841', { metalness: 0.5, roughness: 0.4 }), 0, 0, 0.07);
   add(g, new THREE.BoxGeometry(0.03, 0.02, 0.03), MAT.chrome(), 0, 0, 0.145);
   add(g, new RoundedBoxGeometry(0.03, 0.1, 0.035, 2, 0.008), std('#f9a825', { roughness: 0.6 }), 0, -0.05, -0.01);
-  g.userData.rest = { y: 0.02, rx: Math.PI / 2, rz: 0 };
+  g.userData.rest = { y: 0.02, rz: Math.PI / 2 };
   return g;
 }
 
 function sealgun() {
   const g = new THREE.Group();
-  add(g, cylZ(0.026, 0.026, 0.22), std('#e9ecef', { roughness: 0.5 }), 0, 0.01, 0.05);
+  add(g, cylZ(0.026, 0.026, 0.22, 32), std('#e9ecef', { roughness: 0.5 }), 0, 0.01, 0.05);
+  inventoryBand(g, 0.0264, 0.052, '#3a4349', 'SEALANT', 'B-2  212', 0.01);
+  for (const z of [-0.039, 0.138]) add(g, cylZ(0.0266, 0.0266, 0.012, 24), std('#365269'), 0, 0.01, z);
   const caps = mergeGeometries([-0.06, 0.16].map((z) => cylZ(0.028, 0.028, 0.014, 20).translate(0, 0.01, z)));
-  add(g, caps, MAT.aluminium());
+  add(g, caps, MAT.aluminum());
   add(g, cylZ(0.012, 0.0025, 0.14, 10), std('#f4f1e8', { roughness: 0.4, transparent: true, opacity: 0.85 }), 0, 0.01, 0.23);
   add(g, cylZ(0.005, 0.005, 0.12, 6), MAT.chrome(), 0, 0.01, -0.12);
-  add(g, new RoundedBoxGeometry(0.03, 0.11, 0.04, 2, 0.01), std('#1f6fd1', { roughness: 0.5 }), 0, -0.06, -0.04, -0.2);
+  add(g, new RoundedBoxGeometry(0.03, 0.11, 0.04, 2, 0.01), std('#1f6fd1', { roughness: 0.5 }), 0, -0.06, -0.04, 0.2);
   add(g, new THREE.BoxGeometry(0.012, 0.06, 0.015), MAT.darkSteel(), 0, -0.04, 0.0, 0.3);
-  g.userData.rest = { y: 0.12, rx: 0, rz: 0 };
+  g.userData.rest = { y: 0.028, rz: Math.PI / 2 };
   return g;
 }
 
@@ -119,12 +184,6 @@ function flashlight() {
   add(g, gripSleeve(0.021, 0.025, 3), MAT.darkSteel(), 0, 0, 0.128);
   const lens = add(g, new THREE.CircleGeometry(0.017, 24), new THREE.MeshBasicMaterial({ color: '#fff7d6' }), 0, 0, 0.141);
   lens.castShadow = false;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 24, 1, true).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-    color: '#fff3c4', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  }));
-  cone.position.z = 0.39;
-  cone.name = 'beam';
-  g.add(cone);
   g.userData.rest = { y: 0.02, rx: 0, rz: Math.PI / 2 };
   return g;
 }
@@ -141,17 +200,25 @@ function tablet() {
 
 function tote() {
   const g = new THREE.Group();
-  const mat = std('#1f5fbf', { roughness: 0.55 });
+  const mat = std('#23577a', { roughness: 0.49 });
   const w = 0.48, h = 0.17, d = 0.32, t = 0.012, b = -0.23;
   add(g, new THREE.BoxGeometry(w, t, d), mat, 0, b + t / 2, 0);
   add(g, new THREE.BoxGeometry(w, h, t), mat, 0, b + h / 2, d / 2 - t / 2);
   add(g, new THREE.BoxGeometry(w, h, t), mat, 0, b + h / 2, -d / 2 + t / 2);
   add(g, new THREE.BoxGeometry(t, h, d), mat, w / 2 - t / 2, b + h / 2, 0);
   add(g, new THREE.BoxGeometry(t, h, d), mat, -w / 2 + t / 2, b + h / 2, 0);
-  // carry handle (center bar)
-  add(g, new THREE.BoxGeometry(t, 0.06, d - 0.02), mat, 0, b + h + 0.03 - 0.01, 0);
-  add(g, cylZ(0.012, 0.012, d - 0.04, 8), std('#16457f'), 0, 0, 0);
-  for (const z of [-d / 2 + 0.02, d / 2 - 0.02]) add(g, new THREE.BoxGeometry(0.02, 0.06, 0.02), mat, 0, -0.03, z);
+  const rim = std('#173549', { roughness: 0.56 });
+  const lid = b + h;
+  for (const side of [-1, 1]) {
+    add(g, new RoundedBoxGeometry(w + 0.02, 0.022, 0.023, 1, 0.004), rim, 0, lid, side * d / 2);
+    add(g, new RoundedBoxGeometry(0.023, 0.022, d, 1, 0.004), rim, side * w / 2, lid, 0);
+    for (const x of [-0.2, -0.17, 0.17, 0.2]) add(g, new THREE.BoxGeometry(0.008, 0.15, 0.01), mat, x, b + 0.09, side * d / 2);
+    add(g, new RoundedBoxGeometry(0.043, 0.104, 0.018, 1, 0.008), mat, 0, -0.04, side * d / 2);
+    add(g, cylZ(0.008, 0.008, 0.004), MAT.aluminum(), 0, -0.081, side * (d / 2 + 0.009));
+  }
+  add(g, cylZ(0.015, 0.015, d, 14), rim);
+  add(g, gripSleeve(0.018, 0.136, 9), MAT.rubber());
+  add(g, new THREE.BoxGeometry(w - 0.024, 0.005, d - 0.024), rim, 0, b + t, 0);
   g.userData.rest = { y: -b, rx: 0, rz: 0 };
   g.userData.floor = b;
   return g;
@@ -235,10 +302,22 @@ function panel() {
   return g;
 }
 
+// Centers of the molded handles in model space, measured from the working axis.
+// The timeline drives that axis (so the bit lands on the hole), not the wrist.
+const HANDLES = {
+  drill: [-0.069, -0.041], driver: [-0.071, -0.04], sealgun: [-0.065, -0.041],
+  wrench: [-0.051, 0], cutter: [-0.05, -0.01], flashlight: [0, 0.018],
+};
+
 const BUILDERS = {
   drill, driver, wrench, cutter, sealgun, flashlight, tablet, tote, panel,
   bitcase: () => smallCase('#6d7782'), hikit: () => kit('#f2b705'), boltkit: () => kit('#43a047'), oversize: () => smallCase('#c62828'),
 };
+
+const scaleFor = (kind) => ['tote', 'panel', 'tablet'].includes(kind) ? 1 : 1.25;
+export function handleOffset(kind) {
+  return HANDLES[kind] && new THREE.Vector3(0, ...HANDLES[kind]).multiplyScalar(scaleFor(kind));
+}
 
 export function buildTool(kind) {
   const fn = BUILDERS[kind];
@@ -246,9 +325,8 @@ export function buildTool(kind) {
   const g = fn();
   g.name = `tool:${kind}`;
   // Hand tools are drawn ~25% oversize so they read clearly at training-video distances.
-  if (!['tote', 'panel', 'tablet'].includes(kind)) {
-    g.scale.setScalar(1.25);
-    g.userData.rest = { ...g.userData.rest, y: g.userData.rest.y * 1.25 };
-  }
+  g.scale.setScalar(scaleFor(kind));
+  g.userData.rest.y *= g.scale.x;
+  g.userData.handle = handleOffset(kind);
   return g;
 }

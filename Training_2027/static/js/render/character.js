@@ -428,7 +428,7 @@ export class Character {
   }
 
   /** Apply a pose sample. */
-  update(s) {
+  update(s, handles = {}) {
     const k = skeleton(s);
     const b = this.b;
     this.rootPos.set(s.x, s.y, s.z);
@@ -479,7 +479,11 @@ export class Character {
       const out = side === 'L' ? -1 : 1;
       const target = V(s.hands[side]);
       const pole = new THREE.Vector3().addScaledVector(spine, -1).addScaledVector(zT, -0.35).addScaledVector(right, out * 0.75);
-      const { elbow, end } = solveIK(sh, target, BODY.upperArm, BODY.foreArm, pole);
+      const anchor = this.hands[side];
+      const toolDir = s.tool?.[side] ? V(s.tool[side]).normalize() : null;
+      const grip = handles[side] && solveGrip(sh, target, pole, zT, toolDir, handles[side], side, s.aimWeight?.[side]);
+      anchor.grip = grip;
+      const { elbow, end } = grip || solveIK(sh, target, BODY.upperArm, BODY.foreArm, pole);
       b[`shoulder${side}`].position.copy(sh);
       placeLimb(b[`upper${side}`], sh, elbow, REST.upper);
       b[`elbow${side}`].position.copy(elbow);
@@ -487,7 +491,15 @@ export class Character {
       const dir = end.clone().sub(elbow).normalize();
       const hand = b[`hand${side}`];
       hand.position.copy(end).addScaledVector(dir, 0.02);
-      const toolDir = s.tool && s.tool[side] ? V(s.tool[side]).normalize() : null;
+      if (grip) {
+        anchor.pos.copy(grip.origin);
+        anchor.quat.copy(grip.rotation);
+        anchor.dir.copy(grip.axis);
+        hand.position.copy(grip.end).lerp(grip.center, 0.5);
+        hand.quaternion.setFromRotationMatrix(grip.frame);
+        hand.scale.set(1, 0.95, 1.35);
+        continue;
+      }
       // Hand frame for held tools: +Z along the tool/forearm, +Y roughly up.
       const zA = toolDir || dir;
       let yA = Y.clone().addScaledVector(zA, -zA.dot(Y));
@@ -504,8 +516,8 @@ export class Character {
       const zh = new THREE.Vector3().crossVectors(xh, dir);
       tmpM.makeBasis(xh, dir, zh);
       hand.quaternion.setFromRotationMatrix(tmpM);
-      const grip = (s.grip && s.grip[side]) || 0;
-      hand.scale.set(1, 1 - grip * 0.25, 1 + grip * 0.35);
+      const curl = s.grip?.[side] || 0;
+      hand.scale.set(1, 1 - curl * 0.25, 1 + curl * 0.35);
     }
 
     // Legs
@@ -562,4 +574,47 @@ function solveIK(a, target, l1, l2, poleDir) {
   tmpC.normalize();
   const elbow = a.clone().addScaledVector(dir, x).addScaledVector(tmpC, h);
   return { elbow, end };
+}
+
+/**
+ * Solve to the wrist instead of treating the bit axis as the hand joint. In transit the
+ * sample gives the grip center. At work the tool must aim at the scripted fastener, so
+ * move the hand down onto the handle without moving the tool tip. Limit wrist flexion
+ * by rolling the palm toward the forearm and solving the elbow again.
+ */
+export function solveGrip(shoulder, target, pole, forward, aim, handle, side, aimWeight = 1) {
+  const reach = target.clone().sub(shoulder);
+  const carry = smooth(-reach.y, 0.4, 0.55) * (1 - smooth(reach.dot(forward), 0.055, 0.205));
+  const axis = forward.clone().setY(-1.6 * carry).normalize();
+  if (aim) axis.lerp(aim, aimWeight).normalize();
+  const x = new THREE.Vector3().crossVectors(Y, axis);
+  if (x.lengthSq() < 1e-5) x.crossVectors(Y, forward);
+  x.normalize();
+  const y = new THREE.Vector3().crossVectors(axis, x);
+  const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, axis));
+  const offset = handle.clone().applyQuaternion(rotation);
+  const center = target.clone();
+  if (aim) center.addScaledVector(offset, aimWeight);
+
+  const inward = x.clone().multiplyScalar(side === 'R' ? 1 : -1);
+  const preferred = axis.clone().addScaledVector(inward, 0.16).addScaledVector(y, -0.14).normalize();
+  const along = preferred.clone(), normal = new THREE.Vector3(), across = new THREE.Vector3();
+  const wrist = new THREE.Vector3(), fore = new THREE.Vector3();
+  let arm;
+  for (let i = 0; i < 3; i++) {
+    across.crossVectors(along, inward).normalize();
+    normal.crossVectors(across, along);
+    wrist.copy(center).addScaledVector(along, -0.065).addScaledVector(normal, -0.029);
+    arm = solveIK(shoulder, wrist, BODY.upperArm, BODY.elbowToWrist, pole);
+    if (i === 2) break;
+    fore.subVectors(arm.end, arm.elbow).normalize();
+    const angle = preferred.angleTo(fore);
+    if (angle <= 0.55) break;
+    along.copy(preferred).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(preferred, fore)
+      .rotateTowards(new THREE.Quaternion(), 0.55));
+  }
+  // If the reach clamp engaged, the prop and glove must move together.
+  center.add(arm.end).sub(wrist);
+  const frame = new THREE.Matrix4().makeBasis(across, along, normal);
+  return { ...arm, frame, center, origin: center.clone().sub(offset), rotation, axis };
 }

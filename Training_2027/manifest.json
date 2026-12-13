@@ -28,7 +28,7 @@
       "checksum": "887b41edd15f3ff30ef6392b35795f71"
     },
     "static/assets/LICENSES.txt": {
-      "checksum": "45956042329d83a42ac08310d3d3e328"
+      "checksum": "3987cfe294801886cb75cf66fdb3b91f"
     },
     "static/assets/actors/orange.glb": {
       "checksum": "a9d207a13ab5eab5582aac7f606ba124"
@@ -54,6 +54,9 @@
     "static/assets/hangar/concrete-roughness.webp": {
       "checksum": "1fe304ac145ab9ebf14c2b0eb5f7f60c"
     },
+    "static/assets/hangar/slab-visibility.webp": {
+      "checksum": "e8afffc030ef5e7ed82fdbed351443c0"
+    },
     "static/assets/hangar/wall-color.webp": {
       "checksum": "ef2398a8860dc7e34b252560f8ebfd9c"
     },
@@ -70,13 +73,13 @@
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "66325281a480bf271796389658b39b7b"
+      "checksum": "b57c3f5c97934aac87c82aaf02774e39"
     },
     "static/img/level-2.jpg": {
-      "checksum": "b4f7c15f227ead85034b1ec117c43c1f"
+      "checksum": "4787e3149959fdf70ea52976b3925094"
     },
     "static/img/level-3.jpg": {
-      "checksum": "2c66ff3ff3b059e7322216a4e5fe7b01"
+      "checksum": "ae79b05b0d2b35e0e2174be9e721a748"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
@@ -97,7 +100,7 @@
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "68172b83982a91aadf347af8edb8b8c1"
+      "checksum": "1f64b0888bd9cea17dc56150b6467690"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
@@ -106,52 +109,55 @@
       "checksum": "73104f78648096fd7faac0d377763c22"
     },
     "static/js/core/poses.js": {
-      "checksum": "1adef4850f3663585416827e0950acde"
+      "checksum": "38a3df79c1657a5d7dcf3151842a97b5"
     },
     "static/js/core/timeline.js": {
-      "checksum": "857fa3811de96852cac51db773418bde"
+      "checksum": "51f64c1c1b0490131e21856f6f85db3a"
     },
     "static/js/core/vec.js": {
       "checksum": "fc464b3c02791c2ad814ef1c9c01fc30"
     },
     "static/js/render/aircraft.js": {
-      "checksum": "a92517a4cc8a693339a1052ad72db67f"
+      "checksum": "00d4d92a3e41accd438ff2f3c476d23c"
     },
     "static/js/render/camera.js": {
-      "checksum": "fc78b15827290922c3a9acadac7a3701"
+      "checksum": "0bf498367fbd3ee9faedc26c05d4c270"
     },
     "static/js/render/character.js": {
-      "checksum": "1a13c312a9a3b6a785f646408a45c52f"
+      "checksum": "158b853a022dd9e41fe39b960ea1932e"
     },
     "static/js/render/decals.js": {
-      "checksum": "852979e038e2f185a08a3e49ca5e6b02"
+      "checksum": "1a4a24498294cd5a96d9d48c163f9f2b"
     },
     "static/js/render/factory.js": {
-      "checksum": "8358474b3f2137e4c207471bab42fe03"
+      "checksum": "e651433b9736749f173fb7a2438330f1"
     },
     "static/js/render/fixtures.js": {
-      "checksum": "c50bb6ff73d57817fd12ffb834256b99"
+      "checksum": "7ef6668321ee773ad44688f090f474aa"
+    },
+    "static/js/render/lighting.js": {
+      "checksum": "964341acdcf677f5c21256967a1f762e"
     },
     "static/js/render/materials.js": {
-      "checksum": "846e2ba05a9666b7ee1f5c5323d0d3b4"
+      "checksum": "9358c144b0e2ea5f38345fd0e3869c30"
     },
     "static/js/render/renderer.js": {
-      "checksum": "e02897fae88b5ba57c21890a380f38a1"
+      "checksum": "619054dba019ac590e53fff69d529db3"
     },
     "static/js/render/riggedActor.js": {
-      "checksum": "798d327572cf1a634fad79bc929ba5e9"
+      "checksum": "9d2497ae14b07084d1cd11a7ba24815e"
     },
     "static/js/render/sceneAssets.js": {
-      "checksum": "fe8325987ed30f7c3a3e32fe0240792e"
+      "checksum": "b3da10af721d0708a6e903573d575c70"
     },
     "static/js/render/screens.js": {
       "checksum": "8df7828fa379ecb10f08fa943ae6b73d"
     },
     "static/js/render/tools.js": {
-      "checksum": "d866f4ee58bce30b22a2673e4f617722"
+      "checksum": "de1fab788aa7e7a043522128adf4edfe"
     },
     "static/js/render/workpiece.js": {
-      "checksum": "03d4002927ffec32c9836c02d5035426"
+      "checksum": "8a1669669977920c759da57c5b369ec6"
     },
     "static/js/scenarios/common.js": {
       "checksum": "4b111c0ba76b80f49b56f025da113305"
@@ -172,7 +178,7 @@
       "checksum": "e63b8b408e92c10de39a56a80a1f668f"
     },
     "static/js/ui/audio.js": {
-      "checksum": "52978c1505e58201b5b5921178fa334b"
+      "checksum": "0bbbd1318b7b588e3ebbebf5c9fd3ad1"
     },
     "static/js/ui/charts.js": {
       "checksum": "741edeeaa7d401d5deac1eca695af71f"
@@ -199,7 +205,7 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "a3276441b4fe820667cbf827cd0f25d2"
+      "checksum": "abee6aaa269f72eda57953b3f0c7d279"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"
@@ -208,7 +214,7 @@
       "checksum": "b3fc5f5e1fb66bb4c7e45d1a905627e5"
     },
     "static/vendor/three.min.js": {
-      "checksum": "1c423450a9c02a420cc884eb5688e496"
+      "checksum": "87b4bbb49108872ef375b7e778229833"
     },
     "static/vendor/xlsx.mini.min.js": {
       "checksum": "8fceb25ea7e4effe0c2b378e11d9a1f5"
