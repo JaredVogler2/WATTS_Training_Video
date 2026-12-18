@@ -28,7 +28,7 @@
       "checksum": "825f7a9446938b0b6037632b322c31a2"
     },
     "static/assets/LICENSES.txt": {
-      "checksum": "3987cfe294801886cb75cf66fdb3b91f"
+      "checksum": "a3b12d83381854e18a2ddb8cd3539093"
     },
     "static/assets/actors/orange.glb": {
       "checksum": "a9d207a13ab5eab5582aac7f606ba124"
@@ -66,6 +66,9 @@
     "static/assets/hangar/workshop-light.hdr": {
       "checksum": "d1e48387ba8fdc4611cfbd8e3212d83b"
     },
+    "static/assets/tools/air-drill.glb": {
+      "checksum": "145e43622fcd6073c223df17348f8bf2"
+    },
     "static/css/app.css": {
       "checksum": "0305c753ed70cf493538b67a0b696785"
     },
@@ -73,13 +76,13 @@
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "b57c3f5c97934aac87c82aaf02774e39"
+      "checksum": "9d85749c3e10bc67bcc5231fb40b2219"
     },
     "static/img/level-2.jpg": {
-      "checksum": "4787e3149959fdf70ea52976b3925094"
+      "checksum": "66174147627cea4500536c750569c388"
     },
     "static/img/level-3.jpg": {
-      "checksum": "ae79b05b0d2b35e0e2174be9e721a748"
+      "checksum": "d64b22e9ec79974f78c22b2773f8d611"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
@@ -97,7 +100,7 @@
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
     },
     "static/js/core/gait.js": {
-      "checksum": "bbcf525414e70a624e19bbcb17077d84"
+      "checksum": "dec1660380a4590a67df072d69ad2a47"
     },
     "static/js/core/grade.js": {
       "checksum": "23366c315609b4bccede4c061cd9ac41"
@@ -109,10 +112,10 @@
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
     },
     "static/js/core/path.js": {
-      "checksum": "70c07887cad7adcb60f1e9b8f4a38cc2"
+      "checksum": "e8a2d70916cc94683e4856a4d4d7e8d4"
     },
     "static/js/core/poses.js": {
-      "checksum": "cab26c5ce9526981e20c478ca63cb7fb"
+      "checksum": "21dac7ecc6105dc85fa3a1f3e3b5749d"
     },
     "static/js/core/timeline.js": {
       "checksum": "7fb2cb98b81bc9509a6040368758ab47"
@@ -124,10 +127,10 @@
       "checksum": "00d4d92a3e41accd438ff2f3c476d23c"
     },
     "static/js/render/camera.js": {
-      "checksum": "0bf498367fbd3ee9faedc26c05d4c270"
+      "checksum": "2eb3baabd9c47218889882b2fdc28ea4"
     },
     "static/js/render/character.js": {
-      "checksum": "a327a5f6afd169a0e77023a822f3f6a7"
+      "checksum": "97af13bd2f1af4d2780285f63d608d11"
     },
     "static/js/render/decals.js": {
       "checksum": "a307f1a23ef4d6a339946c3e03c39cda"
@@ -138,26 +141,29 @@
     "static/js/render/fixtures.js": {
       "checksum": "f58d5b5e12ac52f6751d3f3735fc75f7"
     },
+    "static/js/render/handling.js": {
+      "checksum": "65027163895ea0138d39eef16804ca77"
+    },
     "static/js/render/lighting.js": {
-      "checksum": "964341acdcf677f5c21256967a1f762e"
+      "checksum": "5bb819e41df1a1b95b05e84509a52f00"
     },
     "static/js/render/materials.js": {
       "checksum": "9358c144b0e2ea5f38345fd0e3869c30"
     },
     "static/js/render/renderer.js": {
-      "checksum": "5c5308a46b310d431437b4d177bc3b9d"
+      "checksum": "cb13546a919101a8b254f81fe97ceb1a"
     },
     "static/js/render/riggedActor.js": {
-      "checksum": "6ca44a3e91b5455c2d86946745c2f9a0"
+      "checksum": "4ec2cc95611e9d1c648d886f6f19fecc"
     },
     "static/js/render/sceneAssets.js": {
-      "checksum": "b3da10af721d0708a6e903573d575c70"
+      "checksum": "1b3240d0af2227334feca63be855bb62"
     },
     "static/js/render/screens.js": {
       "checksum": "8df7828fa379ecb10f08fa943ae6b73d"
     },
     "static/js/render/tools.js": {
-      "checksum": "de1fab788aa7e7a043522128adf4edfe"
+      "checksum": "14f82bce2cabee9380232d14cc7d6551"
     },
     "static/js/render/workpiece.js": {
       "checksum": "8a1669669977920c759da57c5b369ec6"
@@ -208,7 +214,7 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "abee6aaa269f72eda57953b3f0c7d279"
+      "checksum": "488335a77243c3c4e09ccda20a45d7a0"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"

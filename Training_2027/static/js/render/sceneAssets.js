@@ -27,13 +27,13 @@ async function texture(path, srgb) {
 }
 
 /** Same-origin, relative assets work under both static hosting and a mounted Flask app. */
-export async function loadSceneAssets(actors, quality) {
+export async function loadSceneAssets(actors, quality, includeDrill = false) {
   const detail = quality !== 'low';
   const actorModels = Promise.all(actors.filter((id) => models.has(id)).map(async (id) => {
     const loaded = await load(`actors/${id}.glb`, gltf);
     return [id, loaded?.scene];
   }));
-  const [entries, environment, floor, floorNormal, floorRoughness, wall, wallNormal, slab, cabinet, cart] = await Promise.all([
+  const [entries, environment, floor, floorNormal, floorRoughness, wall, wallNormal, slab, cabinet, cart, drill] = await Promise.all([
     actorModels,
     load('hangar/workshop-light.hdr', hdr),
     texture('concrete-color', true),
@@ -44,9 +44,10 @@ export async function loadSceneAssets(actors, quality) {
     texture('slab-visibility', false),
     load('fixtures/crib-cabinet.glb', gltf),
     load('fixtures/bench-cart.glb', gltf),
+    detail && includeDrill ? load('tools/air-drill.glb', gltf) : null,
   ]);
   return {
     actors: Object.fromEntries(entries), environment, floor, floorNormal, floorRoughness, wall, wallNormal, slab,
-    cabinet: cabinet?.scene, cart: cart?.scene,
+    cabinet: cabinet?.scene, cart: cart?.scene, drill: drill?.scene,
   };
 }

@@ -476,11 +476,35 @@ export class Character {
       const out = side === 'L' ? -1 : 1;
       const target = V(s.hands[side]);
       const pole = new THREE.Vector3().addScaledVector(spine, -1).addScaledVector(zT, -0.35).addScaledVector(right, out * 0.75);
+      // Carry the elbow plane from a relaxed reach. A fixed world pole can
+      // line up with the shoulder-to-palm ray and make the elbow flip sides.
+      const transition = s.release?.[side];
+      if (s.handling) {
+        const neutral = zT.clone().addScaledVector(spine, -0.8).normalize();
+        const reach = target.clone();
+        if (transition) reach.lerp(transition.center, transition.weight);
+        const swing = new THREE.Quaternion().setFromUnitVectors(neutral, reach.sub(sh).normalize());
+        pole.applyQuaternion(new THREE.Quaternion().slerp(swing, s.handling));
+      }
       const anchor = this.hands[side];
       const toolDir = s.tool?.[side] ? V(s.tool[side]).normalize() : null;
-      const grip = handles[side] && solveGrip(sh, target, pole, zT, toolDir, handles[side], side, s.aimWeight?.[side]);
+      const orientation = s.transport?.[side];
+      const grip = handles[side] && solveGrip(sh, target, pole, zT, toolDir, handles[side], side,
+        s.aimWeight?.[side], orientation);
       anchor.grip = grip;
       const { elbow, end } = grip || solveIK(sh, target, BODY.upperArm, BODY.foreArm, pole);
+      // During approach and release, transition from the free palm to the exact
+      // same wrist, elbow, palm basis and curl used while the prop is attached.
+      if (transition && !grip) {
+        const { center, rotation, handle, weight } = transition;
+        const rest = solveGrip(sh, center, pole, zT, null, handle, side, 1, rotation);
+        const up = new THREE.Vector3().setFromMatrixColumn(rest.frame, 1);
+        const normal = new THREE.Vector3().setFromMatrixColumn(rest.frame, 2).negate();
+        const reach = this.skin?.arms.find(a => a.side === side)?.palm.length() ?? 0.078;
+        end.lerp(rest.end.addScaledVector(up, reach * 0.84), weight);
+        elbow.lerp(rest.elbow, weight);
+        transition.frame = { [side]: weight, up, normal };
+      }
       b[`shoulder${side}`].position.copy(sh);
       placeLimb(b[`upper${side}`], sh, elbow, REST.upper);
       b[`elbow${side}`].position.copy(elbow);
@@ -505,6 +529,7 @@ export class Character {
       const xA = new THREE.Vector3().crossVectors(yA, zA);
       tmpM.makeBasis(xA, yA, zA);
       this.hands[side].quat.setFromRotationMatrix(tmpM);
+      if (orientation) this.hands[side].quat.copy(orientation);
       this.hands[side].pos.copy(end);
       this.hands[side].dir.copy(zA);
       // The hand mesh follows the forearm with the palm turned inward.
@@ -576,7 +601,7 @@ function solveIK(a, target, l1, l2, poleDir) {
  * move the hand down onto the handle without moving the tool tip. Limit wrist flexion
  * by rolling the palm toward the forearm and solving the elbow again.
  */
-export function solveGrip(shoulder, target, pole, forward, aim, handle, side, aimWeight = 1) {
+export function solveGrip(shoulder, target, pole, forward, aim, handle, side, aimWeight = 1, orientation = null) {
   const reach = target.clone().sub(shoulder);
   const carry = smooth(-reach.y, 0.4, 0.55) * (1 - smooth(reach.dot(forward), 0.055, 0.205));
   const axis = forward.clone().setY(-1.6 * carry).normalize();
@@ -584,6 +609,11 @@ export function solveGrip(shoulder, target, pole, forward, aim, handle, side, ai
   const x = new THREE.Vector3().crossVectors(Y, axis);
   if (x.lengthSq() < 1e-5) x.crossVectors(Y, forward);
   x.normalize();
+  // An item lying on its side retains its authored roll throughout the transfer.
+  if (orientation) {
+    axis.set(0, 0, 1).applyQuaternion(orientation);
+    x.set(1, 0, 0).applyQuaternion(orientation);
+  }
   const y = new THREE.Vector3().crossVectors(axis, x);
   const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, axis));
   const offset = handle.clone().applyQuaternion(rotation);
@@ -596,7 +626,14 @@ export function solveGrip(shoulder, target, pole, forward, aim, handle, side, ai
   const wrist = new THREE.Vector3(), fore = new THREE.Vector3();
   let arm;
   for (let i = 0; i < 3; i++) {
-    across.crossVectors(along, inward).normalize();
+    if (orientation) {
+      across.crossVectors(axis, inward).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(axis, along));
+      const inner = new THREE.Vector3().crossVectors(Y, forward).normalize().multiplyScalar(side === 'R' ? 1 : -1);
+      const lateral = new THREE.Vector3().crossVectors(along, inner);
+      across.lerp(lateral, 0.9 * smooth(1 - forward.dot(axis), 0.01, 0.68)).normalize();
+    } else {
+      across.crossVectors(along, inward).normalize();
+    }
     normal.crossVectors(across, along);
     wrist.copy(center).addScaledVector(along, -0.065).addScaledVector(normal, -0.029);
     arm = solveIK(shoulder, wrist, BODY.upperArm, BODY.elbowToWrist, pole);

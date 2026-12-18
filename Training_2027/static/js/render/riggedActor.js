@@ -1,11 +1,17 @@
 import * as THREE from '../../vendor/three.min.js';
-import { clone as cloneSkeleton, RoundedBoxGeometry } from '../../vendor/three.min.js';
+import { clone as cloneSkeleton, RoundedBoxGeometry, mergeGeometries } from '../../vendor/three.min.js';
 import { BODY } from '../core/poses.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const UNIT = new THREE.Vector3(1, 1, 1);
 const vector = (p) => new THREE.Vector3(p.x, p.y, p.z);
+
+// Palm facing up beneath the motor, fingertips crossing the barrel at an
+// angle, thumb on the near side. All three axes are in tool space.
+const fingersAcross = new THREE.Vector3(-0.817, -0.111, 0.565).normalize();
+const thumbSide = new THREE.Vector3().crossVectors(fingersAcross, new THREE.Vector3(-0.057, 0.992, 0.112)).normalize();
+const cradleFrame = new THREE.Matrix4().makeBasis(thumbSide, fingersAcross, new THREE.Vector3().crossVectors(thumbSide, fingersAcross));
 
 // The rig and training poses both put the left arm on +X when facing +Z.
 const SIDES = ['L', 'R'];
@@ -50,6 +56,25 @@ export class RiggedActor {
     this.headCenterOffset = eyes[0].clone().lerp(eyes[1], 0.5).addScaledVector(FORWARD, -0.055).sub(this.head.pivot);
     this.headCenter = new THREE.Vector3();
     this.head.node.attach(safetyGlasses(eyes));
+    // All facial joints are children of the head. Convert millimeter-scale
+    // lid and brow movements into the GLB's local coordinate system once.
+    const inverse = this.head.node.matrixWorld.clone().invert();
+    this.localUp = UP.clone().applyMatrix4(inverse).sub(new THREE.Vector3().applyMatrix4(inverse));
+    this.gaze = new THREE.Vector3();
+    this.face = SIDES.map((side) => {
+      const part = (name) => {
+        const node = joints.get(side + name);
+        return { node, rest: node.position.clone() };
+      };
+      const eye = joints.get(side + 'Eye');
+      const axes = eye.getWorldQuaternion(new THREE.Quaternion()).invert();
+      return {
+        eye, rest: eye.quaternion.clone(),
+        pitch: new THREE.Vector3(1, 0, 0).applyQuaternion(axes), yaw: UP.clone().applyQuaternion(axes),
+        upper: part('EyeBlinkTop'), lower: part('EyeBlinkBottom'),
+        inner: part('InnerEyebrow'), outer: part('OuterEyebrow'),
+      };
+    });
     this.arms = SIDES.map((side) => {
       const collar = joint(`${side} Clavicle`);
       const upper = joint(`${side} UpperArm`);
@@ -156,9 +181,13 @@ export class RiggedActor {
       // The training tool attaches at the center of the palm, beyond the wrist joint.
       const grip = hands[side].grip;
       const direction = hands[side].pos.clone().sub(elbow).normalize();
-      const brace = sample.brace?.[side] || 0;
+      const contact = sample.release?.[side]?.frame || sample.brace;
+      const brace = contact?.[side] || 0;
+      const tool = side === 'L' && !grip && hands.R.grip;
+      const cradle = tool ? sample.cradle || 0 : 0;
+      const turn = THREE.MathUtils.smoothstep(cradle, 0, 1);
       if (brace > 0) {
-        const { up, normal } = sample.brace;
+        const { up, normal } = contact;
         this.braceUp.set(up.x, up.y, up.z);
         this.braceIn.set(-normal.x, -normal.y, -normal.z);
         this.braceSide.crossVectors(this.braceUp, this.braceIn);
@@ -167,6 +196,17 @@ export class RiggedActor {
         direction.lerp(this.braceUp, brace).normalize();
       }
       const wrist = grip ? grip.end : hands[side].pos.clone().addScaledVector(direction, -arm.palm.length() * 0.84);
+      if (cradle > 0) {
+        // Turn the open hand before contact. Rotate the wrist and fingers
+        // together while fitting the bit, then stay behind the moving chuck.
+        this.curl.setFromAxisAngle(FORWARD, sample.cradleRoll || 0).premultiply(tool.rotation);
+        this.braceRotation.setFromRotationMatrix(this.braceMatrix.multiplyMatrices(cradleFrame, arm.restPalm))
+          .premultiply(this.curl);
+        this.delta.set(0.081, -0.052, sample.cradleZ ?? 0.018).applyQuaternion(this.curl).add(tool.origin);
+        wrist.lerp(this.delta, THREE.MathUtils.smoothstep(cradle, 0.35, 1));
+        // Approach the moving barrel from underneath as the tool rises.
+        wrist.y -= 0.046 * Math.sin(Math.PI * cradle);
+      }
       this.aimBetween(arm.fore, arm.foreLine, elbow, wrist, upperRotation);
       if (grip) {
         // Rotate about the same wrist used to terminate the sleeve. Use the avatar's
@@ -176,13 +216,14 @@ export class RiggedActor {
         this.restAim.copy(arm.palm).normalize().applyQuaternion(this.rot);
         this.curl.setFromUnitVectors(this.restAim, direction);
         this.rot.premultiply(this.curl);
-        if (brace > 0) this.rot.slerp(this.braceRotation, brace);
+        if (brace || turn) this.rot.slerp(this.braceRotation, brace || turn);
       }
       this.put(arm.hand, wrist, this.rot);
 
-      const curl = grip ? 1.14 : sample.grip?.[side] || 0;
+      const curl = grip ? 1.14 : THREE.MathUtils.lerp(sample.grip?.[side] || 0, 0.21, turn);
       for (const finger of arm.fingers) {
-        finger.node.quaternion.copy(finger.rest).multiply(this.curl.setFromAxisAngle(finger.axis, curl * finger.angle));
+        const amount = finger.thumb && !grip ? (sample.release?.[side]?.weight || 0) * curl : curl;
+        finger.node.quaternion.copy(finger.rest).multiply(this.curl.setFromAxisAngle(finger.axis, amount * finger.angle));
       }
     }
 
@@ -197,31 +238,78 @@ export class RiggedActor {
       this.put(leg.foot, ankle, boot.quaternion, UP, BODY.ankle / leg.foot.pivot.y);
     }
   }
+
+  // Absolute time makes eyelids, eye line and convergence reproducible when
+  // the teacher scrubs backward, skips an element or changes playback speed.
+  expression(t, sample, head, id) {
+    const { clamp, smoothstep } = THREE.MathUtils;
+    const time = t + (id === 'qa' ? 2.14 : id === 'orange' ? 1.23 : 0);
+    const cycle = Math.floor(time / 3.8);
+    const age = time - cycle * 3.8 - (1.9 + 0.87 * Math.sin(cycle * 2.37));
+    const blink = smoothstep(age, -0.065, 0) * (1 - smoothstep(age, 0.014, 0.135));
+
+    // The neck has a limited range. Use the remaining angle to aim the eyes
+    // at the current tool, fastener, coworker or point along the walk.
+    const gaze = this.gaze;
+    if (sample.look) gaze.copy(sample.look).sub(this.headCenter).applyQuaternion(this.rot.copy(head).invert());
+    else gaze.copy(FORWARD).multiplyScalar(4);
+    const distance = gaze.length();
+    gaze.normalize();
+    const near = 1 - smoothstep(distance, 0.55, 1.45);
+    const pitch = clamp(-Math.asin(clamp(gaze.y, -1, 1)), -0.18, 0.32);
+    const yaw = clamp(Math.atan2(gaze.x, gaze.z), -0.25, 0.25);
+    const scan = (0.019 * Math.sin(2.12 * time) + 0.011 * Math.tanh(Math.sin(5.8 * time) * 6)) * (1 - 0.72 * near);
+    const convergence = Math.atan2(0.032, Math.max(0.35, distance));
+    for (const [i, face] of this.face.entries()) {
+      const effort = near * (0.82 + 0.11 * Math.sin(3 * time) + 0.04 * i);
+      const { upper, lower, inner, outer } = face;
+      upper.node.position.copy(upper.rest).addScaledVector(this.localUp, -0.0085 * blink - 0.0009 * effort - 0.0013 * pitch);
+      lower.node.position.copy(lower.rest).addScaledVector(this.localUp, 0.0025 * blink + 0.00047 * effort);
+      inner.node.position.copy(inner.rest).addScaledVector(this.localUp, -0.0012 * effort + 0.00028 * Math.sin(time * 1.52 + i));
+      outer.node.position.copy(outer.rest).addScaledVector(this.localUp, -0.00034 * effort + 0.00033 * Math.cos(time * 2.04 + i));
+      face.eye.quaternion.copy(face.rest)
+        .multiply(this.rot.setFromAxisAngle(face.yaw, yaw + scan + (i ? convergence : -convergence)))
+        .multiply(this.rot.setFromAxisAngle(face.pitch, pitch + 0.007 * Math.sin(3.8 * time)));
+    }
+  }
 }
 
 function safetyGlasses(eyes) {
   const glasses = new THREE.Group();
-  const lens = new RoundedBoxGeometry(0.052, 0.035, 0.006, 2, 0.003);
   const glass = new THREE.MeshStandardMaterial({
-    color: '#dbe9ee', metalness: 0.18, roughness: 0.16, transparent: true, opacity: 0.24, depthWrite: false,
+    color: '#dbe9ee', metalness: 0.15, roughness: 0.16, transparent: true, opacity: 0.19, depthWrite: false,
   });
-  const frame = new THREE.MeshStandardMaterial({ color: '#353f46', roughness: 0.46 });
-  const top = new THREE.BoxGeometry(0.051, 0.004, 0.008);
-  const arm = new THREE.BoxGeometry(0.005, 0.006, 0.106);
+  const frame = new THREE.MeshStandardMaterial({ color: '#323b43', roughness: 0.46 });
+  // Batch each material so a close view adds only two draw calls per person.
+  const center = eyes[0].clone().lerp(eyes[1], 0.5);
+  const lenses = [], rims = [new THREE.BoxGeometry(0.022, 0.004, 0.006)
+    .translate(center.x, center.y + 0.014, center.z + 0.031)];
+  function segment(a, b, width, height) {
+    const axis = b.clone().sub(a);
+    const mid = a.clone().lerp(b, 0.5);
+    return new THREE.BoxGeometry(width, height, axis.length() + 0.002)
+      .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(FORWARD, axis.normalize()))
+      .translate(mid.x, mid.y, mid.z);
+  }
   for (const eye of eyes) {
     const side = Math.sign(eye.x);
-    const shell = new THREE.Mesh(lens, glass);
-    shell.position.copy(eye).add(new THREE.Vector3(side * 0.003, 0.001, 0.025));
-    shell.rotation.y = side * 0.26;
-    shell.renderOrder = 3;
-    const rim = new THREE.Mesh(top, frame);
-    rim.position.copy(shell.position).addScaledVector(UP, 0.017);
-    rim.rotation.copy(shell.rotation);
-    const temple = new THREE.Mesh(arm, frame);
-    temple.position.copy(rim.position).add(new THREE.Vector3(side * 0.025, -0.001, -0.055));
-    temple.rotation.y = -side * 0.21;
-    glasses.add(shell, rim, temple);
+    const x = eye.x + side * 0.003, y = eye.y + 0.001, z = eye.z + 0.025;
+    lenses.push(new RoundedBoxGeometry(0.053, 0.036, 0.005, 2, 0.0024)
+      .rotateY(side * 0.26).translate(x, y, z));
+    rims.push(new THREE.BoxGeometry(0.053, 0.004, 0.007).rotateY(side * 0.26).translate(x, y + 0.017, z));
+    // Wrap the clear side shield around the temple, then taper the arm
+    // toward the ear. A single straight bar would disappear into the cheek.
+    const corner = new THREE.Vector3(x + side * 0.025, y + 0.017, z - 0.007);
+    const hinge = new THREE.Vector3(center.x + side * 0.078, y + 0.011, eye.z - 0.025);
+    const ear = new THREE.Vector3(center.x + side * 0.091, y + 0.003, eye.z - 0.096);
+    rims.push(segment(corner, hinge, 0.006, 0.008), segment(hinge, ear, 0.005, 0.007));
+    corner.y -= 0.017;
+    hinge.y -= 0.012;
+    lenses.push(segment(corner, hinge, 0.0025, 0.027).toNonIndexed());
   }
+  const shell = new THREE.Mesh(mergeGeometries(lenses), glass);
+  shell.renderOrder = 3;
+  glasses.add(shell, new THREE.Mesh(mergeGeometries(rims), frame));
   return glasses;
 }
 
@@ -243,6 +331,13 @@ function axisStretch(matrix, { x, y, z }, ratio) {
 
 function fingerJoints(joints, side, palmNormal) {
   const fingers = [];
+  // Oppose the other fingers around a pistol grip instead of extending
+  // the thumb straight through the top of the handle.
+  const thumb = joints.get(`${side} Finger0`);
+  if (thumb) {
+    const axis = new THREE.Vector3(0, side === 'R' ? -0.96 : 0.96, 0.28);
+    fingers.push({ node: thumb, axis, rest: thumb.quaternion.clone(), angle: 0.72, thumb: true });
+  }
   for (const index of [1, 2, 3, 4]) {
     const prefix = `${side} Finger${index}`;
     const nodes = [joints.get(prefix), joints.get(prefix + '1'), joints.get(prefix + '2')];

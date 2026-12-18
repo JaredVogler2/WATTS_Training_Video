@@ -61,13 +61,25 @@ export function buildWalk(from, to) {
   const pts = names.map((n) => ({ x: NODES[n].x, z: NODES[n].z }));
   const legs = [];
   for (let i = 0; i < names.length - 1; i++) legs.push(isStairs(names[i], names[i + 1]));
+  // At the kiosk, step back from the keyboard before rounding its end.
+  // Map the curved floor path to the original edge's study distance so
+  // travel time, step count and the sound of each landing stay synchronized.
+  const pastKiosk = (from === 'kiosk' && to === 'crib') || (from === 'crib' && to === 'kiosk');
+  if (pastKiosk) {
+    const { x, z } = NODES.kiosk;
+    const around = [{ x: x + 0.23, z: z - 0.83 }, { x: x - 0.66, z: z - 1.09 }];
+    pts.splice(1, 0, ...(from === 'kiosk' ? around : around.reverse()));
+    legs.push(false, false);
+  }
   const poly = filletCorners(pts, legs, 0.55);
+  const scale = pastKiosk ? Math.hypot(NODES.crib.x - NODES.kiosk.x, NODES.crib.z - NODES.kiosk.z) /
+    poly.slice(1).reduce((d, p, i) => d + Math.hypot(p.x - poly[i].x, p.z - poly[i].z), 0) : 1;
   let length = 0;
   let natural = 0;
   let phase = 0;
   const cum = [{ s: 0, tn: 0, ph: 0 }];
   for (let i = 1; i < poly.length; i++) {
-    const seg = Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z);
+    const seg = scale * Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z);
     length += seg;
     natural += seg / (poly[i].stairs ? STAIR_SPEED : WALK_SPEED);
     phase += seg / (poly[i].stairs ? STAIR_STRIDE : STRIDE);

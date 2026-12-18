@@ -173,12 +173,15 @@ export function renderPlayer(root, tl, opts = {}) {
   function rebuild() {
     // The study clock keeps running while the scene is rebuilt: a test in progress must not lose
     // the rebuild time (the clock follows the wall clock, not the renderer).
-    const camMode = r ? r.director.mode : 'director';
+    const previous = r?.director;
     if (r) r.dispose();
     const fresh = h('canvas', { 'aria-label': `3D animation: ${tl.title}` });
     canvasEl.replaceWith(fresh);
     canvasEl = fresh;
-    if (createRenderer()) setCam(camMode === 'follow' ? 'free' : camMode);
+    if (createRenderer() && previous) {
+      r.director.restoreView(previous);
+      syncCam();
+    }
   }
   const ro = new ResizeObserver(() => resize());
   ro.observe(stage);

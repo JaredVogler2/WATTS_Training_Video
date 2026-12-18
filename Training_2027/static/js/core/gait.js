@@ -13,7 +13,10 @@ const TOE = 0.204;
 
 function heading(w, distance, turn) {
   const yaw = yawToward(pointAt(w, distance - 0.24), pointAt(w, distance + 0.38));
-  return yaw + turn * smooth(1 - (w.length - distance) / 1.16);
+  // Spread a large final pivot over more than one stride. Reserve room for
+  // the departing step on short routes between neighboring workstations.
+  const arc = Math.min(0.85 * w.length, Math.max(1.16, 0.67 * Math.abs(turn)));
+  return yaw + turn * smooth(1 - (w.length - distance) / arc);
 }
 
 // Evenly divide each level stretch between landings. Anchor the flight to the actual
@@ -127,7 +130,7 @@ function sampleFoot(plan, sign, body) {
   if (age <= PUSH || i >= end) {
     const lift = rise ? smooth((age - 0.25) / (PUSH - 0.25)) : smooth((age - 0.27) / 0.67) / smooth((PUSH - 0.27) / 0.67);
     const pitch = from.strike * (1 - smooth((age + STRIKE) / 0.2)) + push * lift;
-    const yaw = i === 0 ? angleLerp(startYaw, from.pushYaw, smooth(age / PUSH))
+    const yaw = i === 0 ? angleLerp(plan.pivotYaw, from.pushYaw, smooth(age / PUSH))
       : angleLerp(from.landYaw, from.pushYaw, smooth((age + 0.28) / (i === end ? 0.28 : 0.53)));
     return roll(a, yaw, pitch, body.ankle, from.pivot);
   }
@@ -151,7 +154,7 @@ function sampleFoot(plan, sign, body) {
   } else {
     pos.y += (i < 0 || closing ? 0.042 : 0.054) * arc;
   }
-  const yaw = angleLerp(i < 0 ? startYaw : from.pushYaw, closing ? b.yaw : to.landYaw, smooth(u));
+  const yaw = angleLerp(i < 0 ? plan.pivotYaw : from.pushYaw, closing ? b.yaw : to.landYaw, smooth(u));
   // Continue pointing the toe after it leaves the ground, then lead with the heel.
   const curl = Math.min(1, u / 0.55);
   const peak = rise ? 0.07 : 0.115;
@@ -159,12 +162,15 @@ function sampleFoot(plan, sign, body) {
   return roll(pos, yaw, pitch, body.ankle, lerpN(from.pivot, to.pivot, across));
 }
 
-export function sampleGait(seg, tau, body) {
+export function sampleGait(seg, tau, body, lead = 0) {
   const plan = progress(seg, tau);
   const { steps, phase, d, support } = plan;
   const end = steps.length - 1;
   const strength = smooth(Math.min(phase, end - phase) / 0.65);
   const yaw = heading(seg.walk, d, plan.turn);
+  // Start the pivot on the planted boots before pushing off. The ankle
+  // anchors, stride distances and contact phases are independent of yaw.
+  plan.pivotYaw = angleLerp(plan.startYaw, steps[0].yaw, smooth((tau + lead) / (0.5 + lead)));
   const stance = support * Math.cos(Math.PI * phase) * strength;
   const swing = support * Math.sin(Math.PI * phase) * strength;
   const p = madd(pointAt(seg.walk, d), rightOf(yaw), 0.031 * stance);
@@ -178,6 +184,12 @@ export function sampleGait(seg, tau, body) {
   const slope = clamp((height(phase + 1) - height(phase - 1)) / (2 * RISER), -1, 1);
   const y = height(phase - 0.31 * slope);
   const stairs = Math.abs(slope);
+  // Look around corners before turning the shoulders, then check the next
+  // two treads on a flight. Use path distance, including the slower descent.
+  const ahead = heading(seg.walk, Math.min(seg.walk.length, d + 0.48), plan.turn);
+  const lookYaw = angleLerp(yaw, ahead, 0.58);
+  const flight = (height(phase + 2.5) - height(phase - 0.5)) / (2 * RISER);
+  const lookDown = smooth(Math.abs(flight)) * (flight < 0 ? 1.65 : 1.24);
   const { loaded } = plan;
   const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs);
   const feet = {
@@ -185,11 +197,13 @@ export function sampleGait(seg, tau, body) {
     R: sampleFoot(plan, 1, body),
   };
   return {
-    x: p.x, y, z: p.z, yaw, feet, bob,
+    x: p.x, y, z: p.z, yaw, feet, bob, lookYaw, lookDown,
     hipYaw: -0.092 * swing, hipRoll: 0.043 * stance,
     twist: (loaded ? 0.035 : 0.096) * swing,
     lean: 0.04 + strength * (0.038 + slope * 0.061),
     side: -0.024 * stance,
-    swing: swing * (1 - 0.36 * stairs) * (loaded ? 0.73 : 1),
+    // A relaxed forearm lags the shoulder a little, especially under load.
+    swing: support * Math.sin(Math.PI * phase - (loaded ? 0.25 : 0.15)) *
+      strength * (1 - 0.36 * stairs) * (loaded ? 0.73 : 1),
   };
 }
