@@ -61,6 +61,33 @@ const skinLighting = /* glsl */ `
   }
 `;
 
+// Lighting for the skinned characters stays in the existing material pass.
+// A soft shadow under the helmet follows the head even on Low, where there
+// is no shadow map. Warm bounce keeps the eyes and cheeks readable.
+const faceLighting = /* glsl */ `
+  float underBrim = smoothstep(-0.067, 0.035, dot(shop - headCenter, headUp));
+  float edge = 1.0 - max(0.0, dot(normal, normalize(vViewPosition)));
+  reflectedLight.directDiffuse *= 1.0 - 0.34 * underBrim;
+  reflectedLight.indirectDiffuse *= 1.0 - 0.14 * underBrim;
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.14, 0.065, 0.032) * (0.45 + edge);
+  reflectedLight.directSpecular *= 0.67;
+`;
+
+// Cloth catches broad highlights at grazing angles. Attenuate the fill at the
+// collar, under the chin and near the soles. Use the posed joints for distance.
+const uniformLighting = /* glsl */ `
+  vec3 d = shop - headCenter;
+  float shade = smoothstep(0.011, 0.088, dot(d, d));
+  float ground = smoothstep(0.0, 0.29, shop.y - soleHeight);
+  float edge = 1.0 - max(0.0, dot(normal, normalize(vViewPosition)));
+  vec3 skyNormal = normal * mat3(viewMatrix);
+  float sky = smoothstep(-0.48, 0.65, skyNormal.y);
+  reflectedLight.indirectDiffuse *= (0.56 + 0.44 * shade) * (0.52 + 0.48 * ground);
+  reflectedLight.indirectSpecular *= 0.6;
+  reflectedLight.directSpecular *= 0.64;
+  reflectedLight.indirectDiffuse += edge * edge * sky * (0.13 * diffuseColor.rgb + vec3(0.021, 0.029, 0.041));
+`;
+
 // Cached fixture materials use only the static chunk. Keep dynamic uniforms local
 // to this scene so changing graphics quality releases the old actors and maps.
 function installLighting(mat, key, declarations = '', code = '', uniforms = {}) {
@@ -77,12 +104,25 @@ export function lightShop(scene, actors, slabMap, flashlight) {
   const contacts = Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 0, 0));
   const lampOrigin = new THREE.Vector3(), lampAxis = new THREE.Vector4(0, 0, 0, 0);
   const direction = new THREE.Vector3();
+  const uniforms = people.map((c) => ({
+    headCenter: { value: c.headPos },
+    headUp: { value: new THREE.Vector3(0, 1, 0) },
+    soleHeight: { value: 0 },
+  }));
+  const clothing = new Map();
+  people.forEach(({ skin }, i) => skin?.model.traverse((mesh) => {
+    if (mesh.isSkinnedMesh) clothing.set(mesh.material, uniforms[i]);
+  }));
   const materials = new Set();
   scene.traverse((o) => {
     if (o.isMesh && o.material.isMeshStandardMaterial) materials.add(o.material);
   });
   for (const mat of materials) {
-    if (mat.userData.slab && slabMap) {
+    if (clothing.has(mat) && mat.name.endsWith('_head')) {
+      installLighting(mat, 'face', 'uniform vec3 headCenter, headUp;\n', faceLighting, clothing.get(mat));
+    } else if (clothing.has(mat) && mat.name.endsWith('_body')) {
+      installLighting(mat, 'uniform', 'uniform vec3 headCenter; uniform float soleHeight;\n', uniformLighting, clothing.get(mat));
+    } else if (mat.userData.slab && slabMap) {
       installLighting(mat, 'slab', 'uniform sampler2D slabMap;\n', slabLighting, { slabMap: { value: slabMap } });
     } else if (mat.userData.skin) {
       installLighting(mat, 'skin', 'uniform vec4 contacts[9], lampAxis; uniform vec3 lampOrigin;\n', skinLighting, {
@@ -99,7 +139,9 @@ export function lightShop(scene, actors, slabMap, flashlight) {
       direction.set(0, 0, 1).applyQuaternion(flashlight.quaternion);
       lampAxis.set(direction.x, direction.y, direction.z, 1);
     }
-    people.forEach(({ rootPos, hands }, i) => {
+    people.forEach(({ rootPos, hands, b }, i) => {
+      uniforms[i].headUp.value.set(0, 1, 0).applyQuaternion(b.head.quaternion);
+      uniforms[i].soleHeight.value = rootPos.y;
       if (i >= 3) return;
       contacts[i].set(rootPos.x, rootPos.y + 1.2, rootPos.z - 0.09, 0.31);
       for (const [side, offset] of [['L', 3], ['R', 6]]) {

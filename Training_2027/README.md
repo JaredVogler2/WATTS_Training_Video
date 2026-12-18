@@ -17,7 +17,8 @@ time-study elements — in the app, without touching code.
 
 The app is a static web page (Three.js) wrapped in a small Flask app, so it deploys to
 **Posit Connect** like any other Python content. Its libraries, models and textures are bundled
-with the app and loaded from the same host. The browser generates the sound and remaining geometry.
+with the app and loaded from the same host. Viewers need a WebGL 2 browser. Neither the viewer
+nor the Posit Connect server needs Blender. The browser draws the scene and generates the sound.
 
 ## Scenarios
 
@@ -223,7 +224,9 @@ combines real surface textures and textured models with geometry fitted to the t
 The walking planner (`static/js/core/gait.js`) places steps along each timed route and
 on individual stair treads. The pose sampler and footstep sounds share those landing times.
 Carrying a tote or panel shortens the stride. Changing the gait leaves the study clock and
-the actor's arrival time intact. The gait tests check knee motion, boot contact and seeking.
+the actor's arrival time intact. Workers look toward their destination before turning, watch
+the steps on stairs and shift weight while waiting. The gait tests check knee motion, boot
+contact and seeking.
 
 Every frame is a pure function of the study time **t**, so play, pause, seek, scrub, fast-forward
 and rewind always show exactly the same picture for a given time — and the answer-key times come
@@ -232,9 +235,13 @@ from the same data that drives the animation, so they can never drift apart.
 Each tool has a grip point on its handle. While the mechanic works, the sampler aims the tip
 at the current fastener, then solves the arm from the shoulder to the wrist. The glove and
 tool use the same wrist pose. While the mechanic walks or turns, the tool follows the palm.
-The test suite samples every tool at 30 Hz and checks the rendered joints after seeking.
+The hand approaches a tool at its actual resting angle on the shelf, cart or inside the tote.
+During a drill motor test, the support hand moves back from the chuck onto the housing. The
+browser tests check the posed glove against the rotating chuck and check the wrist and elbow
+after jumping between elements. The same study clock drives blinks, eye direction, the
+inspector's flashlight and the tool motors.
 
-[Compare the drill, Hi-Lok wrench, and sealant gun grips at the same study times](docs/screenshots/tool-grips.jpg).
+[View the motor check, drilling, Hi-Lok wrench and sealant gun grips up close](docs/screenshots/tool-grips.jpg).
 
 Skylight patterns stay fixed to the hangar. The floor uses a local shadow map baked from the
 aircraft and fixtures. Moving shadows under boots and on the fuselage, including the QA
@@ -256,7 +263,12 @@ the study clock and the resolution of the on-screen text alone.
 | High | 3,686,400 | 3,072 × 3,072 |
 
 All settings retain textured characters, baked floor shading and hand contact shadows.
-Medium and High add normal maps and clear coat. Run `node scripts/perf.mjs` with the local
+Medium and High add normal maps and clear coat. Levels 1 and 3 also load the detailed Blender
+drill from `static/assets/tools/air-drill.glb` on those settings. Low and the asset fallback use
+a lightweight drill with the same grip, tip length and motor timing. Changing quality preserves
+the study time, camera position and selected person.
+
+Run `node scripts/perf.mjs` with the local
 server running to compare frame costs in software WebGL. Use a physical laptop with hardware
 acceleration to measure real playback speed.
 

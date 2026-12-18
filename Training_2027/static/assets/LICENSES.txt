@@ -60,3 +60,7 @@ GENERATED IN THIS PROJECT
 
 hangar/slab-visibility.webp is a grayscale lighting map of the training cell.
 scripts/bake-floor.mjs generates it from the aircraft, stations and CC0 fixture models above.
+
+tools/air-drill.glb is the original AT1402 pneumatic drill authored for this
+project in Blender. The housing and rotating spindle have separate nodes and
+share one material with baked surface textures and vertex shading.

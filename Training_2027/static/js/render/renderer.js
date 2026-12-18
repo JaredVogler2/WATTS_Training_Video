@@ -9,7 +9,8 @@ import { buildFactory } from './factory.js';
 import { buildActorContactShadows, buildFloorDecals } from './decals.js';
 import { buildAircraft, buildWorkpieceBase } from './aircraft.js';
 import { buildWorkStand, buildKiosk, buildCrib, buildBench, buildPanelRack, buildQADesk, buildNeighborJob } from './fixtures.js';
-import { buildTool } from './tools.js';
+import { buildTool, createDrillSpin } from './tools.js';
+import { buildHandling, placeTool } from './handling.js';
 import { Character } from './character.js';
 import { Workpiece } from './workpiece.js';
 import { KioskScreen, QAScreen } from './screens.js';
@@ -29,15 +30,15 @@ const SHADOW_SPAN = 24;
 
 // Tote coordinates relative to the carry bar. Roll large grips onto their sides
 // and tilt the long nozzle up out of the bin instead of through its end wall.
-const TOTE_POSES = {
-  drill: [-0.106, -0.158, 0.058, 0, Math.PI / 2, Math.PI / 2],
-  driver: [-0.101, -0.158, 0.073, 0, Math.PI / 2, Math.PI / 2],
-  sealgun: [-0.043, -0.018, 0.102, -0.8, Math.PI / 2, Math.PI / 2],
-  bitcase: [0.105, -0.181, -0.067],
-  hikit: [0.104, -0.089, -0.07],
-  boltkit: [0.104, -0.151, -0.07],
-  wrench: [-0.185, -0.1, -0.073, 0, Math.PI / 2, 0],
-  cutter: [-0.189, -0.066, -0.034, 0, Math.PI / 2, 0],
+export const TOTE_POSES = {
+  drill: [0.106, -0.158, 0.058, 0, -Math.PI / 2, -Math.PI / 2],
+  driver: [0.101, -0.158, 0.073, 0, -Math.PI / 2, -Math.PI / 2],
+  sealgun: [0.043, -0.018, 0.098, -0.8, -Math.PI / 2, -Math.PI / 2],
+  bitcase: [-0.105, -0.181, -0.067],
+  hikit: [-0.104, -0.089, -0.07],
+  boltkit: [-0.104, -0.151, -0.07],
+  wrench: [0.044, -0.062, -0.102, 0, Math.PI / 2, 0],
+  cutter: [0.186, -0.066, 0.09, 0, -Math.PI / 2, -Math.PI / 2],
 };
 
 /** A compact, local reflection probe for the hangar's strip lights and large glazed openings. */
@@ -106,7 +107,8 @@ export class SceneRenderer {
    * own first-use work also happens now.
    */
   async prepare() {
-    const assets = await loadSceneAssets(Object.keys(this.tl.actors), this.qualityName);
+    const includeDrill = Object.values(this.tl.props).some((p) => p.kind === 'drill');
+    const assets = await loadSceneAssets(Object.keys(this.tl.actors), this.qualityName, includeDrill);
     if (this.disposed) return;
     const buildStart = performance.now();
     this.build(assets);
@@ -210,7 +212,7 @@ export class SceneRenderer {
     // Tools / handled items
     this.tools = {};
     for (const [id, p] of Object.entries(this.tl.props)) {
-      const model = buildTool(p.kind);
+      const model = buildTool(p.kind, assets.drill);
       const mesh = mergeStatic(model);
       mesh.name = model.name;
       mesh.userData = model.userData;
@@ -219,6 +221,8 @@ export class SceneRenderer {
     }
     // A tool in the tote uses the tote transform from this same sample.
     this.toolOrder = Object.keys(this.tools).sort((a, b) => Number(b === 'tote') - Number(a === 'tote'));
+    this.spinDrill = createDrillSpin(this.tools.drill, this.tl.loops);
+    this.stageHandling = buildHandling(this.tl, this.tools, TOTE_POSES);
     this.workpiece = new Workpiece(this.tl);
     s.add(this.workpiece.group);
     this.slabMap = assets.slab;
@@ -260,8 +264,10 @@ export class SceneRenderer {
       }
       for (const [id, c] of Object.entries(this.characters)) {
         const s = samplePose(this.tl, id, t);
+        this.stageHandling(s, id, t);
         samples[id] = s;
         c.update(s, held[id]);
+        c.skin?.expression(t, s, c.b.head.quaternion, id);
       }
       this.samples = samples;
       this.footShadows.update(samples);
@@ -282,28 +288,22 @@ export class SceneRenderer {
   }
 
   updateTools(t, props) {
+    this.spinDrill?.(t);
     const tl = this.tl;
     for (const id of this.toolOrder) {
       const mesh = this.tools[id];
       const st = props[id];
       mesh.visible = true;
-      const rest = mesh.userData.rest || { y: 0 };
       if (!st || st.mode === 'pouch' || st.mode === 'hidden') { mesh.visible = false; continue; }
       if (st.mode === 'at') {
-        mesh.position.copy(st.pos);
-        if (st.pos === FIX.shadow[id]) {
-          mesh.rotation.set(0, 0, id === 'wrench' ? 0 : Math.PI / 2);
-        } else {
-          mesh.position.y += rest.y;
-          mesh.rotation.set(rest.rx || 0, st.rotY || 0, rest.rz || 0, 'YXZ');
-        }
+        placeTool(mesh, id, st);
       } else if (st.mode === 'hand') {
         const c = this.characters[st.actor];
         const h = c.hands[st.hand];
         const s = this.samples[st.actor];
         if (id === 'tote') {
           mesh.position.copy(h.pos).add(new THREE.Vector3(0, -0.01, 0));
-          mesh.rotation.set(0, s.yaw + Math.PI / 2, 0);
+          mesh.rotation.set(0, s.toteYaw ?? s.yaw + Math.PI / 2, 0);
         } else if (mesh.name === 'tool:tablet') {
           // Screen (+Y) faces the holder's head; the long edge points up.
           const n = c.headPos.clone().sub(h.pos).normalize();

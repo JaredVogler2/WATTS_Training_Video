@@ -49,9 +49,23 @@ test('review mode labels the current element and jumps from the list', async ({ 
   await page.goto('./#/play/level-1?mode=review');
   await page.waitForFunction(() => window.__player && window.__player.renderer && window.__player.renderer.ready);
   await page.evaluate(() => window.__player.seek(95));
+  await page.waitForFunction(() => window.__player.renderer.lastFrame.t === 95);
+  // A paused review should not keep submitting the same expensive frame.
+  const paused = await page.evaluate(async () => {
+    const r = window.__player.renderer;
+    const frame = r.renderer.info.render.frame;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return r.renderer.info.render.frame === frame;
+  });
+  expect(paused).toBe(true);
   await expect(page.locator('.caption')).toContainText('Drill 6 holes');
   await expect(page.locator('.caption')).toContainText('Fastener Installation › Drilling Hole');
   await page.locator('.side li').nth(15).locator('button').click();
+  await page.waitForFunction(() => {
+    const { renderer, tl } = window.__player;
+    const { t0, t1 } = tl.elements[15];
+    return renderer.lastFrame.t >= t0 && renderer.lastFrame.t < t1;
+  });
   await expect(page.locator('.caption')).toContainText('sealant cure');
   await expect(page.locator('.cure-card')).toBeVisible();
   // Free camera takes over on drag; Auto hands control back.
@@ -63,6 +77,69 @@ test('review mode labels the current element and jumps from the list', async ({ 
   await expect(page.locator('.cam-note')).toBeVisible();
   await page.locator('.cam-note button').click();
   await expect(page.locator('.cam-note')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('tool contact and facial motion follow review seeks and a graphics change keeps the camera', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.goto('./#/play/level-1?mode=review');
+  await page.waitForFunction(() => window.__player?.renderer?.ready);
+  const checks = await page.evaluate(() => {
+    const { renderer: r, tl } = window.__player;
+    const red = r.characters.red.skin;
+    const drill = r.tools.drill;
+    const spindle = drill.getObjectByName('AT1402_spindle');
+    const face = red.face[0];
+    const sample = (t) => {
+      r.setTime(t);
+      return [spindle.rotation.z, ...drill.quaternion.toArray(), ...face.eye.quaternion.toArray(),
+        ...face.upper.node.position.toArray()];
+    };
+    const before = sample(94);
+    const away = sample(1.9);
+    const after = sample(94);
+
+    // Inspect the actual deformed glove, including every weighted fingertip.
+    // The chuck starts at 0.15125 m from the housing origin along local +Z.
+    const glove = [];
+    red.model.traverse((mesh) => {
+      if (!mesh.isSkinnedMesh) return;
+      const left = mesh.skeleton.bones.map((bone) => /L_(Finger\d+|Hand)$/.test(bone.name));
+      const index = mesh.geometry.attributes.skinIndex;
+      for (let i = 0; i < index.count; i++) {
+        if ([index.getX(i), index.getY(i), index.getZ(i), index.getW(i)].some((j) => left[j])) glove.push([mesh, i]);
+      }
+    });
+    const runs = tl.loops.filter(({ kind }) => kind === 'drill' || kind === 'drill-test');
+    const point = drill.position.clone();
+    let clearance = Infinity;
+    for (const { t0, t1 } of runs) {
+      r.setTime((t0 + t1) / 2);
+      red.model.updateMatrixWorld(true);
+      for (const [mesh, i] of glove) {
+        point.fromBufferAttribute(mesh.geometry.attributes.position, i);
+        mesh.localToWorld(mesh.applyBoneTransform(i, point));
+        clearance = Math.min(clearance, 0.15125 - drill.worldToLocal(point).z);
+      }
+    }
+    return { before, away, after, vertices: glove.length, count: runs.length, clearance };
+  });
+  expect(checks.count).toBeGreaterThan(1);
+  expect(checks.vertices).toBeGreaterThan(0);
+  expect(checks.clearance).toBeGreaterThan(0);
+  expect(checks.before).toEqual(checks.after);
+  expect(checks.before.slice(-3)).not.toEqual(checks.away.slice(-3));
+
+  await page.evaluate(() => window.__player.seek(94));
+  await page.waitForFunction(() => window.__player.renderer.lastFrame.t === 94);
+  await page.getByLabel('Follow a person').selectOption('red');
+  await page.getByLabel('Graphics quality').selectOption('low');
+  await page.waitForFunction(() => {
+    const r = window.__player.renderer;
+    return r.qualityName === 'low' && r.ready && r.lastFrame.t === 94;
+  });
+  expect(await page.evaluate(() => window.__player.renderer.director.followId)).toBe('red');
+  await expect(page.locator('.caption')).toContainText('Drill 6 holes');
   expect(errors).toEqual([]);
 });
 
@@ -133,6 +210,7 @@ test('every scenario plays end to end on Low graphics at phone size', async ({ p
       return [renderer.qualityName, loaded, Object.keys(tl.actors).length];
     });
     expect(quality).toBe('low');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/air-drill.glb')))).toBe(false);
     expect(loaded).toBe(expected);
     // Nonsequential seeks exercise the actual glTF joints and the batched tool
     // transforms. The unit sweep checks the full motion independent of WebGL.

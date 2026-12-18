@@ -114,17 +114,51 @@ function motor(g, driver) {
   g.userData.rest = { y: 0.034, rz: Math.PI / 2 };
 }
 
-function drill() {
+function drill(asset) {
   const g = new THREE.Group();
+  const spindle = 'AT1402_spindle';
+  if (asset?.getObjectByName(spindle)?.isMesh && asset.getObjectByName('AT1402')?.isMesh) {
+    const model = asset.clone();
+    model.traverse((node) => {
+      if (!node.isMesh) return;
+      node.userData.keep = true; // Preserve the pivot, indices and baked vertex colors in mergeStatic.
+      node.userData.spindle = node.name === spindle;
+      node.castShadow = node.receiveShadow = true;
+    });
+    g.add(model);
+    g.userData.rest = { y: 0.034, rz: Math.PI / 2 };
+    return g;
+  }
   motor(g, false);
-  add(g, cylZ(0.021, 0.019, 0.039, 20), MAT.darkSteel(), 0, 0, 0.146);
-  add(g, gripSleeve(0.023, 0.03, 6), MAT.darkSteel(), 0, 0, 0.145);
-  add(g, cylZ(0.0195, 0.008, 0.016, 16), MAT.chrome(), 0, 0, 0.173);
-  add(g, drillBit(), std('#636b71', { metalness: 0.82, roughness: 0.28 }), 0, 0, 0.21);
+  const chuck = mergeGeometries([
+    cylZ(0.021, 0.019, 0.039, 20).translate(0, 0, 0.146),
+    gripSleeve(0.023, 0.03, 6).translate(0, 0, 0.145),
+  ]);
+  const moving = [
+    add(g, chuck, MAT.darkSteel()),
+    add(g, cylZ(0.0195, 0.008, 0.016, 16), MAT.chrome(), 0, 0, 0.173),
+    add(g, drillBit(), std('#636b71', { metalness: 0.82, roughness: 0.28 }), 0, 0, 0.21),
+  ];
+  for (const node of moving) node.userData.keep = node.userData.spindle = true;
   // Short air fitting anchored to the heel.
   add(g, cylZ(0.011, 0.011, 0.012, 6), MAT.aluminum(), 0, -0.132, -0.049, Math.PI / 2);
   add(g, cylZ(0.007, 0.0065, 0.012), MAT.chrome(), 0, -0.144, -0.049, Math.PI / 2);
   return g;
+}
+
+/** Integrate motor time from the study clock so seeks and replays land at the same angle. */
+export function createDrillSpin(drill, loops) {
+  if (!drill) return null;
+  const parts = [];
+  drill.traverse((node) => { if (node.userData.spindle) parts.push(node); });
+  const runs = loops.filter(({ kind }) => kind === 'drill' || kind === 'drill-test')
+    .map(({ t0, t1, kind }) => ({ t0, t1, rps: kind === 'drill-test' ? 26.5 : 22.2 }));
+  return (t) => {
+    let turns = 0;
+    for (const { t0, t1, rps } of runs) turns += Math.max(0, Math.min(t, t1) - t0) * rps;
+    const angle = (turns % 1) * 2 * Math.PI;
+    for (const part of parts) part.rotation.z = angle;
+  };
 }
 
 function driver() {
@@ -319,10 +353,10 @@ export function handleOffset(kind) {
   return HANDLES[kind] && new THREE.Vector3(0, ...HANDLES[kind]).multiplyScalar(scaleFor(kind));
 }
 
-export function buildTool(kind) {
+export function buildTool(kind, drillAsset) {
   const fn = BUILDERS[kind];
   if (!fn) throw new Error(`No mesh for tool ${kind}`);
-  const g = fn();
+  const g = kind === 'drill' ? drill(drillAsset) : fn();
   g.name = `tool:${kind}`;
   // Hand tools are drawn ~25% oversize so they read clearly at training-video distances.
   g.scale.setScalar(scaleFor(kind));
