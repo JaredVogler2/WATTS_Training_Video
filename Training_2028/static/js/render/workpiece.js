@@ -118,16 +118,6 @@ export class Workpiece {
       item.seal = mk(sealGeo, this.sealMat, false);
       return item;
     });
-    // Swarf (drill chips): one small point cloud reused for whichever hole is being drilled.
-    const n = 40;
-    this.chipSeeds = Array.from({ length: n }, (_, k) => [Math.sin(k * 12.9898) * 43758.5453 % 1, Math.sin(k * 78.233) * 12543.1 % 1, Math.sin(k * 3.1) * 9154.7 % 1].map((v) => Math.abs(v)));
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-    this.chips = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#d8dde3', size: 0.006, sizeAttenuation: true, transparent: true, opacity: 0.95 }));
-    this.chips.frustumCulled = false;
-    this.chips.visible = false;
-    this.group.add(this.chips);
-
     // QA tags: accept/final (green) near the end of the work; reject (red) at the bad hole.
     this.tags = tl.tags.map((tag, k) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.05), inspectionTag(tag.kind));
@@ -155,8 +145,6 @@ export class Workpiece {
     const cured = cure ? clamp01((t - cure.t0) / (cure.t1 - cure.t0)) : 0;
     this.sealMat.roughness = 0.12 + cured * 0.68;
     this.sealMat.color.setRGB(0.49 - cured * 0.06, 0.465 - cured * 0.05, 0.41 - cured * 0.05);
-    let chipsAt = null;
-    let chipU = 0;
     for (const it of this.items) {
       const s = it.state;
       // Hole
@@ -167,8 +155,6 @@ export class Workpiece {
       if (it.pilot) it.pilot.visible = !holeOn;
       const r = 0.0095 * (0.2 + 0.8 * dp) + 0.0025 * rp;
       it.hole.scale.setScalar(Math.max(0.0005, r));
-      if (s.drill && t > s.drill[0] && t < s.drill[1]) { chipsAt = it; chipU = dp; }
-      if (s.ream && t > s.ream[0] && t < s.ream[1]) { chipsAt = it; chipU = rp; }
 
       // Fastener (first install, possibly bad, possibly removed; then the oversize replacement)
       const removed = s.remove && t >= s.remove[1];
@@ -212,23 +198,6 @@ export class Workpiece {
         it.seal.scale.set(g, g, g * 0.75);
         it.seal.position.copy(it.base).addScaledVector(it.n, -0.001);
       }
-    }
-    // Swarf
-    this.chips.visible = !!chipsAt;
-    if (chipsAt) {
-      const pos = this.chips.geometry.attributes.position;
-      const tc = t * 3;
-      for (let k = 0; k < this.chipSeeds.length; k++) {
-        const [a, b, c] = this.chipSeeds[k];
-        const life = (tc + a) % 1;
-        const spread = 0.02 + life * 0.09;
-        const x = chipsAt.base.x + (b - 0.5) * spread * 1.6;
-        const y = chipsAt.base.y - life * life * 0.12 + (c - 0.5) * 0.01;
-        const z = chipsAt.base.z + chipsAt.n.z * (0.01 + life * 0.05) + (c - 0.5) * spread;
-        pos.setXYZ(k, x, y, z);
-      }
-      pos.needsUpdate = true;
-      this.chips.material.opacity = 0.9 * Math.sin(Math.PI * Math.min(1, chipU * 1.05));
     }
     for (const tg of this.tags) tg.mesh.visible = t >= tg.tag.t && t < tg.until;
   }

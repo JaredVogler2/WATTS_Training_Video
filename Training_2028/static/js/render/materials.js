@@ -121,29 +121,6 @@ export function hazardTexture() {
   return tex(c, { repeat: [1, 1] });
 }
 
-/** Fuselage skin: soft white paint with panel seams and a row of windows (u along x, v around). */
-export function fuselageTexture() {
-  const [c, g] = canvas(2048, 1024);
-  g.fillStyle = '#eef0f2';
-  g.fillRect(0, 0, 2048, 1024);
-  // belly fade
-  const grd = g.createLinearGradient(0, 0, 0, 1024);
-  grd.addColorStop(0, 'rgba(160,170,180,0.28)');
-  grd.addColorStop(0.3, 'rgba(255,255,255,0)');
-  grd.addColorStop(0.7, 'rgba(255,255,255,0)');
-  grd.addColorStop(1, 'rgba(160,170,180,0.28)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 2048, 1024);
-  g.strokeStyle = 'rgba(110,120,130,0.35)';
-  g.lineWidth = 2;
-  for (let x = 0; x <= 2048; x += 128) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 1024); g.stroke(); }
-  for (const y of [180, 330, 512, 694, 844]) { g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); }
-  // rivet rows
-  g.fillStyle = 'rgba(120,125,135,0.35)';
-  for (let x = 0; x < 2048; x += 128) for (let y = 0; y < 1024; y += 9) g.fillRect(x + 3, y, 2, 2);
-  return tex(c, { repeat: [1, 1] });
-}
-
 // Worn powder coat. UVs follow each round tube so chips wrap with the rail.
 export function railPaint() {
   const [c, g] = canvas(256, 512);
@@ -218,20 +195,95 @@ export function shadowBoardTexture() {
   return tex(c);
 }
 
-/** Simple signage texture (text on a colored plate). */
+/** Fit real glyph bounds, including fallback fonts, inside the plate. */
 export function signTexture(lines, { bg = '#0033A0', fg = '#ffffff', w = 512, h = 160, font = 'bold 54px' } = {}) {
   const [c, g] = canvas(w, h);
   g.fillStyle = bg;
   g.fillRect(0, 0, w, h);
   g.fillStyle = fg;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
   const list = Array.isArray(lines) ? lines : [lines];
-  list.forEach((ln, i) => {
-    g.font = `${i === 0 ? font : '30px'} Segoe UI, Arial, sans-serif`;
-    g.fillText(ln, w / 2, h / 2 + (i - (list.length - 1) / 2) * (i === 0 ? 58 : 40));
+  const rows = list.map((line, i) => {
+    const face = i ? 'bold 54px' : font;
+    const family = 'Arial, "Liberation Sans", sans-serif';
+    g.font = face + ' ' + family;
+    const m = g.measureText(line);
+    const width = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+    const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const scale = Math.min(1, w * 0.89 / width, h * (list.length === 1 ? 0.64 : 0.36) / height);
+    return { line, font: g.font, width, height: height * scale, scale, m };
   });
+  const gap = h * 0.14;
+  let y = (h - rows.reduce((sum, r) => sum + r.height, 0) - gap * (rows.length - 1)) / 2;
+  for (const r of rows) {
+    g.save();
+    g.translate((w - r.width * r.scale) / 2, y);
+    g.scale(r.scale, r.scale);
+    g.font = r.font;
+    g.fillText(r.line, r.m.actualBoundingBoxLeft, r.m.actualBoundingBoxAscent);
+    g.restore();
+    y += r.height + gap;
+  }
+  const t = tex(c, { aniso: 16 });
+  t.name = list.join(' / ');
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// A paint-pen signature on the rear face of the crib.
+// Hand-drawn strokes keep the same lettering on every classroom computer.
+export function cribGraffiti() {
+  const [c, g] = canvas(1024, 448);
+  const text = 'Jared Vogler wuz here 12/7/2026';
+  const glyphs = {
+    J: 'M2 1 L10 0 M8 1 Q9 22 1 13',
+    a: 'M9 6 C2 2 -2 19 3 15 L9 7 L9 16',
+    r: 'M1 6 L1 16 Q5 4 9 6',
+    e: 'M1 12 Q13 8 7 5 C0 4 -3 22 10 14',
+    d: 'M9 8 C5 0 -4 18 4 15 Q9 12 10 0 L9 16',
+    V: 'M0 1 L4 16 L11 0',
+    o: 'M5 5 C-1 5 -1 17 5 16 C11 15 11 4 5 5',
+    g: 'M9 7 C1 0 -3 20 4 15 L9 7 Q10 27 0 20',
+    l: 'M3 1 Q0 19 7 15',
+    w: 'M0 6 L2 16 L6 9 L8 16 L12 6',
+    u: 'M1 6 Q0 24 9 7 L9 16',
+    z: 'M1 7 L10 6 L1 16 L11 15',
+    h: 'M2 0 L1 16 Q9 -2 9 16',
+    0: 'M6 1 C-1 1 -1 17 5 16 C12 16 11 1 6 1',
+    1: 'M1 5 L6 1 L6 16',
+    2: 'M1 5 C5 -5 18 1 1 16 L11 15',
+    6: 'M9 1 C-2 8 -1 17 6 16 C13 14 10 5 2 10',
+    7: 'M1 2 L11 1 L4 16',
+    '/': 'M10 0 L1 18',
+  };
+  function write(str, x, y, scale, color) {
+    g.save();
+    g.translate(x, y);
+    g.transform(scale, -0.045*scale, -0.16*scale, scale, 0, 0);
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = color;
+    g.lineWidth = 1.9;
+    [...str].forEach((char, i) => {
+      if (char !== ' ') {
+        g.save();
+        g.rotate(Math.sin(i * 2.1) * 0.06);
+        g.stroke(new Path2D(glyphs[char]));
+        g.restore();
+      }
+      g.translate(char === ' ' ? 9 : 13, Math.sin(i*4) * 0.9);
+    });
+    g.restore();
+  }
+  const [name, rest] = text.split(' wuz ');
+  write(name, 66, 68, 6.05, '#22203c');
+  write('wuz ' + rest, 67, 254, 4.04, '#112338');
+  g.strokeStyle = '#8c3321';
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(228, 392);
+  g.quadraticCurveTo(457, 350, 948, 354);
+  g.stroke();
   const t = tex(c);
+  t.name = text;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }

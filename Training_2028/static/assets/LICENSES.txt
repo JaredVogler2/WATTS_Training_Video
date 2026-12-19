@@ -1,10 +1,11 @@
-WATTS TRAINING 2027 GRAPHICS ASSETS
+WATTS TRAINING 2028 GRAPHICS ASSETS
 
 MICROSOFT ROCKETBOX (MIT)
 
 The three aircraft shop avatars are adapted from the Microsoft Rocketbox library.
 The project resizes and recolors their textures, adds QA lettering, and drives the
-exported meshes and rigs with its own training poses.
+exported meshes and rigs with its own training poses. The 2028 models omit
+the construction tools and holsters from the red and orange mechanics’ belts.
 
 actors/red.glb: Construction_Male_06
 actors/orange.glb: Construction_Male_03

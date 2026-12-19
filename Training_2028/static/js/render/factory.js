@@ -268,16 +268,17 @@ export function buildFactory(quality, surfaces = {}) {
     g.add(rail);
   }
 
-  // Wall signage.
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3), new THREE.MeshStandardMaterial({
-    map: signTexture(['TIME STUDY TRAINING CELL', 'Work Analysis · Tracking · Time Standards'], { w: 1024, h: 220, font: 'bold 84px' }), roughness: 0.6,
+  // Center each sign in a clear bay, in front of the uprights and above
+  // the conduit. Use a bold subtitle with a separate baseline.
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.75), new THREE.MeshBasicMaterial({
+    map: signTexture(['TIME STUDY TRAINING CELL', 'Work Analysis · Tracking · Time Standards'], { w: 1536, h: 384, font: 'bold 112px' }), fog: false,
   }));
-  sign.position.set(-14, 11.5, H.z0 + 0.12);
+  sign.position.set(-18, 10.2, H.z0 + 0.83);
   g.add(sign);
-  const safety = new THREE.Mesh(new THREE.PlaneGeometry(7, 2), new THREE.MeshStandardMaterial({
-    map: signTexture(['SAFETY GLASSES REQUIRED', 'Hearing protection near drilling'], { bg: '#1A7A4A', w: 1024, h: 290, font: 'bold 80px' }), roughness: 0.6,
+  const safety = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 2.95), new THREE.MeshBasicMaterial({
+    map: signTexture(['SAFETY GLASSES REQUIRED', 'Hearing protection near drilling'], { bg: '#12603d', w: 1536, h: 416, font: 'bold 112px' }), fog: false,
   }));
-  safety.position.set(H.x0 + 0.14, 6, 8);
+  safety.position.set(H.x0 + 0.83, 9.2, 4);
   safety.rotation.y = Math.PI / 2;
   g.add(safety);
 

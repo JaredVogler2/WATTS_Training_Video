@@ -83,3 +83,22 @@ test('rebuilding the renderer preserves Auto zoom, Free and Follow framing', () 
     }
   }
 });
+
+test('the whole kiosk and crib signs stay in view during their operations', () => {
+  const tl = getTimeline('level-1');
+  for (const aspect of [16 / 9, 1.1, 0.9]) {
+    const d = director(tl, aspect);
+    for (const [t, x, y, z, w, h] of [
+      [10, -22.469, 2.05, 9.4, 0.90, 0.24],
+      [29, -27.42, 2.45, 7.6, 1.60, 0.36],
+      [36, -27.42, 2.45, 7.6, 1.60, 0.36],
+    ]) {
+      d.update(t);
+      d.camera.updateMatrixWorld();
+      for (const i of [-0.5, 0.5]) for (const j of [-0.5, 0.5]) {
+        const p = new Vector3(x, y + i*h, z + j*w).project(d.camera);
+        assert.ok(Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && Math.abs(p.z) < 1);
+      }
+    }
+  }
+});

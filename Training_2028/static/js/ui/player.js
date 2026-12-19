@@ -120,8 +120,16 @@ export function renderPlayer(root, tl, opts = {}) {
   followSel.style.color = '#dfe7f3';
   const prevBtn = btn('prev', 'Previous element', () => jumpElement(-1));
   const nextBtn = btn('next', 'Next element', () => jumpElement(1));
+  const noseBtn = h('button', {
+    class: 'pbtn', type: 'button', text: '787 nose', title: 'Inspect the 787-9 windshield in free camera',
+    onclick: () => {
+      if (!r?.director || !r.ready) return;
+      setCam('free');
+      r.director.preset('nose', clock.now());
+    },
+  });
   const cameraTools = h('div', { class: 'camera-tools' },
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }, h('span', { class: 'pbtn hide-sm', 'aria-hidden': 'true' }, icon('cam')), camAuto, camFree, followSel),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }, h('span', { class: 'pbtn hide-sm', 'aria-hidden': 'true' }, icon('cam')), camAuto, camFree, followSel, noseBtn),
     btn('zoomIn', 'Zoom in (+)', () => r?.director?.dolly(0.8)),
     btn('zoomOut', 'Zoom out (−)', () => r?.director?.dolly(1.25)),
   );
@@ -291,7 +299,7 @@ export function renderPlayer(root, tl, opts = {}) {
     mode = m;
     modeTest.setAttribute('aria-pressed', String(m === 'test'));
     modeReview.setAttribute('aria-pressed', String(m === 'review'));
-    side.hidden = m !== 'review';
+    noseBtn.hidden = side.hidden = m !== 'review';
     prevBtn.hidden = nextBtn.hidden = m !== 'review';
     modePill.textContent = m === 'review' ? 'REVIEW — answers shown' : 'TEST — record your WATTS study';
     modePill.className = `mode-pill ${m}`;

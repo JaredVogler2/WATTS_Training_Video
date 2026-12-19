@@ -1,20 +1,21 @@
 /**
- * Procedural widebody airliner sitting on assembly cradles: fuselage with nose and upswept tail
- * cone, swept wings with raked tips, high-bypass engines, vertical and horizontal tails.
- * Proportions follow a generic 787-class twin; no livery or logos.
+ * Unbranded Boeing 787-9 training model on assembly cradles. Dimensions and
+ * silhouettes adapted from Boeing D6-58333, Rev Q, §2.2.2. The circular
+ * work station is shared with the existing drill and panel contact solver.
  */
 import * as THREE from '../../vendor/three.min.js';
 import { mergeGeometries } from '../../vendor/three.min.js';
-import { std, MAT } from './materials.js';
-import { FUSELAGE, WORKPIECES, fuselageArcPoint } from '../core/layout.js';
+import { addFlyingSurfaces } from './dreamlinerWings.js';
+import { std } from './materials.js';
+import { FUSELAGE, CRADLES, WORKPIECES, fuselageArcPoint } from '../core/layout.js';
 
 const R = FUSELAGE.r;
 const YC = FUSELAGE.yc;
 const X0 = FUSELAGE.xNose;
 const X1 = FUSELAGE.xTail;
 
-/** A 2.4 m tile gives seams, rivets and paint texture sub-centimeter resolution at the
- * station without a giant unique texture for the whole 58 m airframe. */
+/** Painted composite barrels have a continuous finish. Small variations in
+ * the topcoat catch the skylights without a stamped grid of lap joints. */
 function skinFinish(withRelief) {
   const size = 1536;
   function layer(color) {
@@ -25,7 +26,7 @@ function skinFinish(withRelief) {
     ctx.fillRect(0, 0, size, size);
     return ctx;
   }
-  const paint = layer('#d5d9d8');
+  const paint = layer('#e4e8e9');
   const relief = withRelief && layer('#b6b6b6');
   let seed = 417;
   const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -36,53 +37,10 @@ function skinFinish(withRelief) {
     for (const ctx of [paint, relief]) {
       if (!ctx) continue;
       const patch = ctx.createRadialGradient(x, y, 0, x, y, r);
-      patch.addColorStop(0, ctx === paint ? 'rgba(58,74,70,.036)' : 'rgba(40,40,40,.24)');
+      patch.addColorStop(0, ctx === paint ? 'rgba(58,74,70,.012)' : 'rgba(40,40,40,.09)');
       patch.addColorStop(1, 'transparent');
       ctx.fillStyle = patch;
       ctx.fillRect(x - r, y - r, 2*r, 2*r);
-    }
-  }
-  function rivet(x, y, r) {
-    const edge = paint.createLinearGradient(x, y - r, x, y + r);
-    edge.addColorStop(0, '#777e7d');
-    edge.addColorStop(1, '#fcfffd');
-    for (const ctx of [paint, relief]) {
-      if (!ctx) continue;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = ctx === paint ? '#b8bfc1' : '#969696';
-      ctx.fill();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = ctx === paint ? edge : '#545454';
-      ctx.stroke();
-    }
-  }
-  for (let column = 0; column < 4; column++) {
-    const x = 126 + column * size / 4;
-    paint.fillStyle = column % 2 ? 'rgba(255,255,255,.06)' : 'rgba(58,66,67,.024)';
-    paint.fillRect(x, 0, size / 4, size);
-    if (column % 2 === 0) {
-      for (const ctx of [paint, relief]) {
-        if (!ctx) continue;
-        ctx.fillStyle = ctx === paint ? '#8f9799' : '#474747';
-        ctx.fillRect(x, 0, 1.7, size);
-        ctx.fillStyle = '#eef0ee';
-        ctx.fillRect(x + 2, 0, 1.4, size);
-      }
-    }
-    for (let y = 15; y < size; y += 32) {
-      rivet(x + 13, y, 2.45);
-      if (column % 2 === 0) rivet(x - 12, y + 2, 2.55);
-    }
-  }
-  for (let y = 180; y < size; y += 768) {
-    paint.fillStyle = '#969b9a';
-    paint.fillRect(0, y, size, 1.6);
-    paint.fillStyle = '#edece7';
-    paint.fillRect(0, y + 2, size, 1.2);
-    for (let x = 14; x < size; x += 32) {
-      rivet(x, y - 11, 2.2);
-      rivet(x + 1, y + 12, 2.2);
     }
   }
   for (let i = 0; i < 6800; ++i) {
@@ -99,11 +57,16 @@ function skinFinish(withRelief) {
   }
   const map = finish(paint);
   map.colorSpace = THREE.SRGBColorSpace;
-  const props = { map, roughness: 0.26, metalness: 0.13 };
+  const props = { map, roughness: 0.32, metalness: 0.02 };
   if (!withRelief) return new THREE.MeshStandardMaterial(props);
   return new THREE.MeshPhysicalMaterial({
-    ...props, bumpMap: finish(relief), bumpScale: 0.31, clearcoat: 0.54, clearcoatRoughness: 0.15,
+    ...props, bumpMap: finish(relief), bumpScale: 0.06, clearcoat: 0.33, clearcoatRoughness: 0.23,
   });
+}
+
+function flank(x, y) {
+  const { r, yc, width } = fuselageSection(x);
+  return width * Math.sqrt(1 - ((y - yc) / r) ** 2);
 }
 
 function doorFinish() {
@@ -121,6 +84,10 @@ function doorFinish() {
   c.beginPath();
   c.roundRect(9, 9, 238, 430, 22);
   c.stroke();
+  c.fillStyle = '#2a3841';
+  c.beginPath();
+  c.roundRect(104, 120, 48, 64, 23);
+  c.fill();
   c.fillStyle = '#636a68';
   c.beginPath();
   c.roundRect(180, 198, 48, 15, 6);
@@ -136,7 +103,7 @@ function doorFinish() {
   return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.42, metalness: 0.18 });
 }
 
-/** Zinc-rich primer over machined aluminum with a narrow break at the finished edge. */
+/** Training hardware with primer and a narrow break at the finished edge. */
 export function primerFinish(panel = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 1280;
@@ -159,14 +126,14 @@ export function primerFinish(panel = false) {
   c.strokeStyle = 'rgba(217,218,195,0.66)';
   c.lineWidth = panel ? 3 : 2;
   c.strokeRect(2, 2, w - 4, h - 4);
-  // Brushed primer, a bare machined edge and a small industrial ink stamp.
+  // Subtle primer texture and part identification.
   for (let i = 0; i < 6500; i++) {
     c.fillStyle = i % 2 ? 'rgba(46,47,38,.12)' : 'rgba(240,238,218,.24)';
     c.fillRect(i * 77 % w, (i * 433 + Math.floor(i / 35)) % h, 1.5, 1);
   }
   c.fillStyle = '#444c36';
   c.font = 'bold 12px monospace';
-  c.fillText(panel ? 'AL  •  2024-T3' : 'SPLICE   /   AL', 14, 23);
+  c.fillText(panel ? 'PANEL   /   08' : 'SPLICE   /   FWD', 14, 23);
   for (let i = 0; i < 28; ++i) c.fillRect(15 + i*3, 27, 1 + i*11 % 3, 11);
   if (panel) {
     c.strokeStyle = '#626d4b';
@@ -183,38 +150,56 @@ export function primerFinish(panel = false) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map, userData: { skin: true }, roughness: 0.41, metalness: 0.32, ...(panel ? { side: THREE.DoubleSide } : {}) });
+  return new THREE.MeshStandardMaterial({ map, userData: { skin: true }, roughness: 0.41, metalness: 0.08, ...(panel ? { side: THREE.DoubleSide } : {}) });
 }
 
-/** Fuselage radius and center height along x (nose ellipse, constant section, tail cone). */
+// Sections are in metres aft of the nose. Vertical and lateral radii differ
+// on the flight deck. The barrel is circular at all tool contact points.
+const sections = [
+  // station, center offset, vertical radius, half breadth
+  [0, -1.28, 0, 0], [0.1, -1.27, 0.36, 0.36], [0.5, -1.15, 0.80, 0.77],
+  [1, -1.03, 1.12, 1.05], [1.5, -0.90, 1.41, 1.31], [2, -0.75, 1.67, 1.52],
+  [2.5, -0.60, 1.91, 1.70], [3, -0.48, 2.11, 1.87], [3.5, -0.40, 2.27, 2.02],
+  [4, -0.32, 2.41, 2.16], [5, -0.22, 2.61, 2.40], [6, -0.14, 2.74, 2.59],
+  [7, -0.07, 2.83, 2.75], [8, -0.02, 2.88, 2.86], [9, 0, R, R],
+  [46.5, 0, R, R], [48, 0.03, 2.86, 2.81], [51, 0.24, 2.48, 2.35],
+  [55, 0.64, 1.88, 1.70], [59, 1.04, 1.07, 0.94], [62, 1.41, 0.28, 0.24],
+].map(([x, ...values]) => [Math.sqrt(x), ...values]);
+
+// Use a Hermite spline over sqrt(station) to give the tip a rounded tangent.
 export function fuselageSection(x) {
-  const noseLen = 6.5;
-  const tailStart = 11.5;
-  if (x <= X0) return { r: 0.02, yc: YC - 0.55 };
-  if (x < X0 + noseLen) {
-    const u = (x - X0) / noseLen;
-    const r = R * Math.pow(Math.sin((u * Math.PI) / 2), 0.62);
-    return { r: Math.max(0.02, r), yc: YC - 0.55 * Math.pow(1 - u, 1.6) };
+  const s = Math.sqrt(Math.max(0, Math.min(X1, x) - X0));
+  let i = 0;
+  while (i < sections.length - 2 && s > sections[i + 1][0]) i++;
+  const a = sections[i], b = sections[i+1], span = b[0] - a[0];
+  const t = (s - a[0]) / span;
+  function interpolate(k) {
+    const slope = j => (sections[j+1][k] - sections[j][k]) / (sections[j+1][0] - sections[j][0]);
+    const tangent = j => {
+      if (j === 0) return k === 1 ? 0 : slope(0);
+      if (j === sections.length - 1) return slope(j - 1);
+      const p = slope(j - 1), q = slope(j);
+      return p * q > 0 ? 2 * p * q / (p + q) : 0;
+    };
+    return a[k] + (b[k] - a[k]) * t*t*(3-2*t)
+      + span*t*(1-t)*((1-t)*tangent(i) - t*tangent(i+1));
   }
-  if (x <= tailStart) return { r: R, yc: YC };
-  const u = Math.min(1, (x - tailStart) / (X1 - tailStart));
-  const r = R * (1 - 0.86 * Math.pow(u, 1.35));
-  return { r: Math.max(0.12, r), yc: YC + 1.6 * Math.pow(u, 1.6) };
+  return { yc: YC + interpolate(1), r: interpolate(2), width: interpolate(3) };
 }
 
 function fuselageGeometry(withRelief) {
-  const nx = 128;
+  const nx = 164;
   const nt = withRelief ? 96 : 64;
   const pos = [];
   const uv = [];
   const idx = [];
   for (let i = 0; i <= nx; i++) {
     // More rings on the nose to round off the radome.
-    const x = i < 22 ? X0 + 6.5 * (i / 22) ** 1.65 : X0 + 6.5 + (X1 - X0 - 6.5) * (i - 22) / (nx - 22);
-    const { r, yc } = fuselageSection(x);
+    const x = i < 60 ? X0 + 9 * (i / 60) ** 1.7 : X0 + 9 + (X1 - X0 - 9) * (i - 60) / (nx - 60);
+    const { r, yc, width } = fuselageSection(x);
     for (let j = 0; j <= nt; j++) {
       const th = (j / nt) * Math.PI * 2;
-      pos.push(x, yc + r * Math.cos(th), r * Math.sin(th));
+      pos.push(x, yc + r * Math.cos(th), width * Math.sin(th));
       uv.push((x - X0) / (X1 - X0), j / nt);
     }
   }
@@ -229,6 +214,17 @@ function fuselageGeometry(withRelief) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // A single tangent plane at the radome tip. Average the two UV seam normals
+  // so light does not split at the crown of the fuselage.
+  const normal = g.attributes.normal;
+  for (let j = 0; j <= nt; j++) normal.setXYZ(j, -1, 0, 0);
+  for (let i = 1; i <= nx; i++) {
+    const k = i * (nt + 1);
+    const a = new THREE.Vector3().fromBufferAttribute(normal, k);
+    const b = new THREE.Vector3().fromBufferAttribute(normal, k + nt);
+    a.add(b).normalize();
+    for (const j of [k, k + nt]) normal.setXYZ(j, a.x, a.y, a.z);
+  }
   return g;
 }
 
@@ -264,108 +260,6 @@ function windowPane(w, h, depth, radius) {
   return geo;
 }
 
-/** Extruded airfoil surface between spanwise stations. */
-function liftingSurface(stations, { thickness = 0.12, vertical = false } = {}) {
-  const m = 26;
-  const pos = [];
-  const idx = [];
-  const uv = [];
-  const foil = [];
-  for (let k = 0; k <= m; k++) {
-    // cosine spacing round the section: upper surface 0..m/2, lower m/2..m
-    const a = (k / m) * Math.PI * 2;
-    const xc = 0.5 + 0.5 * Math.cos(a); // 1 → 0 → 1
-    const yt = 5 * thickness * (0.2969 * Math.sqrt(xc) - 0.126 * xc - 0.3516 * xc * xc + 0.2843 * xc ** 3 - 0.1036 * xc ** 4);
-    foil.push([1 - xc, (a < Math.PI ? 1 : -1) * yt * (a < Math.PI ? 1 : 0.7)]);
-  }
-  stations.forEach((s, i) => {
-    for (let k = 0; k <= m; k++) {
-      const [fx, fy] = foil[k];
-      const x = s.le + fx * s.chord;
-      const t = fy * s.chord * (s.tScale ?? 1);
-      if (vertical) pos.push(x, s.y, s.z + t);
-      else pos.push(x, s.y + t, s.z);
-      uv.push(fx, i / (stations.length - 1));
-    }
-  });
-  for (let i = 0; i < stations.length - 1; i++) {
-    for (let k = 0; k < m; k++) {
-      const a = i * (m + 1) + k, b = a + m + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function wingStations(side) {
-  const sweep = Math.tan(THREE.MathUtils.degToRad(31));
-  const dihedral = Math.tan(THREE.MathUtils.degToRad(6));
-  const out = [];
-  const zRoot = 1.2;
-  const span = 29.0;
-  for (let i = 0; i <= 14; i++) {
-    const s = i / 14;
-    const z = zRoot + s * span;
-    const kink = Math.min(s, 0.32) / 0.32;
-    const chord = s < 0.32 ? 10.5 - kink * 4.2 : 6.3 - ((s - 0.32) / 0.68) * 4.4;
-    const rake = s > 0.9 ? ((s - 0.9) / 0.1) ** 2 * 2.2 : 0;
-    out.push({ le: -3.4 + (z - zRoot) * sweep + rake, chord: chord - rake * 0.6, y: 2.25 + (z - zRoot) * dihedral, z: side * z, tScale: 1 - s * 0.35 });
-  }
-  return out;
-}
-
-function nacelle() {
-  const g = new THREE.Group();
-  const pts = [];
-  const prof = [[0, 1.1], [0.15, 1.36], [0.6, 1.42], [2.6, 1.38], [4.2, 1.16], [5.4, 0.86], [6.2, 0.62]];
-  for (const [x, r] of prof) pts.push(new THREE.Vector2(r, x));
-  const shell = new THREE.Mesh(new THREE.LatheGeometry(pts, 52), std('#dadfdf', { roughness: 0.32, metalness: 0.15, side: THREE.DoubleSide }));
-  shell.rotation.z = -Math.PI / 2;
-  g.add(shell);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 12, 40), MAT.aluminum());
-  lip.rotation.y = Math.PI / 2;
-  lip.position.x = 0.05;
-  g.add(lip);
-  const fan = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), std('#20262e', { roughness: 0.4, metalness: 0.6 }));
-  fan.rotation.y = -Math.PI / 2;
-  fan.position.x = 0.45;
-  g.add(fan);
-  const bladePositions = [], bladeIndices = [];
-  for (let blade = 0; blade < 22; blade++) {
-    const sweep = blade * Math.PI * 2 / 22;
-    const first = bladePositions.length / 3;
-    for (let i = 0; i <= 4; i++) {
-      const u = i / 4, r = 0.31 + 0.81 * u;
-      const angle = sweep + u * u * 0.45;
-      bladePositions.push(0.335 + u * 0.035, Math.sin(angle) * r, Math.cos(angle) * r);
-      bladePositions.push(0.41, Math.sin(angle + 0.18 - u * 0.055) * r, Math.cos(angle + 0.18 - u * 0.055) * r);
-      if (i < 4) {
-        const p = first + i * 2;
-        bladeIndices.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
-      }
-    }
-  }
-  const blades = new THREE.BufferGeometry();
-  blades.setAttribute('position', new THREE.Float32BufferAttribute(bladePositions, 3));
-  blades.setIndex(bladeIndices);
-  blades.computeVertexNormals();
-  g.add(new THREE.Mesh(blades, std('#8f9899', { metalness: 0.72, roughness: 0.3, side: THREE.DoubleSide })));
-  const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.7, 24), MAT.chrome());
-  spinner.rotation.z = Math.PI / 2;
-  spinner.position.x = 0.3;
-  g.add(spinner);
-  const core = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 24), std('#9097a0', { metalness: 0.6, roughness: 0.4 }));
-  core.rotation.z = -Math.PI / 2;
-  core.position.x = 6.8;
-  g.add(core);
-  return g;
-}
-
 export function buildAircraft(quality = 'medium') {
   const g = new THREE.Group();
   g.name = 'aircraft';
@@ -379,13 +273,14 @@ export function buildAircraft(quality = 'medium') {
   g.add(fus);
 
   // Windows (both sides) and cockpit glazing.
-  const trimGeo = windowPane(0.295, 0.44, 0.027, 0.072);
-  const glassGeo = windowPane(0.254, 0.399, 0.019, 0.059);
+  const trimGeo = windowPane(0.309, 0.492, 0.027, 0.14);
+  const glassGeo = windowPane(0.273, 0.457, 0.019, 0.125);
   const winMat = std('#1c2e3a', { roughness: 0.14, metalness: 0.61 });
   const trimMat = std('#8b9292', { roughness: 0.38, metalness: 0.45 });
+  const doors = [6.30, 18.25, 37.80, 49.05].map(d => X0 + d);
   const wins = [];
-  for (let x = -22.5; x < 10.5; x += 0.69) {
-    if (Math.abs(x + 21) < 0.8 || Math.abs(x + 4.5) < 0.8 || Math.abs(x - 8.5) < 0.8) continue; // doors
+  for (let x = X0 + 8.28; x < X0 + 48.1; x += 0.61) {
+    if (doors.some(d => Math.abs(x - d) < 0.9)) continue;
     wins.push(x);
   }
   const trim = new THREE.InstancedMesh(trimGeo, trimMat, wins.length * 2);
@@ -397,9 +292,11 @@ export function buildAircraft(quality = 'medium') {
   const shade = new THREE.Color();
   let k = 0;
   for (const x of wins) for (const side of [1, -1]) {
-    const th = Math.acos(0.7 / R);
-    const p = new THREE.Vector3(x, YC + R * Math.cos(th), side * R * Math.sin(th));
-    const n = new THREE.Vector3(0, Math.cos(th), side * Math.sin(th));
+    const y = YC + 0.72;
+    const p = new THREE.Vector3(x, y, side * flank(x, y));
+    const dx = (flank(x - 0.01, y) - flank(x + 0.01, y)) / 0.02;
+    const dy = (flank(x, y - 0.01) - flank(x, y + 0.01)) / 0.02;
+    const n = new THREE.Vector3(dx, dy, side).normalize();
     q.setFromUnitVectors(zAxis, n);
     m4.compose(p.addScaledVector(n, 0.002), q, unit);
     trim.setMatrixAt(k, m4);
@@ -411,8 +308,15 @@ export function buildAircraft(quality = 'medium') {
   g.add(trim, glass);
 
   const doorMat = doorFinish();
-  for (const x of [-21, -4.5, 8.5]) {
-    g.add(skinPatch(x, YC + 0.25, 1.04, 1.8, 0.009, doorMat));
+  for (const x of doors) for (const side of [1, -1]) {
+    const door = skinPatch(x, YC + 0.52, 1.10, 2.01, 0.009, doorMat);
+    const pos = door.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setZ(i, flank(pos.getX(i), pos.getY(i)) + 0.012);
+    }
+    door.geometry.computeVertexNormals();
+    door.scale.z = side;
+    g.add(door);
   }
   g.add(noseGlazing(), lowerSkinServicePanels());
   // Small maintenance markings above the stand, clear of the inspection tags.
@@ -424,7 +328,7 @@ export function buildAircraft(quality = 'medium') {
   c.font = 'bold 27px monospace';
   c.fillText('FWD   ◀      SERVICE ACCESS', 4, 32);
   c.font = '22px monospace';
-  c.fillText('STA   14     /     LH', 4, 68);
+  c.fillText('787-9    /    LH', 4, 68);
   c.fillRect(495, 10, 249, 2);
   for (let i = 0; i < 48; i++) c.fillRect(500 + 5*i, 23, 1 + (i*13 % 4), 40);
   const map = new THREE.CanvasTexture(marks);
@@ -432,84 +336,85 @@ export function buildAircraft(quality = 'medium') {
   const ink = new THREE.MeshStandardMaterial({ map, roughness: 0.56, transparent: true, depthWrite: false });
   g.add(skinPatch(-14.12, 3.41, 0.45, 0.056, 0.003, ink));
 
-  // Wings with engines.
-  const wingMat = std('#d9ddde', { roughness: 0.31, metalness: 0.24, side: THREE.DoubleSide });
-  for (const side of [1, -1]) {
-    const w = new THREE.Mesh(liftingSurface(wingStations(side), { thickness: 0.13 }), wingMat);
-    w.castShadow = true;
-    w.receiveShadow = true;
-    g.add(w);
-    const n = nacelle();
-    const zEng = side * 9.4;
-    const st = wingStations(side)[4];
-    n.position.set(-3.4 + (Math.abs(zEng) - 1.2) * Math.tan(THREE.MathUtils.degToRad(31)) - 3.2, st.y - 1.25, zEng);
-    n.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    g.add(n);
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.9, 0.34), wingMat);
-    pylon.position.set(n.position.x + 3.2, st.y - 0.45, zEng);
-    g.add(pylon);
-  }
-  // Belly fairing
-  const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), std('#e3e6ea', { roughness: 0.4 }));
-  fairing.scale.set(9, 1.0, 3.0);
-  fairing.position.set(2.0, YC - R + 0.55, 0);
-  g.add(fairing);
-
-  // Tail surfaces
-  const tailMat = std('#123a73', { roughness: 0.35 });
-  const fin = [];
-  for (let i = 0; i <= 8; i++) {
-    const s = i / 8;
-    fin.push({ le: 17.6 + s * 6.8, chord: 7.6 - s * 4.6, y: YC + 2.3 + s * 8.6, z: 0, tScale: 1 - s * 0.3 });
-  }
-  const finMesh = new THREE.Mesh(liftingSurface(fin, { thickness: 0.1, vertical: true }), tailMat);
-  finMesh.castShadow = true;
-  g.add(finMesh);
-  for (const side of [1, -1]) {
-    const st = [];
-    for (let i = 0; i <= 8; i++) {
-      const s = i / 8;
-      const z = 0.8 + s * 8.6;
-      st.push({ le: 20.0 + s * 5.0, chord: 5.4 - s * 3.6, y: YC + 1.15 + s * 0.6, z: side * z, tScale: 1 - s * 0.3 });
-    }
-    const hs = new THREE.Mesh(liftingSurface(st, { thickness: 0.1 }), wingMat);
-    hs.castShadow = true;
-    g.add(hs);
-  }
-
+  addFlyingSurfaces(g);
   // The saddles are made to the fuselage profile at their station.
   const cradleMat = std('#434b4f', { roughness: 0.54, metalness: 0.34 });
-  for (const x of [-25.0, -1.5, 13]) g.add(assemblyCradle(x, cradleMat));
-  for (const side of [1, -1]) {
-    const jack = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 2.9, 12), cradleMat);
-    jack.position.set(9.5, 1.45, side * 17);
-    jack.castShadow = true;
-    g.add(jack);
-  }
+  for (const x of CRADLES) g.add(assemblyCradle(x, cradleMat));
   return g;
 }
 
-/** Individual cockpit panes follow the radome and sit in narrow metal frames. */
-function noseGlazing() {
-  const breaks = [-1.4, -0.94, -0.49, 0, 0.49, 0.94, 1.4];
+/** Four different surfaces in mirrored pairs. Solve the forward panes in
+ * front elevation and the aft panes in side elevation, using the same
+ * sections as the underlying skin. The white strip between is the pillar. */
+export function noseGlazing() {
   const cockpit = new THREE.Group();
   cockpit.name = 'cockpit windows';
-  const frame = std('#8a959b', { roughness: 0.34, metalness: 0.62 });
-  const gasket = std('#282e31', { roughness: 0.68 });
-  const glass = std('#253743', { roughness: 0.13, metalness: 0.66, envMapIntensity: 1.42 });
-  const pane = (u, angle, out) => {
-    const sweep = Math.pow(Math.abs(angle) / 1.4, 1.7);
-    const front = 1.83 + 1.98 * sweep, back = 2.62 + 1.72 * sweep;
-    const x = X0 + THREE.MathUtils.lerp(front, back, u);
-    const { r, yc } = fuselageSection(x);
-    return [x, yc + (r + out) * Math.cos(angle), (r + out) * Math.sin(angle)];
-  };
-  for (const [material, gap, border, out] of [[frame, 0, 0, 0.020], [gasket, 0.017, 0.024, 0.026], [glass, 0.027, 0.048, 0.030]]) {
-    const layer = breaks.slice(1).map((angle, i) => curvedSkin(5, 9, (u, v) => pane(
-      THREE.MathUtils.lerp(border, 1 - border, u), THREE.MathUtils.lerp(breaks[i] + gap, angle - gap, v), out,
-    )));
-    cockpit.add(new THREE.Mesh(mergeGeometries(layer), material));
+  const rim = std('#abb2b6', { roughness: 0.41, metalness: 0.35 });
+  const gasket = std('#252c33', { roughness: 0.56 });
+  const glass = std('#243441', { roughness: 0.16, metalness: 0.51, envMapIntensity: 1.05 });
+  const lerp = THREE.MathUtils.lerp;
+  // Resolve x at given y and half-breadth z. The forward shell is monotone.
+  function station(y, z) {
+    let lo = X0, hi = X0 + 4;
+    for (let i = 0; i < 17; ++i) {
+      const x = (lo + hi) / 2;
+      const { r, width, yc } = fuselageSection(x);
+      if (((y - yc) / r) ** 2 + (z / width) ** 2 > 1) lo = x;
+      else hi = x;
+    }
+    return (lo + hi) / 2;
   }
+  function surface(u, v, side, aft, offset) {
+    const sill = aft ? 0.45 - 0.085 * Math.min(1, 1.65*u) + 0.165 * Math.max(0, (u - 0.62) / 0.38) : 0.40 + 0.05 * u**3;
+    const brow = aft ? 1.02 - 0.045 * u**3 : 1.02 + 0.015 * Math.sin(Math.PI * u);
+    const y = YC + lerp(sill, brow, v);
+    let x, z;
+    if (!aft) {
+      z = lerp(0.051, 0.94 - v * 0.04, u);
+      x = station(y, z);
+    } else {
+      const post = station(YC + lerp(0.45, 1.02, v), 0.94 - v * 0.04) + 0.107;
+      const rear = X0 + 3.39 - 0.30*v;
+      x = lerp(post, rear, u);
+      const { r, yc, width } = fuselageSection(x);
+      z = width * Math.sqrt(1 - ((y - yc) / r) ** 2);
+    }
+    // Keep all layers parallel, projecting outward from inside the flight deck.
+    return [x - offset, y + offset, side * (z + offset * z * 0.54)];
+  }
+  const edges = [], seals = [], wipers = [];
+  for (const side of [-1, 1]) {
+    for (const aft of [false, true]) {
+      const pane = (border, out) => curvedSkin(16, 20, (i, j) => {
+        // Cosine spacing resolves the corner radii with a small mesh.
+        let u = -side * 0.5 * Math.cos(j * Math.PI), v = -0.5 * Math.cos(i * Math.PI);
+        const rx = aft ? 0.102 : 0.080, ry = 0.135;
+        const a = Math.max(0, 1 - (0.5 - Math.abs(u)) / rx);
+        const b = Math.max(0, 1 - (0.5 - Math.abs(v)) / ry);
+        const d = 1 - 1 / Math.max(1, Math.hypot(a, b));
+        u -= Math.sign(u) * rx * a * d;
+        v -= Math.sign(v) * ry * b * d;
+        return surface(0.5 + u * (1 - 2*border), 0.5 + v * (1 - 3*border), side, aft, out);
+      });
+      edges.push(pane(0, 0.005));
+      seals.push(pane(0.011, 0.007));
+      const window = new THREE.Mesh(pane(0.027, 0.010), glass);
+      window.name = (side === 1 ? 'LH' : 'RH') + (aft ? ' side window' : ' windshield');
+      cockpit.add(window);
+    }
+    // Wipers parked against the inboard edges, with their pivots below the sill.
+    wipers.push(curvedSkin(10, 1, (u,v) => surface(0.021 + side*0.011*(2*v-1), 0.89*u - 0.055, side, false, 0.025)));
+    wipers.push(curvedSkin(8, 1, (u,v) => surface(0.022 + 0.23*(1-u)**2 + side*0.012*(2*v-1), 0.43*u - 0.22, side, false, 0.023)));
+  }
+  cockpit.add(new THREE.Mesh(mergeGeometries(edges), rim));
+  cockpit.add(new THREE.Mesh(mergeGeometries([...seals, ...wipers]), gasket));
+  const joint = curvedSkin(1, 96, (i, j) => {
+    const angle = 2 * Math.PI * j;
+    const x = X0 + 1.185 - 0.115 * Math.cos(angle) + i * 0.012;
+    const { r, width, yc } = fuselageSection(x);
+    return [x, yc + (r + 0.005) * Math.cos(angle), (width + 0.005) * Math.sin(angle)];
+  });
+  cockpit.add(new THREE.Mesh(joint, std('#8a949b', { roughness: 0.46 })));
   return cockpit;
 }
 
@@ -551,7 +456,7 @@ function lowerSkinServicePanels() {
   map.anisotropy = 4;
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.49, transparent: true, depthWrite: false });
   const group = new THREE.Group();
-  for (const [x, y, size] of [[-23.35, 2.02, 0.65], [-19.25, 2.14, 0.56], [-9.8, 2.13, 0.66]]) {
+  for (const [x, y, size] of [[-15.9, 2.14, 0.56], [-9.8, 2.13, 0.66]]) {
     group.add(skinPatch(x, y, size, size * 0.51, 0.014, material));
   }
   return group;
@@ -577,7 +482,7 @@ function assemblyCradle(x, frame) {
   const padded = std('#2e3031', { roughness: 0.92, side: THREE.DoubleSide });
   const station = fuselageSection(x);
   for (const z of [-1.47, 1.47]) {
-    const saddleY = station.yc - Math.sqrt((station.r + 0.055) ** 2 - z * z);
+    const saddleY = station.yc - (station.r + 0.055) * Math.sqrt(1 - (z / station.width) ** 2);
     block(frame, 1.26, 0.10, 1.19, 0, 0.05, z);
     block(frame, 0.40, 0.48, 0.32, 0, 0.28, z);
     block(painted, 0.29, 0.48, 0.29, 0, saddleY - 0.43, z);
@@ -590,12 +495,12 @@ function assemblyCradle(x, frame) {
     }
   }
   block(frame, 0.42, 0.12, 3.47, 0, 0.11, 0);
-  for (const [material, width, offset] of [[frame, 1.00, 0.117], [padded, 0.94, 0.014]]) {
+  for (const [material, saddleWidth, offset] of [[frame, 1.00, 0.117], [padded, 0.94, 0.014]]) {
     const saddle = curvedSkin(8, 24, (u, v) => {
-      const dx = (u - 0.5) * width;
-      const { r, yc } = fuselageSection(x + dx);
+      const dx = (u - 0.5) * saddleWidth;
+      const { r, yc, width } = fuselageSection(x + dx);
       const angle = Math.PI + (v - 0.5) * 1.42;
-      return [dx, yc + (r + offset) * Math.cos(angle), (r + offset) * Math.sin(angle)];
+      return [dx, yc + (r + offset) * Math.cos(angle), (width + offset) * Math.sin(angle)];
     });
     const mesh = new THREE.Mesh(saddle, material);
     mesh.castShadow = true;
@@ -603,11 +508,11 @@ function assemblyCradle(x, frame) {
     group.add(mesh);
   }
   for (const dx of [-0.47, 0.47]) {
-    const { r, yc } = fuselageSection(x + dx);
+    const { r, yc, width } = fuselageSection(x + dx);
     piece(padded, curvedSkin(1, 24, (u, v) => {
       const angle = Math.PI + (v - 0.5) * 1.42;
-      const radius = r + THREE.MathUtils.lerp(0.014, 0.119, u);
-      return [dx, yc + radius * Math.cos(angle), radius * Math.sin(angle)];
+      const offset = THREE.MathUtils.lerp(0.014, 0.119, u);
+      return [dx, yc + (r + offset) * Math.cos(angle), (width + offset) * Math.sin(angle)];
     }));
   }
   for (const [material, geometries] of batches) {

@@ -81,7 +81,15 @@ test('paused views retain time and camera control', async ({ page }) => {
     await page.waitForFunction(() => window.__player.renderer?.ready && window.__player.renderer.t === 94);
     expect(await page.evaluate(() => window.__player.clock.now())).toBe(94);
     await expect(page.locator('.caption')).toContainText('Drill hole 2');
-    if (view === 'interactive') await expect(page.getByLabel('Follow a person')).toBeVisible();
+    if (view === 'interactive') {
+      await expect(page.getByLabel('Follow a person')).toBeVisible();
+      await page.getByRole('button',{name:'787 nose'}).click();
+      await page.waitForFunction(() => window.__player.renderer.camera.position.x < -28);
+      expect(await page.evaluate(() => window.__player.renderer.director.mode)).toBe('free');
+      expect(await page.evaluate(() => window.__player.clock.now())).toBe(94);
+      await page.getByRole('button',{name:'Auto',exact:true}).click();
+      await page.waitForFunction(() => window.__player.renderer.camera.position.x > -20);
+    }
     if (view === 'cinematic') await expect(page.locator('video')).toBeVisible();
   }
 });

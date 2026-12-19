@@ -1,8 +1,8 @@
 // Screenshots for README: node scripts/docs-shots.mjs  (server on :5050)
 import { chromium } from '@playwright/test';
-const base = 'http://localhost:5050/';
+const base = process.env.TRAINER_URL || 'http://localhost:5050/';
 const out = 'docs/screenshots';
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 const jpg = (name) => page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88 });
 await page.goto(base);
@@ -14,6 +14,10 @@ const play = async (id, mode, t, name) => {
   await page.waitForFunction((id) => window.__player?.tl.id === id && window.__player.renderer?.ready, id, { timeout: 90000 });
   await page.evaluate((x) => { window.__player.pause(); window.__player.seek(x); }, t);
   await page.waitForFunction((x) => window.__player.renderer.t === x, t);
+  await page.waitForFunction(() => {
+    const video = window.__player.renderer.video;
+    return !video || (!video.seeking && video.readyState >= 2);
+  });
   await page.waitForTimeout(500);
   await jpg(name);
 };

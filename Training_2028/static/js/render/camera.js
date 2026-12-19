@@ -7,7 +7,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { OrbitControls } from '../../vendor/three.min.js';
 import { samplePose } from '../core/poses.js';
-import { NODES } from '../core/layout.js';
+import { FUSELAGE, NODES } from '../core/layout.js';
 
 const BLEND = 1.6;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -22,10 +22,12 @@ function blend(a, b, w) {
 }
 
 const FIXED = {
+  // Aim at the cockpit so the instructor can orbit the four panes in review.
+  nose: frame(v(FUSELAGE.xNose + 2.55, FUSELAGE.yc + 0.25, 0), -6.8, 1.6, 7.35),
   overview: { pos: v(-7.6, 8.6, 21.6), target: v(-16.4, 1.3, 7.0) },
   outro: { pos: v(-4.5, 12.5, 28), target: v(-18, 1.6, 6) },
   kiosk: frame(v(-22.1, 1.54, 9.4), 1.42, 0.39, 1.96),
-  crib: frame(v(-27.21, 1.31, 7.8), 2.75, 0.86, 1.91),
+  crib: frame(v(-27.21, 1.36, 7.8), 3.42, 0.88, 1.80),
   bench: frame(v(-17.62, 1.31, 6.57), -1.56, 0.78, 2.16),
   work: { pos: v(-11.4, 3.9, 8.6), target: v(-14.8, 2.4, 3.1) },
   'stand-wide': { pos: v(-8.5, 5.6, 15.5), target: v(-15.8, 1.7, 5.0) },
@@ -46,6 +48,7 @@ export class Director {
     this.shots = tl.shots.map((s, i, shots) => {
       let before = BLEND / 2, after = BLEND / 2;
       if (shots[i - 1]?.shot === 'overview') before = 2.6;
+      if (s.shot === 'crib') { before = 1.05; after = 0.23; }
       if (s.shot === 'stand-wide') { before = 2.4; after = 0; }
       if (s.shot === 'outro') { before = 0; after = 2.6; }
       const start = Math.max(s.t - before, ((shots[i - 1]?.t ?? -Infinity) + s.t) / 2);
@@ -133,7 +136,8 @@ export class Director {
       const crib = route?.from === 'crib' || route?.to === 'crib';
       const p = avgRoot(this.tl, arg, t + 0.1, 1.05);
       const floor = smooth((p.z - 3.9) / 2.2);
-      const side = cart || crib ? -1.25 : 1.75;
+      // Stay on the aisle side of the wire cage as the mechanic approaches.
+      const side = crib ? 2.62 : cart ? -1.25 : 1.75;
       const dx = 0.28 + floor * (side - 0.28);
       return frame(p.add(v(0, 1.07, 0)), dx, 0.69 + (crib ? 0.76 : 0.21) * floor, Math.sqrt(3.9 ** 2 - dx * dx));
     }
@@ -242,7 +246,7 @@ function avgRoot(tl, id, t, span) {
 }
 
 export const SHOT_PRESETS = {
-  overview: 'Overview', kiosk: 'Kiosk', crib: 'Tool crib', bench: 'Tool cart', work: 'Work stand', 'work-close': 'Close-up',
+  nose: '787 nose', overview: 'Overview', kiosk: 'Kiosk', crib: 'Tool crib', bench: 'Tool cart', work: 'Work stand', 'work-close': 'Close-up',
 };
 
 export { NODES };

@@ -13,7 +13,10 @@
  *   z 13.6  ═════════════════════ walkway aisle ═════════════════════════════
  */
 
-export const FUSELAGE = { yc: 3.9, r: 2.9, xNose: -31, xTail: 27 };
+// The cockpit and wing root are positioned around the existing study station.
+export const FUSELAGE = { yc: 3.9, r: 2.9, xNose: -25.1, xTail: 36.9 };
+
+export const CRADLES = [-19.1, -7.5, 19];
 
 export const PLATFORM = { x0: -17.6, x1: -11.8, z0: 2.0, z1: 4.1, h: 1.5 };
 

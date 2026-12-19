@@ -22,18 +22,32 @@ exceeds 0.05 s and includes the full six-second classroom countdown.
 
 | Scenario | First frame | Motion | Study duration | Elements |
 |---|---:|---:|---:|---:|
-| Solo Mechanic | 1.791 s | 7.864 s | 409 s | 25 |
-| Partial Assist | 1.609 s | 7.690 s | 241 s | 19 |
-| Rework & Repair | 1.932 s | 8.011 s | 283 s | 23 |
+| Solo Mechanic | 1.941 s | 8.014 s | 409 s | 25 |
+| Partial Assist | 1.640 s | 7.715 s | 241 s | 19 |
+| Rework & Repair | 1.597 s | 7.672 s | 283 s | 23 |
 
 Chromium 156.0.8078.79 returned HTTP 206 for each movie. Each row represents
 one observation in the final run. Authentication, reverse proxy behavior,
 cold Connect process startup and the actual classroom hardware remain untested.
 
+## Aircraft, signs and camera
+
+- Compared the 787-9 nose from the front, side and three-quarter views.
+  Geometry tests cover all four panes, span, length, engine clearance and
+  the surface contact points for all three workpieces.
+- Checked both mechanics' belts and the tools used on the job. The pouches
+  are empty. The drill, Hi-Lok wrench and sealant gun remain in the study.
+- Checked the lettering and margins on seven signs, including both lines of
+  each wall sign. Checked the kiosk and tool crib framing at three aspect
+  ratios. Distant signs may require zooming in with the free camera.
+- Paused Level 2 in Review and switched from film to Interactive 3D. A mouse
+  drag in Free moved the camera around the scene. Selecting Auto restored
+  the original shot at the same study time.
+
 ## Functional checks
 
-- 85 JavaScript unit tests, 11 Python tests and 20 browser tests passed. ESLint and
-  the 78-file Posit manifest check passed.
+- 91 JavaScript unit tests, 11 Python tests and 22 browser tests passed. ESLint and
+  the 79-file Posit manifest check passed.
 - Browser seeks checked all 67 element starts against the current answer label
   and highlighted row. Paused view changes retained the study time. A simulated
   stall produced a timing warning and allowed restart. Other checks covered a

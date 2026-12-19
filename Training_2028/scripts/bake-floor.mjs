@@ -4,7 +4,7 @@
 import { chromium } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage();
   await page.goto(process.argv[2] || 'http://localhost:5050/');

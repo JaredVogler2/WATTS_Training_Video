@@ -1,7 +1,7 @@
 /** Work cell fixtures: work stand with stairs, job kiosk, tool crib, tool cart, panel rack, QA desk. */
 import * as THREE from '../../vendor/three.min.js';
 import { RoundedBoxGeometry } from '../../vendor/three.min.js';
-import { std, MAT, shadowBoardTexture, signTexture, shelfBacking, railPaint } from './materials.js';
+import { std, MAT, cribGraffiti, shadowBoardTexture, signTexture, shelfBacking, railPaint } from './materials.js';
 import { PLATFORM, STAIRS, KIOSK, CRIB, BENCH, PANEL_RACK, QA_DESK, FIX } from '../core/layout.js';
 
 const box = (w, h, d, mat, x, y, z, parent, { cast = true, receive = true, radius = 0 } = {}) => {
@@ -225,7 +225,7 @@ export function buildWorkStand() {
   // Stand ID plate
   box(1.22, 0.32, 0.015, MAT.darkSteel(), -14.6, P.h - 0.07, P.z1 + 0.026, g);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshStandardMaterial({ map: signTexture(['STAND 14'], { bg: '#1a1a1a', fg: '#f2b705', w: 512, h: 128, font: 'bold 80px' }) }));
-  plate.position.set(-14.6, P.h - 0.07, P.z1 + 0.035);
+  plate.position.set(-14.6, P.h - 0.07, P.z1 + 0.037);
   g.add(plate);
   return g;
 }
@@ -274,22 +274,26 @@ export function buildKiosk(screenTexture) {
   led.position.set(FIX.badge.x + 0.015, FIX.badge.y + 0.03, FIX.badge.z);
   led.name = 'badgeLed';
   g.add(led);
-  // sign
+  // A solid back keeps the legend from showing through in reverse in the film.
+  box(0.018, 0.26, 0.92, gray, x - 0.031, 2.05, z, g);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.24), new THREE.MeshStandardMaterial({ map: signTexture(['JOB KIOSK'], { w: 512, h: 128, font: 'bold 76px' }) }));
-  sign.position.set(x - 0.02, 2.05, z);
+  sign.position.set(x - 0.019, 2.05, z);
   sign.rotation.y = Math.PI / 2;
   g.add(sign);
   box(0.04, 0.6, 0.04, gray, x - 0.06, 1.75, z, g);
   return { group: g, screen };
 }
 
-export function buildCrib(cabinet) {
+export function buildCrib(cabinet, { offline = false } = {}) {
   const g = new THREE.Group();
   g.name = 'crib';
   const steel = std('#344f64', { roughness: 0.54, metalness: 0.25 });
   const shelfMat = std('#a8acaa', { roughness: 0.54, metalness: 0.44 });
   const x0 = -27.95, x1 = -27.45, z0 = CRIB.z - 1.7, z1 = CRIB.z + 1.7;
-  for (const z of [z0, (z0 + z1) / 2 - 0.25, z1]) for (const x of [x0, x1]) box(0.05, 2.25, 0.05, steel, x, 1.125, z, g);
+  for (const z of [z0, (z0 + z1) / 2 - 0.25, z1]) {
+    // Recess the end post behind the shadow board without moving the tool hooks.
+    for (const x of [x0 - 0.023, z === z1 ? x1 - 0.01 : x1]) box(0.05, 2.25, 0.05, steel, x, 1.125, z, g);
+  }
   for (const y of [0.45, 0.95, 1.45, 1.95]) {
     box(x1 - x0, 0.03, (z1 - z0) - 1.0, shelfMat, (x0 + x1) / 2, y - 0.015, z0 + ((z1 - z0) - 1.0) / 2, g);
     box(0.023, 0.065, (z1 - z0) - 0.96, steel, x1, y - 0.034, z0 + ((z1 - z0) - 1.0) / 2, g);
@@ -303,6 +307,15 @@ export function buildCrib(cabinet) {
     sheet.position.set(x0 + 0.004, y, z0 + 1.2);
     sheet.rotation.y = Math.PI / 2;
     g.add(sheet);
+  }
+  // Hidden behind the solid backing, reachable by orbiting around the cage.
+  // Omit the decal altogether when sampling the fixed camera films.
+  if (!offline) {
+    const signature = new THREE.Mesh(new THREE.PlaneGeometry(0.80, 0.35),
+      new THREE.MeshBasicMaterial({ map: cribGraffiti(), transparent: true, depthWrite: false }));
+    signature.rotation.y = -Math.PI / 2;
+    signature.position.set(x0 - 0.023, 1.36, 6.64);
+    g.add(signature);
   }
   // Slide-out shelf under the tote and hanging pegs on the shadow board.
   box(0.455, 0.04, 0.52, shelfMat, x1 + 0.215, 0.93, FIX.cribTote.z, g);
@@ -418,8 +431,10 @@ export function buildQADesk(screenTexture) {
     s.rotation.y = -Math.PI / 2;
     g.add(s);
   }
+  // The QA operator looks toward +X, so the sign must sit on the -X side of the post.
+  box(0.02, 0.36, 1.42, dark, x + 0.30, 2.2, z, g);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), new THREE.MeshStandardMaterial({ map: signTexture(['QUALITY'], { bg: '#1f5fbf', w: 512, h: 128, font: 'bold 80px' }) }));
-  sign.position.set(x + 0.35, 2.2, z);
+  sign.position.set(x + 0.287, 2.2, z);
   sign.rotation.y = -Math.PI / 2;
   g.add(sign);
   box(0.04, 1.2, 0.04, dark, x + 0.33, 1.6, z, g);

@@ -1,8 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Quaternion, Vector3 } from '../../static/vendor/three.min.js';
+import { Box3, Quaternion, Vector3 } from '../../static/vendor/three.min.js';
 import { RiggedActor } from '../../static/js/render/riggedActor.js';
 import { loadModel } from './load-model.mjs';
+
+for (const id of ['red', 'orange']) {
+  test(id + ' wears an empty belt without the construction hammer', async () => {
+    const model = await loadModel('actors/' + id + '.glb');
+    model.updateMatrixWorld(true);
+    // The original construction avatar has tools skinned into its belt. Its
+    // hammer hangs to 0.61 m in the bind pose, well below the empty pouches.
+    const belt = new Box3();
+    const point = new Vector3();
+    model.traverse((node) => {
+      if (!node.isSkinnedMesh) return;
+      assert.ok(!node.material.name.endsWith('_tools'), 'tools belong to the scenario, not the skin');
+      if (!node.material.name.endsWith('_belt')) return;
+      for (let i = 0; i < node.geometry.attributes.position.count; i++) {
+        belt.expandByPoint(node.getVertexPosition(i, point).applyMatrix4(node.matrixWorld));
+      }
+    });
+    assert.ok(!belt.isEmpty(), 'preserve the belt and pouches');
+    assert.ok(belt.min.y > 0.83 && belt.max.y < 1.10, 'nothing projects above or below the belt');
+  });
+}
 
 for (const id of ['red', 'orange', 'qa']) {
   test(id + ' has fitted eye protection and reproducible gaze and blinks', async () => {

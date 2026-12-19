@@ -7,7 +7,7 @@ separate production machine. Keep raw frames and streams outside static/.
 
 ## Shipped media
 
-The cinematic track for each scenario is an offline render of the 2027 scene
+The cinematic track for each scenario is an offline render of the 787-9 scene
 and pose data at 960 × 540, 15 frames per second. The full-length renders use
 a separate OpenGL shader with directional shadows. The second hole in Level 1
 has a five-second Blender 4.3 Cycles insert and an updated camera track.
@@ -18,7 +18,7 @@ the movie. Audio is synthesized by the existing player.
 The films are a first production pass. The low-poly avatars, simplified shading,
 tool details and the 15 fps cadence remain visible. The exporter handles textured
 meshes, instancing and skinning. It does not translate the Three.js shader
-patches, floor decals, chip particles or every procedural lighting effect. The
+patches, floor decals or every procedural lighting effect. The
 hose is present in the Cycles insert and live drill views. For a finished
 photorealistic production budget for new character assets, review against real
 shop references, and rerender the full scenes on a GPU workstation. Validate

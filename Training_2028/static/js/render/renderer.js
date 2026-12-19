@@ -102,7 +102,7 @@ export class SceneRenderer {
 
   /**
    * Get every shader ready before the first frame — including those of things that only appear
-   * later (drill chips, sealant, QA tags, the flashlight beam, tools in a pouch) — so nothing
+   * later (sealant, QA tags, the flashlight beam, tools in a pouch) — so nothing
    * stalls mid-test. Shaders compile in parallel without blocking the page where the browser
    * supports it; then everything is drawn once into a single pixel, so the graphics driver's
    * own first-use work also happens now.
@@ -194,7 +194,7 @@ export class SceneRenderer {
     this.kioskScreen = new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: actorPrimary.name, bemsid: actorPrimary.bemsid });
     const kiosk = buildKiosk(this.kioskScreen.texture);
     s.add(mergeStatic(kiosk.group));
-    s.add(mergeStatic(buildCrib(assets.cabinet)));
+    s.add(mergeStatic(buildCrib(assets.cabinet, { offline: this.offline })));
     s.add(mergeStatic(buildBench(assets.cart)));
     if (this.tl.props.panel) s.add(mergeStatic(buildPanelRack()));
     this.qaScreen = new QAScreen();

@@ -5,7 +5,7 @@
  * shadow maps.
  */
 import * as THREE from '../../vendor/three.min.js';
-import { PLATFORM, STAIRS, KIOSK, CRIB, BENCH, PANEL_RACK, QA_DESK, groundHeight } from '../core/layout.js';
+import { CRADLES, FUSELAGE, PLATFORM, STAIRS, KIOSK, CRIB, BENCH, PANEL_RACK, QA_DESK, groundHeight } from '../core/layout.js';
 import { HANGAR } from './factory.js';
 
 const VERT = /* glsl */ `
@@ -63,10 +63,10 @@ export function buildFloorDecals(tl, baked) {
   g.name = 'floor-decals';
   // [x, z, size x, size z, strength]
   const ao = [
-    [-2, 0, 62, 9.5, 0.3], // under the fuselage
+    [6, 0, 66, 9.5, 0.3], // under the fuselage
     [3.5, 0, 16, 34, 0.12], // under the wings
-    ...[-25.0, -1.5, 13].map((x) => [x, 0, 3.2, 6.6, 0.55]), // cradles
-    [9.5, 17, 1.6, 1.6, 0.5], [9.5, -17, 1.6, 1.6, 0.5], // wing jacks
+    ...CRADLES.map((x) => [x, 0, 3.2, 6.6, 0.55]), // cradles
+    [8.55, 17, 1.6, 1.6, 0.5], [8.55, -17, 1.6, 1.6, 0.5], // wing jacks
     [(PLATFORM.x0 + PLATFORM.x1) / 2, (PLATFORM.z0 + PLATFORM.z1) / 2, PLATFORM.x1 - PLATFORM.x0 + 1.4, PLATFORM.z1 - PLATFORM.z0 + 1.4, 0.38],
     [(STAIRS.x0 + STAIRS.x1) / 2, (STAIRS.z0 + STAIRS.z1) / 2, STAIRS.x1 - STAIRS.x0 + 1, STAIRS.z1 - STAIRS.z0 + 1, 0.3],
     [KIOSK.x, KIOSK.z, 1.3, 1.3, 0.5],
@@ -83,7 +83,7 @@ export function buildFloorDecals(tl, baked) {
   const pools = [];
   for (let x = HANGAR.x0 + 4; x < HANGAR.x1; x += 10) {
     for (let z = HANGAR.z0 + 7; z < HANGAR.z1 - 2; z += 9) {
-      const underBody = x > -32 && x < 28 && Math.abs(z) < 4.5;
+      const underBody = x > FUSELAGE.xNose && x < FUSELAGE.xTail && Math.abs(z) < 4.5;
       const underWing = x > -9 && x < 15 && Math.abs(z) < 18;
       if (!underBody && !underWing) pools.push([x, z, 13, 13, 0.035]);
     }

@@ -8,11 +8,29 @@ Changing renderers takes time, so switch before START or during review.
 
 All three movies ship locally. No Blender installation, GPU server, video CDN
 or browser extension is required for film playback. The current 960 × 540,
-15 fps movies use an offline OpenGL render of the original scene. Only Level 1
+15 fps movies use an offline OpenGL render of the 787-9 scene. Only Level 1
 at 1:31.3–1:36.3 uses a Blender Cycles insert. See the
 [offline build instructions and visual limits](scripts/film/README.md).
 See [test results and release checks](VALIDATION.md).
 
+## Inspect the Boeing 787-9
+
+Open a scenario in **Review**, choose **Interactive 3D** under **View**, and
+select **787 nose**. Drag to orbit the cockpit. Select **Auto** to return to
+the work. Paused study time stays fixed while you inspect the aircraft.
+
+![Four-pane windshield and radome of the 787-9 in the hangar](docs/screenshots/787-nose.jpg)
+
+The model uses the 787-9 outline and dimensions in
+[Boeing’s airport planning guide, section 2.2.2](https://www.boeing.com/content/dam/boeing/v2/airports/acaps/787_ACAP_Rev_Q.pdf#page=22).
+The two windshields and two side windows follow the tapered shell. The
+composite barrels have a smooth painted finish. Both mechanics have empty
+belt pouches until the scenario assigns tools.
+
+This is a visual model for time-study practice. The work area uses a circular
+2.9 m radius to preserve the existing hand and fastener contact locations.
+The simulated job steps and hardware are illustrative. Refer to approved
+work instructions for actual aircraft maintenance.
 
 ## Start locally
 
@@ -62,6 +80,15 @@ hi-vis vest) and, in Level 2, the partial assist (orange shirt). Name tags, spee
 ("Calling QA for the in-process inspection"), the kiosk screen, QA tags on the part and sound
 (drill, ratchet, footsteps, QA chime) help observers spot element boundaries. Element counts above
 are for the built-in mapping; splitting or merging elements in the configuration changes them.
+
+## Hangar signs
+
+The training cell and safety signs sit in clear bays between the wall columns.
+Each line is measured in the browser with the available font. The tool crib
+shot includes the full header and shadow board. Zoom in with the free camera
+to read smaller or more distant signs.
+
+![Tool crib and tool control board during pickup](docs/screenshots/tool-crib.jpg)
 
 ## Running a training session
 
@@ -259,7 +286,7 @@ combines real surface textures and textured models with geometry fitted to the t
   **configuration** layer (`config.js`, `mapping.js`) that turns the script's key into the key in
   use; **pose sampling** (`poses.js`, walk cycles with planted feet, reach/drill/fasten/inspect
   poses); grading.
-- `static/js/render/` — the hangar, a procedural widebody aircraft on cradles, work stand and
+- `static/js/render/` — the hangar, a procedural 787-9 on cradles, work stand and
   stairs, kiosk and QA screens (canvas textures), tool crib with shadow board, tool cart, tools,
   teammates, workpiece (holes, Hi-Loks, sealant, QA tags), floor decals and the camera director.
 - `static/js/ui/` — library, player, answer key, configuration panel, charts, sound, minimap.
@@ -288,8 +315,8 @@ inspector's flashlight and the tool motors.
 
 Skylight patterns stay fixed to the hangar. The floor uses a local shadow map baked from the
 aircraft and fixtures. Moving shadows under boots and on the fuselage, including the QA
-flashlight spot, update with the study clock. The aircraft paint uses a repeating tile for
-rivets, seams and surface relief. Local models, materials and an aircraft workshop panorama
+flashlight spot, update with the study clock. A subtle texture adds relief to the painted
+composite surface. Local models, materials and an aircraft workshop panorama
 supply the rest of the scene. See the [asset credits](static/assets/LICENSES.txt).
 
 ### Laptop graphics settings for WebGL views
