@@ -4,7 +4,11 @@ YC, RF = 3.9, 2.9; CY = dict(strap6=2.86, strap4=2.86, panel8=2.98); CX = -14.6
 def extras(D, wp):
     Z = np.load(f'{D}/props.npz'); zone = 'opening' if wp == 'panel8' else wp; a = np.arcsin((CY[wp] - YC) / RF); R = np.array([[1, 0, 0], [0, np.cos(a), np.sin(a)], [0, -np.sin(a), np.cos(a)]]); o = np.array([CX, YC, 0]); out = []
     for i, (z, m) in enumerate(Z['names']):
-        if z == zone: v = Z[f'{i}_v'].astype('f8') + [0, 0, RF]; out.append((z, m, (v @ R.T + o).astype('f4'), (Z[f'{i}_n'] @ R.T).astype('f4'), Z[f'{i}_t'], Z[f'{i}_uv'], Z[f'{i}_c']))
+        if z == zone:
+            v = Z[f'{i}_v'].astype('f8') + [0, 0, RF]
+            if zone == 'opening':      # structure behind the skin follows its curve instead of poking through it
+                r = np.hypot(v[:, 1], v[:, 2]); out_ = (np.abs(v[:, 0]) > .52) | (np.abs(np.arctan2(v[:, 1], v[:, 2]) * RF) > .37); lim = np.where(out_, RF - .02, 9e9); k = np.minimum(1, lim / r); v[:, 1:] *= k[:, None]
+            out.append((z, m, (v @ R.T + o).astype('f4'), (Z[f'{i}_n'] @ R.T).astype('f4'), Z[f'{i}_t'], Z[f'{i}_uv'], Z[f'{i}_c']))
     return out
 def cut(v, n, t, uv, c, w=.455, h=.316, depth=4):
     """Open the skin behind an access panel."""
