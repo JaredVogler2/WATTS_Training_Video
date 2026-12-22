@@ -38,7 +38,10 @@ if name == 'shirt':
     thick = np.full(n, 0.0035)
     if who == 'qa': # quiet under the vest
         leash = np.where((arm < 0.5) & (v[:, 1] < H['clavicle.L'][1] + 0.02), np.minimum(leash, 0.013), leash)
-    if kind == 'tee': thick = np.where(v[:, 1] < H['spine05'][1] + 0.12, 0.010, 0.0035)
+    if kind == 'tee':      # hangs over the trousers: keep clear of their surface, not of the skin
+        from scipy.spatial import cKDTree
+        T = np.load(f'{cloth}/{who}_trousers.npz'); d, i = cKDTree(T['v']).query(v); k = smoothstep(-v[:, 1], -(T['v'][:, 1].max() + 0.02), -(T['v'][:, 1].max() - 0.03))
+        thick = 0.0035 * (1 - k) + k * np.clip(T['F_ease'][i] + 0.0085, 0.012, 0.034); thick = diffuse(t, thick, 6); leash = np.maximum(leash, k * (thick - G['F_ease'] + 0.045))
 elif name == 'vest':
     hem = G['F_hem']; top = smoothstep(v[:, 1], H['spine01'][1], H['clavicle.L'][1] + 0.02)
     leash = 0.055 * (1 - top) + 0.012 * top; pin = np.zeros(n, 'f4'); thick = np.full(n, 0.0125)

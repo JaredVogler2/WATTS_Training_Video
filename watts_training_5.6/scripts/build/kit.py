@@ -70,7 +70,7 @@ class Kit:
         self.add(mat, V, N, F, U, tint)
     def lathe(self, mat, prof, c=(0, 0, 0), axis=(0, 1, 0), seg=24, crease=0.6, tint=None):
         """Revolve [(r, h)] around an axis. Sharp profile corners stay sharp."""
-        prof = np.asarray(prof, float); d = np.diff(prof, axis=0); sn = unit(np.stack([d[:, 1], -d[:, 0]], 1)); rows, nr = [], []
+        prof = np.asarray(prof, float); d = np.diff(prof, axis=0); sn = unit(np.stack([d[:, 1], -d[:, 0]], 1)); sn = -sn if (d[:, 1] * (prof[1:, 0] + prof[:-1, 0])).sum() < -1e-9 else sn; rows, nr = [], []
         for i in range(len(prof)):
             a, b = sn[max(i - 1, 0)], sn[min(i, len(sn) - 1)]
             if 0 < i < len(prof) - 1 and a @ b < crease: rows += [prof[i]] * 2; nr += [a, b]
@@ -99,6 +99,16 @@ class Kit:
         if uv is None: uv = np.stack(np.meshgrid(np.linspace(0, 1, m), np.linspace(0, 1, n), indexing='ij'), -1)
         self.add(mat, V, N, T, np.asarray(uv).reshape(-1, 2), tint)
         if double: self.add(mat, V, -N, T[:, ::-1], np.asarray(uv).reshape(-1, 2), tint)
+    def loft(self, mat, S, seg=28, caps=True, tint=None):
+        """Skin over superellipse sections [(centre, x axis, y axis, half width, half height, exponent)]."""
+        a = np.arange(seg + 1) * 2 * np.pi / seg; P = []
+        for c, x, y, rx, ry, e in S: co, si = np.cos(a), np.sin(a); P.append(np.asarray(c, float) + (np.sign(co) * np.abs(co) ** (2 / e) * rx)[:, None] * unit(np.asarray(x, float)) + (np.sign(si) * np.abs(si) ** (2 / e) * ry)[:, None] * unit(np.asarray(y, float)))
+        P = np.array(P); du = np.gradient(P, axis=0); dv = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1); dv = np.concatenate([dv, dv[:, :1]], 1); N = unit(np.cross(dv, du)); m, n = P.shape[:2]; mid = P[:, :-1].mean(1, keepdims=True)
+        if ((P - mid) * N).sum() < 0: N = -N
+        i, j = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing='ij'); i, j = i.ravel(), j.ravel(); q = i * n + j; T = np.concatenate([np.stack([q, q + 1, q + n + 1], 1), np.stack([q, q + n + 1, q + n], 1)]); V, W = P.reshape(-1, 3), N.reshape(-1, 3); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(mid[:, 0], axis=0), axis=1))]; arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[len(P) // 2], axis=0), axis=1))]
+        U = np.stack(np.broadcast_arrays(arc[None, :], L[:, None]), -1).reshape(-1, 2); e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * W[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]; self.add(mat, V, W, T, U, tint)
+        if caps:
+            for k, o in ((0, 1), (-1, -2)): d = unit(mid[k, 0] - mid[o, 0]); R = P[k, :-1]; f = np.stack([np.zeros(seg - 2, int), np.arange(1, seg - 1), np.arange(2, seg)], 1); g = np.cross(R[f[seg // 3, 1]] - R[0], R[f[seg // 3, 2]] - R[0]) @ d; self.add(mat, R, np.repeat(d[None], seg, 0), f if g > 0 else f[:, ::-1], None, tint)
     def soup(self, mat, V, uv=None, angle=40, tint=None):
         """Triangle soup (3n×3) with normals smoothed up to an angle."""
         V = np.asarray(V, float).reshape(-1, 3); T = np.arange(len(V)).reshape(-1, 3); f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fn = unit(f); _, w = np.unique(np.round(V, 4), axis=0, return_inverse=True); w = w.ravel(); o = np.argsort(w); s = np.searchsorted(w[o], np.arange(w.max() + 2)); N = np.zeros_like(V); c = np.cos(np.radians(angle)); fi = np.arange(len(V)) // 3

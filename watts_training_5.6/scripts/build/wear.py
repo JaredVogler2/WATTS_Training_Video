@@ -118,6 +118,8 @@ def garment(name, mat):
     g = G[name]; v, src, t, uv = g['v'][g['src']].astype('f8'), g['src'], g['rt'], g['uv'].astype('f8'); n = vnorm(g['v'].astype('f8'), g['t'])[src]; w = g['w'][src].astype('f8')
     if name == 'shirt' and str(g['kind']) != 'tee':
         k = g['F_hem'][src] > 0.024; t = t[k[t].any(1)]     # tucked: the rest is inside the waistband
+    if name == 'trousers' and str(G['shirt']['kind']) == 'tee':      # hidden under the untucked tee: drop the waist, tuck the rest in a little
+        s_ = G['shirt']; yh = float(s_['v'][s_['F_hem'] < 0.006][:, 1].mean()); t = t[(v[t][:, :, 1] < yh + 0.085).any(1)]; pull = 0.009 * np.clip((v[:, 1] - (yh - 0.09)) / 0.07, 0, 1); v = v - n * pull[:, None]
     ci = src.copy(); size = float(g['size'])
     # Turn every free edge under: 2 mm of thickness and a hem allowance on the inside.
     gn = vnorm(g['v'].astype('f8'), g['t']); s2r = {}
@@ -180,7 +182,7 @@ def collar(kind):
             if shirt: j = tree.query(q)[1]; h = ((q - v0[j]) * gn[j]).sum(1); near = np.linalg.norm(q - v0[j], axis=1) < 0.03; q = q + gn[j] * (np.maximum(0, shirt - h) * near)[:, None]
         return q
     if kind == 'tee':
-        prof = [(0.0035, -0.004), (0.0045, 0.003), (0.0035, 0.0085), (0.0005, 0.013), (-0.002, 0.0135), (-0.0025, 0.009), (-0.001, 0.0)]
+        prof = [(-0.0015, -0.007), (0.0040, -0.003), (0.0047, 0.003), (0.0035, 0.0085), (0.0005, 0.013), (-0.002, 0.0135), (-0.0025, 0.009), (-0.001, 0.0)]
         R = []
         for a, b in prof: R.append(P + O * a - O * 0.42 * b + up * b)
         R = np.stack(R); v, t, uv = loft(R); v = clear(v, 0.0035, 0); t = outward(v[:len(v)], t, c); uv = uv * [per / 0.05, 0.4]; ci, w = cloth_bind('shirt', v); w = 0.5 * w + 0.5 * body_weights(v); w = diffuse(t, w, 6); add('neckband', 'trim_rib', v, t, w, uv, garment='shirt', ci=ci); return
@@ -192,7 +194,9 @@ def collar(kind):
     topr = rows[-1]; drop = lf + pt * ends
     for s in np.linspace(0, 1, 9)[1:]:
         roll = np.sin(np.clip(s * 4, 0, 1) * np.pi / 2); rows.append(topr + O * (0.0062 * roll + 0.021 * s) + up * (0.0022 * np.sin(np.clip(s * 4, 0, 1) * np.pi) - drop * (s ** 1.05))[:, None] + T * (np.sign(u - 0.5) * -1 * pt * 0.55 * ends * s)[:, None] * -1)
-    R = np.stack(rows); K = len(rows); flat = clear(R[:6].reshape(-1, 3), 0.004, 0).reshape(6, N, 3); leaf = clear(R[6:].reshape(-1, 3), 0.009, 0.0045).reshape(-1, N, 3); R = np.concatenate([flat, leaf])
+    R = np.stack(rows); K = len(rows); flat = clear(R[:6].reshape(-1, 3), 0.004, 0).reshape(6, N, 3); leaf = clear(R[6:].reshape(-1, 3), 0.009, 0.0065).reshape(-1, N, 3); push = leaf - R[6:]
+    for _ in range(14): push = push * 0.5 + 0.25 * (np.roll(push, 1, 1) + np.roll(push, -1, 1)); push[1:-1] = push[1:-1] * 0.6 + 0.2 * (push[:-2] + push[2:])
+    leaf = R[6:] + push + O[None] * (0.0022 * np.linspace(0, 1, len(push)) ** 0.5)[:, None, None]; R = np.concatenate([flat, leaf])
     idx = np.flatnonzero(front >= gap); j = np.argmin(np.where(front >= gap, u, 9)); order = np.roll(np.arange(N), -j)[: len(idx)]; R = R[:, order]
     for _ in range(3): R[1:-1] = 0.5 * R[1:-1] + 0.25 * (R[:-2] + R[2:]); 
     n = np.zeros_like(R); du = np.gradient(R, axis=1); dv = np.gradient(R, axis=0); n = unit(np.cross(du, dv)); 
@@ -288,7 +292,7 @@ def cap():
     # Bill: grows from the front of the edge, curved over the brow.
     fr = p[np.argsort(p[:, 0])]; fr = fr[fr[:, 2] > c[2] + 0.02]; fr = fr[np.abs(fr[:, 0]) < 0.074]; A, _ = resample(fr, 41, False); A = smooth_ring(A, 6, False); x = np.linspace(-1, 1, 41); rows = []
     zmid = A[20, 2]
-    for u in np.linspace(0, 1, 15): fwd = np.sqrt(np.clip(1 - (np.abs(x) * 0.985) ** 2.6, 0, 1)); g = A + np.array([0, 0, 1.0]) * ((0.066 * fwd + 0.004) * u + 0.0)[:, None] + np.array([1.0, 0, 0]) * (x * 0.004 * u)[:, None]; g[:, 1] += -0.0135 * u ** 1.2 - 0.013 * (x ** 2) * u ** 0.7 + 0.002; g -= np.array([0, 0, 0.003]); rows.append(g)
+    for u in np.linspace(0, 1, 15): fwd = np.sqrt(np.clip(1 - (np.abs(x) * 0.985) ** 2.6, 0, 1)); g = A + np.array([0, 0, 1.0]) * ((0.066 * fwd + 0.004) * u + 0.0)[:, None] + np.array([1.0, 0, 0]) * (x * 0.004 * u)[:, None]; g[:, 1] += (-0.0135 * u ** 1.2 - 0.015 * (x ** 2) * u ** 0.7) * np.clip(fwd * 1.25, 0, 1) + 0.002; g -= np.array([0, 0, 0.003]); rows.append(g)
     R = np.stack(rows); n = unit(np.cross(np.gradient(R, axis=1), np.gradient(R, axis=0))); n *= np.sign(n[..., 1].mean()); sh = np.concatenate([R + n * 0.0016, (R - n * 0.0016)[::-1]]); v, t, uv = loft(sh, closed_u=False, closed_v=True); nn = np.concatenate([n, -n[::-1]]).reshape(-1, 3); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if (k * nn[t[:, 0]]).sum() > 0 else t[:, ::-1]
     s = np.r_[np.linspace(0, 1, 15), np.linspace(1, 0, 15)]; col = np.ones((len(v), 4)); col[:, 0] = np.repeat(s, 41); col[:, 1] = 2; add('bill', 'cap', v, t, rigid(v, *hw), np.stack([np.tile(x, 30), np.repeat(s, 41)], 1), n=nn, col=col)
     tp = V[:len(p) and o][np.argmax(V[:o, 1])]; a = np.linspace(0, 2 * np.pi, 20, endpoint=False); R = np.stack([[tp + [r * np.cos(q), h, r * np.sin(q)] for q in a] for h, r in ((-0.002, 0.0075), (0.0015, 0.0072), (0.003, 0.005), (0.0036, 0.0002))]); v, t, _ = loft(R); t = outward(v, t, tp - [0, 0.01, 0]); add('capbutton', 'cap', v, t, rigid(v, *hw))

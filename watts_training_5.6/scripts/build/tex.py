@@ -21,19 +21,10 @@ R, YC, X0, X1 = 2.9, 3.9, -25.1, 36.9; FR = .61; DOORS = [X0 + d for d in (6.30,
 def skin(name, x0, x1, th0, th1, W, H, work=False):
     """th: angle from crown, + is the left (camera) side. Rows run th0 → th1 from the top."""
     sx, sy = W / (x1 - x0), H / ((th1 - th0) * R); px = lambda x: (np.asarray(x) - x0) * sx; py = lambda th: (np.asarray(th) - th0) * R * sy; X = x0 + (np.arange(W) + .5) / sx; TH = th0 + (np.arange(H) + .5) / (R * sy)
-    base = np.array([226, 227, 219], 'f4'); col = np.ones((H, W, 3), 'f4') * base; rough = np.full((H, W), .33, 'f4'); hgt = np.zeros((H, W), 'f4')
-    big = noise(H, W, 1.3 * sx, 4, 1); fine = noise(H, W, .09 * sx, 3, 2); col += (big * 2.6)[..., None] * [1, 1, .9] + (fine * .9)[..., None]; rough += big * .018 + fine * .022
+    base = np.array([240, 241, 240], 'f4'); col = np.ones((H, W, 3), 'f4') * base; rough = np.full((H, W), .22, 'f4'); hgt = np.zeros((H, W), 'f4')
+    big = noise(H, W, 1.3 * sx, 4, 1); fine = noise(H, W, .09 * sx, 3, 2); rough += big * .003
     ss = np.random.default_rng(5); im = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(im); im2 = Image.new('L', (W, H), 0); d2 = ImageDraw.Draw(im2)
-    # Each section was sprayed separately: slightly different batches of primer.
-    E = [X0 + 1.18] + JOIN + [X1 - 6]; tone = np.zeros(W, 'f4'); tb = np.zeros(W, 'f4')
-    for i, e in enumerate(E): k = 1 / (1 + np.exp(-(X - e) * 60)); tone += k * ss.normal() * 3.2; tb += k * ss.normal() * 2.4
-    col += (tone - tone.mean())[None, :, None]; col[..., 2] += (tb - tb.mean())[None]
-    # Hand-sanded and spot-primed patches along the joints and around fasteners.
-    pat = np.zeros((H, W), 'f4')
-    for x in JOIN:
-        for s in (-1, 1):
-            q = px(x); w = .17 * sx + noise(H, 4, .5 * sy, 3, int(x * 10) % 97 + s)[:, :1] * .02 * sx; m = np.clip((w - np.abs(np.arange(W)[None] - q)) / (.012 * sx), 0, 1); pat = np.maximum(pat, m)
-    col = col * (1 - pat[..., None] * .8) + np.array([205, 207, 187], 'f4') * pat[..., None] * .8; rough += pat * .13; hgt += pat * .12
+    # White base coat over the whole airframe, sprayed before the customer's livery goes on.
     # Seams: section joins, the radome line, longitudinal laps are absent on a one-piece barrel.
     seam = Image.new('L', (W, H), 0); ds = ImageDraw.Draw(seam)
     for x in JOIN: ds.line([(px(x), 0), (px(x), H)], fill=255, width=max(1, int(.0025 * sx)))
@@ -62,7 +53,7 @@ def skin(name, x0, x1, th0, th1, W, H, work=False):
         if ix < pr or iy < pr or ix >= W - pr or iy >= H - pr: continue
         d = np.hypot(xx + ix - cx + .5, yy + iy - cy + .5); sl = (slice(iy - pr, iy + pr + 1), slice(ix - pr, ix + pr + 1)); ring = np.clip(1 - np.abs(d - r) / max(.8, r * .22), 0, 1); disc = np.clip(r - d + .5, 0, 1); halo = np.clip((r * 2.3 - d) / (r * .5), 0, 1)
         fc[sl] = np.maximum(fc[sl], ring * (.55 + .3 * sh)); fh[sl] = np.maximum(fh[sl], disc * (.3 + .25 * sh)); fp[sl] = np.maximum(fp[sl], halo * np.clip(sh, 0, 1) * .5)
-    k = min(1.0, r / 1.5); primer = np.array([196, 197, 168], 'f4'); col = col * (1 - (fp * .55 * k)[..., None]) + primer * (fp * .55 * k)[..., None]; col -= (fc * 58 * k)[..., None]; col -= (fh * 9 * k)[..., None] * [1, 1, 1.3]; rough += fp * .07 + fh * .05; hgt += fh * .35 - fc * .75
+    k = min(1.0, r / 1.5); col -= (fc * 20 * k)[..., None]; hgt += fh * .10 - fc * .34
     # Access doors and drain masts, with flush screws and stencils.
     lay = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dl = ImageDraw.Draw(lay); lw = max(1, int(.0028 * sx)); T = lambda y: np.arccos(np.clip((y - YC) / R, -1, 1))
     def text(x, th, s, h, fill, rot=0, font='LiberationSans-Bold'):
@@ -72,31 +63,21 @@ def skin(name, x0, x1, th0, th1, W, H, work=False):
         a = [px(x - w / 2), py(th) - h / 2 * sy, px(x + w / 2), py(th) + h / 2 * sy]; ds.rounded_rectangle(a, rad * sx, outline=255, width=lw); n = max(3, int(w / .09)); m = max(2, int(h / .09)); o = .022
         if screws:
             pts = [(x - w / 2 + rad + i * (w - 2 * rad) / n, e * (h / 2 - o)) for i in range(n + 1) for e in (-1, 1)] + [(x + e * (w / 2 - o), -h / 2 + rad + i * (h - 2 * rad) / m) for i in range(m + 1) for e in (-1, 1)]
-            for u, v in pts: c = (px(u), py(th) + v * sy); rr = .0055 * sx; dl.ellipse([c[0] - rr, c[1] - rr, c[0] + rr, c[1] + rr], fill=(152, 155, 150, 255), outline=(96, 98, 96, 255), width=max(1, int(rr * .25))); dl.line([c[0] - rr * .5, c[1], c[0] + rr * .5, c[1]], fill=(60, 60, 60, 255), width=max(1, int(rr * .3))) if rr > 2 else None
-        text(x - w / 2 + .04, th - h / 2 / R + .045 / R, label, .018, (78, 82, 84, 255))
+            for u, v in pts: c = (px(u), py(th) + v * sy); rr = .0055 * sx; dl.ellipse([c[0] - rr, c[1] - rr, c[0] + rr, c[1] + rr], fill=(226, 228, 227, 255), outline=(168, 171, 171, 255), width=max(1, int(rr * .25))); dl.line([c[0] - rr * .5, c[1], c[0] + rr * .5, c[1]], fill=(120, 122, 122, 255), width=max(1, int(rr * .3))) if rr > 2 else None
     for s in (-1, 1):
-        for x, y, w, h, l in ((-23.3, 2.4, .42, .3, 'E/E ACCESS'), (-16.4, 2.05, .5, .32, 'WASTE SERVICE'), (-12.35, 2.05, .36, .3, 'POTABLE WATER'), (-9.95, 2.35, .3, .3, 'GND PWR 115V'), (-21.6, 2.9, .22, .16, 'STATIC PORT'), (-6.6, 2.4, .5, .35, 'PNEUMATIC'), (13.5, 2.2, .6, .4, 'BULK'), (22.8, 2.7, .4, .3, 'APU BLEED')): access(x, s * T(y), w, h, l)
+        for x, y, w, h, l in ((-23.3, 2.4, .42, .3, 'E/E ACCESS'), (-16.4, 2.05, .5, .32, 'WASTE SERVICE'), (-12.75, 2.05, .36, .3, 'POTABLE WATER'), (-9.95, 2.35, .3, .3, 'GND PWR 115V'), (-21.6, 2.9, .22, .16, 'STATIC PORT'), (-6.6, 2.4, .5, .35, 'PNEUMATIC'), (13.5, 2.2, .6, .4, 'BULK'), (22.8, 2.7, .4, .3, 'APU BLEED')): access(x, s * T(y), w, h, l)
         for x, y in ((-20.35, 3.55), (-11.4, 3.95), (15, 3.8)): c = (px(x), py(s * T(y))); rr = .045 * sx; ds.ellipse([c[0] - rr, c[1] - rr, c[0] + rr, c[1] + rr], outline=255, width=lw)
         # Cargo door outline on the right side only; left keeps plain skin.
         if s < 0: [ds.rounded_rectangle([px(a), py(s * T(1.35)), px(a + 2.7), py(s * T(3.1))] if s > 0 else [px(a), py(s * T(1.35)), px(a + 2.7), py(s * T(3.1))], .12 * sx, outline=255, width=lw) for a in (-16.2, 14.5)]
-    # Work marks: frame stations in marker, inspection stamps, tape tabs, vacuum-cup shadows.
-    pen = [(38, 62, 120, 215), (150, 32, 28, 215), (52, 52, 52, 210)]; mr = np.random.default_rng(12)
-    for s in (-1, 1):
-        for i, x in enumerate(np.arange(X0 + 1.6, X1 - 8, FR)):
-            if i % 2 == 0: text(x - .06, s * T(5.02) if s > 0 else s * T(5.1), f'STA {int(round((x - X0) * 39.37)) + 100}', .019, (92, 96, 98, 225))
-        for _ in range(46): x, y = mr.uniform(X0 + 3, X1 - 10), mr.uniform(1.7, 5.3); text(x, s * T(y), ['OK', '14', 'TR 7', 'QA', 'B-29', 'L/H', '#3', 'ok ✓'[:2]][mr.integers(8)], mr.uniform(.02, .035), pen[mr.integers(3)], mr.uniform(-12, 12), 'reg')
-        for _ in range(26): x, y = mr.uniform(X0 + 4, X1 - 12), mr.uniform(1.8, 5.2); w, h = mr.uniform(.05, .16), .025; c = [(66, 118, 84, 235), (47, 98, 158, 235), (215, 188, 92, 235)][mr.integers(3)]; g = Image.new('RGBA', (max(2, int(w * sx)), max(2, int(h * sy))), c).rotate(mr.uniform(-20, 20) + 90 * mr.integers(2), expand=True, resample=Image.BICUBIC); X_, Y_ = int(px(x)), int(py(s * T(y))); lay.alpha_composite(g, (X_, Y_)) if 0 < X_ < W - g.width and 0 < Y_ < H - g.height else None
+    # Layout lines in pencil beside the job, nothing else: the paint is new.
     if work:
-        t0 = T(3.36); text(-14.34, T(3.44), 'FWD  ◄   STR 24 L', .021, (74, 80, 84, 235), font='mono'); text(-15.62, T(3.3), 'BEFORE DRILLING  VERIFY TEMPLATE SERIAL', .0125, (74, 80, 84, 235), font='mono')
+        t0 = T(3.36); text(-14.34, T(3.44), 'FWD  ◄   STR 24 L', .021, (120, 126, 130, 235), font='mono'); text(-15.62, T(3.3), 'BEFORE DRILLING  VERIFY TEMPLATE SERIAL', .0125, (120, 126, 130, 235), font='mono')
         for x in np.arange(-15.5, -13.6, .22): c = (px(x), py(T(2.60))); rr = .004 * sx; dl.line([c[0], c[1] - .02 * sy, c[0], c[1] + .02 * sy], fill=(44, 72, 140, 190), width=max(1, int(.0012 * sx)))
         dl.line([px(-15.6), py(T(2.60)), px(-13.6), py(T(2.60))], fill=(44, 72, 140, 165), width=max(1, int(.0012 * sx)))
-    sm = np.asarray(seam, 'f4') / 255; sm = ndi.gaussian_filter(sm, .6) if sx > 200 else sm * .75; col *= (1 - .52 * sm)[..., None]; hgt -= sm * 1.4; rough += sm * .2
+    sm = np.asarray(seam, 'f4') / 255; sm = ndi.gaussian_filter(sm, .6) if sx > 200 else sm * .75; col *= (1 - .40 * sm)[..., None]; hgt -= sm * 1.0; rough += sm * .1
     L = np.asarray(lay, 'f4'); a = L[..., 3:] / 255; col = col * (1 - a) + L[..., :3] * a; rough = rough * (1 - a[..., 0]) + .5 * a[..., 0]
-    # Handling: faint smears, dust that settles below shoulder height, glove prints around the stand.
-    y = YC + R * np.cos(TH); low = np.clip((3.2 - y) / 2.2, 0, 1)[:, None] ** 1.4; sme = np.clip(noise(H, W, .5 * sx, 5, 9) - .35, 0, 1); col -= (low * (3.5 + 7 * sme))[..., None] * [1, 1.02, 1.15]; rough += low * .05 + sme * .05; st = np.repeat(np.clip(noise(1, W, .03 * sx, 4, 4), 0, 2), H, 0) * np.clip(np.sin((TH - 1.57) / 1.2), 0, 1)[:, None] ** 2 * (noise(H, W, .8 * sx, 2, 14) > -.1); col -= (st * 1.4)[..., None]
-    if work: hp = np.exp(-(((X + 14.6) / 2.2) ** 2)[None] - (((y - 2.9) / .7) ** 2)[:, None]); col -= (hp * np.clip(noise(H, W, .11 * sx, 3, 31), 0, 2) * 3.0)[..., None]; rough += hp * np.clip(noise(H, W, .12 * sx, 3, 33), -1, 2) * .05
-    # Orange-peel of sprayed primer.
-    hgt += noise(H, W, max(3, .008 * sx), 2, 8) * .05; save(f'{name}.jpg', col, 95); save(f'{name}_r.jpg', rough * 255, 92); save(f'{name}_h.jpg', 160 + hgt * 60, 95); print(name, col.reshape(-1, 3).mean(0).round(), len(q))
+    # The faintest orange peel, so lamps mirrored in the gloss waver a little.
+    hgt += noise(H, W, max(3, .012 * sx), 2, 8) * .012; save(f'{name}.jpg', col, 95); save(f'{name}_r.jpg', rough * 255, 92); save(f'{name}_h.jpg', 160 + hgt * 60, 95); print(name, col.reshape(-1, 3).mean(0).round(), len(q))
 
 # ───────────────────────────────────────────── signs
 class Atlas:

@@ -1,0 +1,126 @@
+"""Gather meshes, materials and textures into one flat file for the film renderer.
+
+    python pack.py /opt/work → /opt/work/pack/scene.bin + scene.txt (name dtype dims offset)
+"""
+import sys, os, pickle, re, numpy as np, cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from mats import M
+from scipy.spatial import cKDTree
+W = sys.argv[1]; T = f'{W}/set/tex/'; MH = '/root/.config/blender/5.2/extensions/.user/user_default/mpfb/data/'; os.makedirs(f'{W}/pack', exist_ok=True)
+lin = lambda h: (lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))(np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255)
+F = open(f'{W}/pack/scene.bin', 'wb'); IDX = []
+def put(name, a): a = np.ascontiguousarray(a); pad = -F.tell() % 64; F.write(b'\0' * pad); IDX.append(f"{name} {a.dtype.str[1:]} {','.join(map(str, a.shape))} {F.tell()}"); F.write(a.tobytes())
+TEX = {}; NT = 0
+def tex(key, im=None):
+    """RGBA8 image, rows from v=0 upward."""
+    global NT
+    if key in TEX: return TEX[key]
+    if im is None:
+        im = cv2.imread(key, cv2.IMREAD_UNCHANGED); assert im is not None, key
+        im = im[..., None].repeat(3, 2) if im.ndim == 2 else im; im = im[..., [2, 1, 0] + ([3] if im.shape[2] == 4 else [])]
+    if im.shape[2] == 3: im = np.dstack([im, np.full(im.shape[:2], 255, 'u1')])
+    put(f'tex{NT}', im[::-1].astype('u1')); TEX[key] = NT; NT += 1; return NT - 1
+def height_normal(path, dist, texel):
+    """Slopes from a height image, stored as RG (±1 = 45°)."""
+    k = f'{path}|{dist:.5g}|{texel:.4g}'
+    if k in TEX: return TEX[k]
+    h = cv2.imread(path, 0).astype('f4') / 255 * dist; gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * texel); gy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / (2 * texel); im = np.dstack([np.clip(-g * 127 + 127.5, 0, 255) for g in (gx, gy)] + [np.full(h.shape, 255, 'f4')] * 2); return tex(k, im.astype('u1'))
+def poly_nor(name):
+    im = cv2.imread(f'{T}{name}/nor.jpg')[..., ::-1].astype('f4') / 127.5 - 1; d = cv2.imread(f'{T}{name}/diff.jpg', 0).astype('f4'); d /= cv2.GaussianBlur(d, (0, 0), 40); z = np.maximum(im[..., 2], .3); s = np.dstack([np.clip(im[..., 0] / z * 127 + 127.5, 0, 255), np.clip(im[..., 1] / z * 127 + 127.5, 0, 255), np.clip(d * 127, 0, 255), np.full(d.shape, 255, 'f4')]); return tex(name + '|n', s.astype('u1'))
+MATS, MID = [], {}
+def mat(name, col='#ffffff', rough=.5, metal=0, clear=0, spec=.5, emit=0, kind=0, base=-1, tile=-1, nh=-1, trough=-1, nor=-1, micro=-1, mscale=1, scale=1, var=1, tri=0, chip=0, wear=0, sheen=0, mstr=1, nstr=1, tint2='#000000'):
+    if name in MID: return MID[name]
+    r = np.zeros(32, 'f4'); r[:3] = lin(col); r[3:26] = [rough, metal, clear, spec, emit, kind, base, tile, nh, trough, nor, micro, mscale, scale, var, tri, chip, wear, sheen, mstr, nstr, 0, 0]; r[24:27] = lin(tint2); MID[name] = len(MATS); MATS.append(r); return MID[name]
+def set_mat(n):
+    if n in MID: return MID[n]
+    col, rough, metal, tx, size, o = M[n]; k = dict(col=col, rough=rough, metal=metal, clear=o.get('clear', 0), spec=o.get('spec', .5), emit=o.get('emit', 0))
+    if n == 'live': return mat(n, kind=6, emit=1.6, rough=.12)
+    if n == 'tablet_glass': k.update(clear=1)
+    if tx and tx[0] == '@':
+        p = T + tx[1:]; k['base'] = tex(p + ('.jpg' if os.path.exists(p + '.jpg') else '.png')); im = cv2.imread(p + ('.jpg' if os.path.exists(p + '.jpg') else '.png'), 0)
+        if o.get('decal'): k['kind'] = 7
+        if os.path.exists(p + '_r.jpg'): k['trough'] = tex(p + '_r.jpg')
+        if os.path.exists(p + '_h.jpg'): k['nh'] = height_normal(p + '_h.jpg', .0012 * .8, dict(skin=28.6, skin_work=10.6 / 8192 * cv2.imread(p + '_h.jpg', 0).shape[1], door=1.2).get(tx[1:], 5) / cv2.imread(p + '_h.jpg', 0).shape[1] if tx[1:] != 'skin' else 62 / cv2.imread(p + '_h.jpg', 0).shape[1])
+        return mat(n, **k)
+    if tx: h = cv2.imread(T + f't_{tx}_h.jpg', 0); k.update(tile=tex(T + f't_{tx}.jpg'), nh=height_normal(T + f't_{tx}_h.jpg', .0016 * o.get('nor', .35) * (4 if tx == 'corrugated' else 1.6 if tx == 'grating' else 1), size / h.shape[1]), scale=1 / size, var=o.get('var', 1.0), chip=o.get('chip', 0), wear=o.get('wear', 0))
+    return mat(n, **k)
+# ------------------------------------------------------------------ clothing and skin
+def wear_mats(who):
+    C = f'{W}/ctex/{who}_'; g = lambda n: dict(base=tex(C + n + '_c.webp'), nor=tex(C + n + '_n.webp')); sz = {n: float(np.load(f'{W}/cloth/{who}_{n}.npz')['size']) for n in ('shirt', 'trousers', 'vest') if os.path.exists(f'{W}/cloth/{who}_{n}.npz')}; m = {}
+    knit = {'red': ('stretch_poplin', .06), 'orange': ('cotton_jersey', .05), 'qa': ('waffle_pique_cotton', .06)}[who]
+    m['skin'] = mat(who + '.skin', kind=1, rough=.5, spec=.5, **g('skin')); m['trousers'] = mat(who + '.trousers', kind=2, rough=.86, sheen=.22, spec=.35, micro=poly_nor('denim_fabric'), mscale=sz['trousers'] / .11, mstr=.55, **g('trousers')); m['shirt'] = mat(who + '.shirt', kind=2, rough=.88, sheen=.3, spec=.32, micro=poly_nor(knit[0]), mscale=sz['shirt'] / knit[1], mstr=.6, **g('shirt'))
+    if 'vest' in sz: m['vest'] = mat(who + '.vest', kind=2, rough=.8, sheen=.15, spec=.4, micro=poly_nor('waffle_pique_cotton'), mscale=sz['vest'] / .055, mstr=.8, **g('vest'))
+    cs = dict(red='#8f1f1d', orange='#c25012', qa='#234f8d')[who]; ct = dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]
+    m['trim_shirt'] = m['trim_rib'] = mat(who + '.trim_shirt', col=cs, kind=2, rough=.88, sheen=.3, spec=.32, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6); m['trim_trousers'] = mat(who + '.trim_trousers', col=ct, kind=2, rough=.86, sheen=.2, spec=.35, micro=poly_nor('denim_fabric'), mscale=1 / .11, tri=1, mstr=.55)
+    m['eye'] = mat(who + '.eye', kind=4, rough=.35, base=tex(MH + 'eyes/materials/' + dict(red='brownlight', orange='brown', qa='green')[who] + '_eye.png'), clear=1); br = dict(red='eyebrow001', orange='eyebrow006', qa='eyebrow010')[who]; la = 'eyelashes04' if who == 'qa' else 'eyelashes01'
+    hair = lambda n, p, c, **k: mat(who + '.' + n, col=c, kind=3, rough=.42, base=tex(p), **k); find = lambda d: [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.png') and 'norm' not in f.lower() and 'thumb' not in f.lower()][0]
+    m['brow'] = hair('brow', find(MH + 'eyebrows/' + br), dict(red='#6b4a33', orange='#2a1d17', qa='#7a5a44')[who]); m['lash'] = hair('lash', find(MH + 'eyelashes/' + la), '#1a1412'); m['hair'] = hair('hair', find(MH + 'hair/' + ('rehmanpolanski_hair_bun_brown' if who == 'qa' else 'short02')), dict(red='#7a5a42', qa='#8a6446', orange='#201813')[who])
+    lea = dict(micro=poly_nor('brown_leather'), tri=1); m['leather'] = mat('leather', col='#241d19', rough=.55, mscale=1 / .16, mstr=.7, **lea); m['boot'] = mat(who + '.boot', col=dict(red='#6d4a30', orange='#8a6a45', qa='#2b2826')[who], rough=.62, mscale=1 / .14, mstr=.9, **lea); m['rubber'] = mat('sole', col='#1d1c1b', rough=.8, tile=tex(T + 't_rubber.jpg'), nh=height_normal(T + 't_rubber_h.jpg', .0008, .12 / 2048), scale=1 / .12, tri=1)
+    m['lace'] = mat(who + '.lace', col=dict(red='#3b2c20', orange='#c8b184', qa='#23201f')[who], kind=2, rough=.85, sheen=.2); m['steel'] = mat('trim_steel', col='#a9a79f', rough=.32, metal=1); m['button'] = mat(who + '.button', col=dict(red='#5b1412', orange='#777', qa='#1d3f70').get(who) if who != 'orange' else '#777777', rough=.32, clear=.3); m['plastic'] = mat('frames', col='#1a1c1e', rough=.28, clear=.4); m['glass'] = mat('lens', col='#dfe6e8', kind=5, rough=.03, spec=.6, clear=1)
+    m['glove'] = mat(who + '.glove', col=dict(red='#8f9496', orange='#8f9496', qa='#8f9496')[who], kind=8, rough=.82, sheen=.2, micro=poly_nor('cotton_jersey'), mscale=1 / .035, tri=1, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1); MATS[m['cap']][27] = 1
+    return m
+def weld(P, n):
+    """Vertices that must share a shading normal: same cloth point, same side."""
+    base = 0; g = np.arange(len(n))
+    key = {}
+    for i in np.nonzero(P)[0]:
+        L = key.setdefault(int(P[i]), [])
+        for j in L:
+            if n[i] @ n[j] > .2: g[i] = j; break
+        else: L.append(i)
+    return g
+def coils():
+    """Tight curls seen from above: R height, G random, used by the cropped-hair shells."""
+    r = np.random.default_rng(3); N = 1024; h = np.zeros((N, N), 'f4'); 
+    for _ in range(5200):
+        c = r.uniform(0, N, 2); R = r.uniform(5, 13); a = np.linspace(0, r.uniform(4, 9), 26) + r.uniform(0, 7); q = c + np.stack([np.cos(a), np.sin(a)], 1) * R * np.linspace(1, .45, 26)[:, None]; v = int(r.uniform(90, 255))
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                p = (q + [ox, oy]); 
+                if p.max() > -20 and p.min() < N + 20: cv2.polylines(h, [np.int32(p * 8)], False, float(v), 2, cv2.LINE_AA, 3)
+    h = cv2.GaussianBlur(h, (0, 0), .7); return np.dstack([np.clip(h, 0, 255)] * 3 + [np.full((N, N), 255, 'f4')]).astype('u1')
+def crop_hair(who, p):
+    """Short cropped hair: thin shells over the painted scalp."""
+    im = cv2.imread(f'{W}/ctex/{who}_skin_c.webp')[..., ::-1].astype('f4').mean(2); im = cv2.GaussianBlur(im, (0, 0), 14); N = im.shape[0]; uv = p['uv']; lum = im[np.clip(((1 - uv[:, 1]) * N).astype(int), 0, N - 1), np.clip((uv[:, 0] * N).astype(int), 0, N - 1)]; v = p['v']; top = v[:, 1].max(); ey = top - .125; back = v[:, 2] < np.median(v[v[:, 1] > ey][:, 2]) + .02
+    k = np.clip((52 - lum) / 26, 0, 1) * (v[:, 1] > top - .20) * ((v[:, 1] > ey - .005) | (back & (v[:, 1] > top - .185))); ear = 0; t = p['t'][(k[p['t']].max(1) > .02)]; u, inv = np.unique(t, return_inverse=True); inv = inv.reshape(-1, 3); parts = []; L = 12
+    for i in range(L): f = (i + 1) / L; parts.append((v[u] + p['n'][u] * (.0095 * f * np.sqrt(np.clip(k[u], 0, 1)))[:, None], np.stack([k[u], np.full(len(u), f), np.ones(len(u)), np.ones(len(u))], 1)))
+    n = len(u); return dict(name='crop', mat='crop', v=np.concatenate([q[0] for q in parts]).astype('f4'), n=np.tile(p['n'][u], (L, 1)), t=np.concatenate([inv + i * n for i in range(L)]).astype('i4'), uv=np.tile(uv[u], (L, 1)), wi=np.tile(p['wi'][u], (L, 1)), ww=np.tile(p['ww'][u], (L, 1)), garment='', ci=np.zeros(n * L, 'i4'), col=np.concatenate([q[1] for q in parts]).astype('f4'))
+ACT = []
+for who in ('red', 'orange', 'qa'):
+    P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = P if isinstance(P, list) else P['parts']; mm = wear_mats(who)
+    P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
+    if False: mm['crop'] = mat('crop', col='#17110e', kind=9, rough=.6, base=tex('coils', coils()), mscale=26); P.append(crop_hair(who, next(p for p in P if p['name'] == 'skin')))
+    A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; o = 0; info = []
+    for p in P:
+        n = len(p['v']); gi = {'': -1, 'shirt': 0, 'trousers': 1, 'vest': 2}[p['garment']]; A['v'].append(p['v']); A['n'].append(p['n']); A['uv'].append(p['uv']); A['wi'].append(p['wi'].astype('u1')); A['ww'].append(p['ww']); A['ci'].append(p['ci'].astype('i4')); A['g'].append(np.full(n, gi, 'i4')); A['col'].append(p['col']); A['t'].append(p['t'] + o); A['m'].append(np.full(len(p['t']), mm[p['mat']], 'i4'))
+        soft = p['name'] in ('shirt', 'trousers', 'vest'); A['ng'].append((weld(p['ci'] + 1, p['n']) + o) if soft else np.full(n, -1)); info.append(f"{p['name']}:{o}:{n}"); o += n
+    for k, L in A.items(): put(f'{who}.{k}', np.concatenate(L).astype({'v': 'f4', 'n': 'f4', 'uv': 'f4', 'wi': 'u1', 'ww': 'f4', 'ci': 'i4', 'g': 'i4', 'col': 'f4', 't': 'i4', 'm': 'i4', 'ng': 'i4'}[k]))
+    # Indirect light is gathered at points spread over the body and shared by the vertices around them.
+    V, N = np.concatenate(A['v']), np.concatenate(A['n']); r = np.random.default_rng(0); q = np.concatenate([V, N * .035], 1); left = np.ones(len(V), bool); pick = []; tree = cKDTree(q)
+    for i in r.permutation(len(V)):
+        if left[i]: pick.append(i); left[tree.query_ball_point(q[i], .017)] = False
+    pick = np.array(pick); d, j = cKDTree(q[pick]).query(q, 4); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); put(f'{who}.pick', pick.astype('i4')); put(f'{who}.pj', j.astype('i4')); put(f'{who}.pw', w.astype('f4')); print(who, len(V), 'verts', sum(len(t) for t in A['t']), 'tris', len(pick), 'gather points', flush=True)
+# ------------------------------------------------------------------ static set and props
+def mesh(prefix, npz, keep):
+    Z = np.load(npz); A = [[] for _ in range(6)]; o = 0; zones = {}
+    for i, (z, mn) in enumerate(Z['names']):
+        if not keep(z, mn): continue
+        v, n, t, uv, c = (Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c')); zones.setdefault(z, []).append((sum(map(len, A[3])), len(t)))
+        for L, a in zip(A, (v, n, uv, t + o, c, np.full(len(t), set_mat(mn), 'i4'))): L.append(a)
+        o += len(v)
+    for k, L, ty in zip(('v', 'n', 'uv', 't', 'c', 'm'), A, ('f4', 'f4', 'f4', 'i4', 'f4', 'i4')): put(f'{prefix}.{k}', np.concatenate(L).astype(ty))
+    return o
+mesh('set', f'{W}/set/set.npz', lambda z, m: m != 'skin_work')
+import job
+Z = np.load(f'{W}/set/set.npz'); sk = [(z, m, *(Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c'))) for i, (z, m) in enumerate(Z['names']) if m == 'skin_work']
+for wp in ('strap6', 'strap4', 'panel8'):
+    A = [[] for _ in range(6)]; o = 0
+    for z, mn, v, n, t, uv, c in [((z, m) + (job.cut(*r) if wp == 'panel8' else tuple(r))) for z, m, *r in sk] + job.extras(f'{W}/set', wp):
+        for L, a in zip(A, (v, n, uv, t + o, c, np.full(len(t), set_mat(mn), 'i4'))): L.append(a)
+        o += len(v)
+    for k, L, ty in zip(('v', 'n', 'uv', 't', 'c', 'm'), A, ('f4', 'f4', 'f4', 'i4', 'f4', 'i4')): put(f'x.{wp}.{k}', np.concatenate(L).astype(ty))
+import json, glob
+for f in glob.glob(f'{W}/take/*_props.json'): d = json.load(open(f)); open(f[:-4] + 'txt', 'w').write(f"{d['workpiece']} {len(d['slots'])}\n" + '\n'.join(q['model'] + ' ' + q['key'] for q in d['slots']))
+names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'strap6', 'strap4')]
+for z in names: mesh('p.' + z, f'{W}/set/props.npz', lambda q, _: q == z)
+mat('hose', col='#7e1a16', rough=.48, tile=tex(T + 't_rubber.jpg'), scale=6, spec=.5); put('mats', np.array(MATS)); put('head', np.array([[str(b) for b in np.load(f'{W}/people/red.npz')['bones']].index('head')], 'i4'))
+F.close(); open(f'{W}/pack/scene.txt', 'w').write('\n'.join(IDX) + '\nmatnames ' + ' '.join(MID) + '\nprops ' + ' '.join(names) + '\n'); print(len(MATS), 'materials', NT, 'textures', os.path.getsize(f'{W}/pack/scene.bin') // 2 ** 20, 'MB')
