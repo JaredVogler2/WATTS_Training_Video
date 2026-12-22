@@ -130,6 +130,9 @@ export const WORKPIECES = {
   },
 };
 
+/** How far the outer face of each finished part stands off the skin, in meters: a flush panel, a thin splice strap. */
+export const PART_FACE = { panel: 0.0015, strap: 0.0032 };
+
 function spaced(n, pitch) {
   return Array.from({ length: n }, (_, i) => ({ u: (i - (n - 1) / 2) * pitch, v: 0 }));
 }

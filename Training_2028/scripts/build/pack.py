@@ -4,7 +4,7 @@
 
 With `set` the people are copied from the last pack and only the hall, the job and the tools are read again.
 """
-import sys, os, json, pickle, re, numpy as np, cv2
+import sys, os, json, pickle, re, subprocess, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from mats import M
 from scipy.spatial import cKDTree
 W = sys.argv[1]; T = f'{W}/set/tex/'; MH = '/root/.config/blender/5.2/extensions/.user/user_default/mpfb/data/'; os.makedirs(f'{W}/pack', exist_ok=True)
@@ -96,6 +96,35 @@ def crop_hair(who, p):
     k = np.clip((52 - lum) / 26, 0, 1) * (v[:, 1] > top - .20) * ((v[:, 1] > ey - .005) | (back & (v[:, 1] > top - .185))); ear = 0; t = p['t'][(k[p['t']].max(1) > .02)]; u, inv = np.unique(t, return_inverse=True); inv = inv.reshape(-1, 3); parts = []; L = 12
     for i in range(L): f = (i + 1) / L; parts.append((v[u] + p['n'][u] * (.0095 * f * np.sqrt(np.clip(k[u], 0, 1)))[:, None], np.stack([k[u], np.full(len(u), f), np.ones(len(u)), np.ones(len(u))], 1)))
     n = len(u); return dict(name='crop', mat='crop', v=np.concatenate([q[0] for q in parts]).astype('f4'), n=np.tile(p['n'][u], (L, 1)), t=np.concatenate([inv + i * n for i in range(L)]).astype('i4'), uv=np.tile(uv[u], (L, 1)), wi=np.tile(p['wi'][u], (L, 1)), ww=np.tile(p['ww'][u], (L, 1)), garment='', ci=np.zeros(n * L, 'i4'), col=np.concatenate([q[1] for q in parts]).astype('f4'))
+# ------------------------------------------------------------------ the rest of the crew
+CREW = dict(red=[('#36435a', '#34383d', '#1c2740'), ('#62686c', '#2b3346', '#3c4043'), ('#25282c', '#574d3f', '#4a2a22'), ('#7d7a70', '#30353b', '#23382f')], orange=[('#4c5e70', '#3a3d40', None), ('#8a8d8b', '#2d3547', None), ('#2e3a33', '#5b5344', None)], qa=[('#3f464d', '#2c3038', None), ('#6b3236', '#33363d', None)])
+WANT = dict(skin=5200, eyes=300, trousers=3000, shirt=4000, collar=700, neckband=400, belt=160, boots=1700, soles=400, frame=260, gloves=3000, cap=700, bill=300, pouch=160, vest=3600, hair=1000)
+def dye(path, col):
+    """The same cloth in another colour, small enough for people in the distance."""
+    im = cv2.resize(cv2.imread(path, cv2.IMREAD_UNCHANGED)[..., :3], (1024, 1024), interpolation=cv2.INTER_AREA)[..., ::-1].astype('f4'); l = im.mean(2, keepdims=True); c = np.array([int(col[i:i + 2], 16) for i in (1, 3, 5)], 'f4'); return tex(path + '|' + col, np.clip(c * np.clip(l / np.median(l), .3, 1.9), 0, 255).astype('u1'))
+def crew(who, P, mm):
+    """Light copies of a person in other clothes; film/crew.txt says where they stand."""
+    P = [p for p in P if p['name'] in WANT and len(p['t'])]; f = f'{W}/pack/lite'; open(f + '.in', 'wb').write(np.int32(len(P)).tobytes() + b''.join(np.int32([len(p['v']), len(p['t']), WANT[p['name']]]).tobytes() + p['v'].astype('f4').tobytes() + p['t'].astype('u4').tobytes() for p in P))
+    subprocess.run(['node', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lite.mjs'), f + '.in', f + '.out'], check=True, env={**os.environ, 'MESHOPT': f'{W}/simp/package.json'}); R = np.fromfile(f + '.out', 'i4'); r = 0; A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'ng')}; o = 0; names = []; key = {}
+    for p in P:
+        k = R[r]; t = R[r + 1:r + 1 + k * 3].reshape(-1, 3); r += 1 + k * 3; u, t = np.unique(t, return_inverse=True); t = t.reshape(-1, 3); n = len(u); soft = p['name'] in ('shirt', 'trousers', 'vest'); w = weld(p['ci'] + 1, p['n'])[u] if soft else None; first = {}; ng = np.array([first.setdefault(int(g), i) for i, g in enumerate(w)]) + o if soft else np.full(n, -1)
+        for q, a in dict(v=p['v'][u], n=p['n'][u], uv=p['uv'][u], wi=p['wi'][u].astype('u1'), ww=p['ww'][u], ci=p['ci'][u].astype('i4'), g=np.full(n, {'': -1, 'shirt': 0, 'trousers': 1, 'vest': 2}[p['garment']], 'i4'), col=p['col'][u], t=t + o, ng=ng).items(): A[q].append(a)
+        names.append((p['mat'], len(t))); o += n
+    for k, L in A.items(): put(f'x.{who}.{k}', np.concatenate(L).astype({'v': 'f4', 'n': 'f4', 'uv': 'f4', 'wi': 'u1', 'ww': 'f4', 'ci': 'i4', 'g': 'i4', 'col': 'f4', 't': 'i4', 'ng': 'i4'}[k]))
+    q = np.concatenate([np.concatenate(A['v']), np.concatenate(A['n']) * .06], 1); left = np.ones(len(q), bool); pick = []; tree = cKDTree(q)
+    for i in np.random.default_rng(0).permutation(len(q)):
+        if left[i]: pick.append(i); left[tree.query_ball_point(q[i], .06)] = False
+    pick = np.array(pick); d, j = cKDTree(q[pick]).query(q, 4); w = 1 / (d + .01) ** 2; w /= w.sum(1, keepdims=True); put(f'x.{who}.pick', pick.astype('i4')); put(f'x.{who}.pj', j.astype('i4')); put(f'x.{who}.pw', w.astype('f4')); C = f'{W}/ctex/{who}_'
+    for i, (sh, tr, cap) in enumerate(CREW[who]):
+        def m(n):
+            if n not in ('shirt', 'trousers', 'trim_collar', 'trim_rib', 'cap', 'hair'): return mm[n]
+            if n == 'hair': return mat(f'x.{who}.hair', col=dict(red='#2c1f16', qa='#2a1b12', orange='#17110e')[who], rough=.55, spec=.4)
+            q = mat(f'x.{who}.{i}.{n}'); MATS[q][:] = MATS[mm[n]]
+            if n in ('shirt', 'trousers'): MATS[q][9] = dye(C + n + '_c.webp', sh if n == 'shirt' else tr)
+            else: MATS[q][:3] = lin(cap if n == 'cap' else sh); MATS[q][24:27] = lin(cap if n == 'cap' else sh) * 1.8 + .02
+            return q
+        put(f'x.{who}.{i}.m', np.concatenate([np.full(n, m(k), 'i4') for k, n in names]))
+    print('crew', who, o, 'verts', sum(n for _, n in names), 'tris', len(pick), 'gather points', flush=True)
 ACT = []
 only_set = sys.argv[2:] == ['set']
 if only_set:
@@ -108,7 +137,7 @@ if only_set:
     k = next(i for i, n in enumerate(names_) if n in M); MATS[:] = list(get(next(l for l in L if l.startswith('mats ')))[1][:k].copy()); MID.update({n: i for i, n in enumerate(names_[:k])})
 for who in () if only_set else ('red', 'orange', 'qa'):
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = P if isinstance(P, list) else P['parts']; mm = wear_mats(who)
-    P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
+    hairy = [q for q in P if q['name'] == 'hair']; P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
     if False: mm['crop'] = mat('crop', col='#17110e', kind=9, rough=.6, base=tex('coils', coils()), mscale=26); P.append(crop_hair(who, next(p for p in P if p['name'] == 'skin')))
     if who == 'orange':   # the T-shirt hangs over the belt
         for p in P:
@@ -133,6 +162,7 @@ for who in () if only_set else ('red', 'orange', 'qa'):
     for i in r.permutation(len(V)):
         if left[i]: pick.append(i); left[tree.query_ball_point(q[i], .017)] = False
     pick = np.array(pick); d, j = cKDTree(q[pick]).query(q, 4); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); put(f'{who}.pick', pick.astype('i4')); put(f'{who}.pj', j.astype('i4')); put(f'{who}.pw', w.astype('f4')); print(who, len(V), 'verts', sum(len(t) for t in A['t']), 'tris', len(pick), 'gather points', flush=True)
+    crew(who, P + hairy, mm)
 # ------------------------------------------------------------------ static set and props
 def mesh(prefix, npz, keep):
     Z = np.load(npz); A = [[] for _ in range(6)]; o = 0; zones = {}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from '../../static/vendor/three.min.js';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
 import { TOOL, propState, samplePose } from '../../static/js/core/poses.js';
-import { WORKPIECES, fastenerOffset, holePoint } from '../../static/js/core/layout.js';
+import { PART_FACE, WORKPIECES, fastenerOffset, holePoint } from '../../static/js/core/layout.js';
 import { TOOL_META } from '../../static/js/render/toolmeta.js';
 import { stageFor } from './live-pack.mjs';
 
@@ -25,7 +25,7 @@ for (const { id } of SCENARIOS) {
           const s = samplePose(tl, tl.primary, t);
           const tip = V(s.hands.R).addScaledVector(V(s.tool.R).normalize(), TOOL[tool]);
           const offset = fastenerOffset(panel, progress, state.bad && drive === state.collar);
-          const face = holePoint(tl.workpiece, i, (panel ? 0.022 : 0.0065) + offset);
+          const face = holePoint(tl.workpiece, i, (panel ? PART_FACE.panel + 0.002 : PART_FACE.strap) + offset);
           assert.equal(propState(tl, tool, t).mode, 'hand');
           assert.ok(tip.distanceTo(V(face)) < 0.001, `${tool} left hole ${+i + 1} at ${t}s`);
         }

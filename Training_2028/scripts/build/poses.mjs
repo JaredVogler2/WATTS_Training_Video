@@ -1,5 +1,5 @@
 // Dump every bone matrix (bind world → posed world) for the cloth simulation.
-//   node poses.mjs <rigDir> <outDir> <level> <fps> [t0 t1]
+//   node poses.mjs <rigDir> <outDir> <level|crew> <fps> [t0 t1]
 // Writes <out>/<level>_<actor>.f32 (frames × bones × 12, row-major 3×4) and a small JSON header.
 import fs from 'node:fs';
 import { getBaseTimeline } from '../../static/js/scenarios/index.js';
@@ -7,7 +7,7 @@ import { Stage } from '../../static/js/render/stage.js';
 
 const [rigDir, out, level, fpsArg, a, b] = process.argv.slice(2);
 const fps = Number(fpsArg);
-const tl = getBaseTimeline(level);
+const tl = level === 'crew' ? (await import('./crew.js')).default : getBaseTimeline(level);
 const rigs = Object.fromEntries(['red', 'orange', 'qa'].map((p) => [p, JSON.parse(fs.readFileSync(`${rigDir}/${p}_rig.json`))]));
 const stage = new Stage(tl, rigs);
 const t0 = a != null ? Number(a) : -tl.preroll, t1 = b != null ? Number(b) : tl.duration;

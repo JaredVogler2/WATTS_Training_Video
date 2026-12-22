@@ -22,7 +22,7 @@ def skin(name, x0, x1, th0, th1, W, H, work=False):
     """th: angle from crown, + is the left (camera) side. Rows run th0 → th1 from the top."""
     sx, sy = W / (x1 - x0), H / ((th1 - th0) * R); px = lambda x: (np.asarray(x) - x0) * sx; py = lambda th: (np.asarray(th) - th0) * R * sy; X = x0 + (np.arange(W) + .5) / sx; TH = th0 + (np.arange(H) + .5) / (R * sy)
     base = np.array([240, 241, 240], 'f4'); col = np.ones((H, W, 3), 'f4') * base; rough = np.full((H, W), .30, 'f4'); hgt = np.zeros((H, W), 'f4')
-    big = noise(H, W, 1.3 * sx, 4, 1); fine = noise(H, W, .09 * sx, 3, 2); rough += big * .003
+    big = noise(H, W, 1.3 * sx, 4, 1); fine = noise(H, W, .09 * sx, 3, 2); rough += big * .002
     ss = np.random.default_rng(5); im = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(im); im2 = Image.new('L', (W, H), 0); d2 = ImageDraw.Draw(im2)
     # White base coat over the whole airframe, sprayed before the customer's livery goes on.
     # Seams: section joins, the radome line, longitudinal laps are absent on a one-piece barrel.
@@ -77,7 +77,7 @@ def skin(name, x0, x1, th0, th1, W, H, work=False):
     sm = np.asarray(seam, 'f4') / 255; sm = ndi.gaussian_filter(sm, .6) if sx > 200 else sm * .75; col *= (1 - .40 * sm)[..., None]; hgt -= sm * 1.0; rough += sm * .1
     L = np.asarray(lay, 'f4'); a = L[..., 3:] / 255; col = col * (1 - a) + L[..., :3] * a; rough = rough * (1 - a[..., 0]) + .5 * a[..., 0]
     # The faintest orange peel, so lamps mirrored in the gloss waver a little.
-    hgt += noise(H, W, max(3, .012 * sx), 2, 8) * .012; save(f'{name}.jpg', col, 95); save(f'{name}_r.jpg', rough * 255, 92); save(f'{name}_h.jpg', 160 + hgt * 60, 95); print(name, col.reshape(-1, 3).mean(0).round(), len(q))
+    hgt += noise(H, W, max(3, .05 * sx), 2, 8) * .006; save(f'{name}.jpg', col, 95); save(f'{name}_r.jpg', rough * 255, 92); save(f'{name}_h.jpg', 160 + hgt * 60, 95); print(name, col.reshape(-1, 3).mean(0).round(), len(q))
 
 # ───────────────────────────────────────────── signs
 class Atlas:
@@ -156,9 +156,9 @@ def flag():
     im.save(f'{OUT}/tex/flag.jpg', quality=93)
 def door():
     """Passenger door plug: gap and trim, small window, handle recess, placards."""
-    W, H = 1120, 2010; s = 1000.0; col = np.ones((H, W, 3), 'f4') * [225, 226, 218] + noise(H, W, 400, 4, 6)[..., None] * 2; im = Image.fromarray(np.clip(col, 0, 255).astype('u1')); d = ImageDraw.Draw(im); hg = Image.new('L', (W, H), 160); g = ImageDraw.Draw(hg); al = Image.new('L', (W, H), 0); ImageDraw.Draw(al).rounded_rectangle([4, 4, W - 5, H - 5], 130, fill=255)
-    d.rounded_rectangle([4, 4, W - 5, H - 5], 130, outline='#c3c4bb', width=26); d.rounded_rectangle([28, 28, W - 29, H - 29], 112, outline='#3c4144', width=9); g.rounded_rectangle([28, 28, W - 29, H - 29], 112, outline=20, width=12); d.rounded_rectangle([39, 39, W - 40, H - 40], 104, outline='#eeefe8', width=5)
-    d.rounded_rectangle([385, 440, 635, 840], 118, fill='#b7bbb5', outline='#777c7b', width=6); d.rounded_rectangle([408, 463, 612, 817], 98, fill='#b27f2b', outline='#25282a', width=10)
+    W, H = 1120, 2010; s = 1000.0; col = np.ones((H, W, 3), 'f4') * [238, 239, 237] + noise(H, W, 400, 4, 6)[..., None] * 1; im = Image.fromarray(np.clip(col, 0, 255).astype('u1')); d = ImageDraw.Draw(im); hg = Image.new('L', (W, H), 160); g = ImageDraw.Draw(hg); al = Image.new('L', (W, H), 0); ImageDraw.Draw(al).rounded_rectangle([4, 4, W - 5, H - 5], 130, fill=255)
+    d.rounded_rectangle([4, 4, W - 5, H - 5], 130, outline='#d3d5d2', width=26); d.rounded_rectangle([28, 28, W - 29, H - 29], 112, outline='#3c4144', width=9); g.rounded_rectangle([28, 28, W - 29, H - 29], 112, outline=20, width=12); d.rounded_rectangle([39, 39, W - 40, H - 40], 104, outline='#f3f4f2', width=5)
+    d.rounded_rectangle([385, 440, 635, 840], 118, fill='#c6c9c6', outline='#777c7b', width=6); d.rounded_rectangle([408, 463, 612, 817], 98, fill='#a89374', outline='#25282a', width=10)
     d.rounded_rectangle([660, 1010, 960, 1160], 40, fill='#aeb2ad', outline='#5c6161', width=6); g.rounded_rectangle([660, 1010, 960, 1160], 40, fill=90); d.rounded_rectangle([700, 1055, 920, 1112], 24, fill='#d2d5d3', outline='#53585a', width=5)
     d.arc([600, 880, 1000, 1290], 200, 340, fill='#a22b25', width=14); d.text((800, 960), 'OPEN', font=F(34, 'inter'), fill='#a22b25', anchor='mm'); d.text((800, 1230), 'TO OPEN: PULL HANDLE\nLIFT AND ROTATE', font=F(24, 'inter'), fill='#4a4f51', anchor='mm', align='center'); d.rounded_rectangle([330, 130, 790, 230], 26, outline='#8b908f', width=5); d.text((560, 180), 'CUT HERE IN EMERGENCY', font=F(28, 'inter'), fill='#a22b25', anchor='mm')
     for y in (330, 1400, 1700): d.rounded_rectangle([440, y, 700, y + 56], 10, outline='#8b908f', width=4)
@@ -172,19 +172,28 @@ def tiles():
     """Small tiling detail maps made here so that every surface has real micro-structure."""
     n = 1024; r = np.random.default_rng(8)
     def per(beta, seed, lo=0): f = np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n, indexing='ij')); f[0, 0] = 1; w = np.random.default_rng(seed).normal(size=(n, n)); a = np.fft.ifft2(np.fft.fft2(w) * f ** (-beta) * (f > lo)).real; return (a / a.std()).astype('f4')
-    a = per(1.4, 1); g = per(.7, 2, 30); q = np.clip(per(1.1, 3, 6) - 1.6, 0, 2); save('t_paint.jpg', np.stack([128 + a * 9 + g * 3, 128 + a * 14 + g * 9, np.clip(q * 200, 0, 255)], -1)); h = g * .5 + per(1.0, 9, 60) * .5; save('t_paint_h.jpg', 128 + h * 22)
-    f = np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n * .02, indexing='ij')); f[0, 0] = 1; w = np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * (np.abs(f) > 8) * f ** -.7).real; w = (w / w.std()).astype('f4'); save('t_metal.jpg', np.stack([128 + a * 10 + w * 4, 128 + a * 13 + w * 12, 128 + 0 * a], -1)); save('t_metal_h.jpg', 128 + w * 20)
-    p = per(.35, 5, 80); save('t_plastic.jpg', np.stack([128 + a * 3, 128 + a * 5 + p * 7, 128 + 0 * a], -1)); save('t_plastic_h.jpg', 128 + p * 26); c = per(1.7, 6); d = per(1.2, 7, 5); save('t_concrete.jpg', np.stack([128 + c * 9 + d * 5, 128 + c * 16 + d * 9, np.clip((per(1.0, 10, 20) - 2.2) * 200, 0, 255)], -1)); save('t_concrete_h.jpg', 128 + d * 12 + g * 5)
+    a = per(1.4, 1); g = per(.7, 2, 30); q = np.clip(per(1.1, 3, 6) - 1.6, 0, 2); save('t_paint.jpg', np.stack([128 + a * 3 + g * 2, 128 + a * 14 + g * 9, np.clip(q * 200, 0, 255)], -1)); h = g * .5 + per(1.0, 9, 60) * .5; save('t_paint_h.jpg', 128 + h * 22)
+    f = np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n * .02, indexing='ij')); f[0, 0] = 1; w = np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * (np.abs(f) > 8) * f ** -.7).real; w = (w / w.std()).astype('f4'); save('t_metal.jpg', np.stack([128 + a * 4 + w * 4, 128 + a * 13 + w * 12, 128 + 0 * a], -1)); save('t_metal_h.jpg', 128 + w * 20)
+    p = per(.35, 5, 80); save('t_plastic.jpg', np.stack([128 + a * 1.5, 128 + a * 5 + p * 7, 128 + 0 * a], -1)); save('t_plastic_h.jpg', 128 + p * 26); c = per(1.7, 6); d = per(1.2, 7, 5); save('t_concrete.jpg', np.stack([128 + c * 9 + d * 5, 128 + c * 16 + d * 9, np.clip((per(1.0, 10, 20) - 2.2) * 200, 0, 255)], -1)); save('t_concrete_h.jpg', 128 + d * 12 + g * 5)
     y, x = np.mgrid[0:n, 0:n] / n; gh = np.zeros((n, n)); ga = np.zeros((n, n))      # punched anti-slip planks: raised dimples and drain holes
     for i in range(6):
         for j in range(6): cx, cy = (j + .5 + .5 * (i % 2)) / 6 % 1, (i + .5) / 6; dx, dy = np.abs(x - cx), np.abs(y - cy); dd = np.hypot(np.minimum(dx, 1 - dx), np.minimum(dy, 1 - dy)); big = (i + j) % 2 == 0; rr = .042 if big else .022; ga = np.maximum(ga, np.clip((rr - dd) / .003, 0, 1)); gh = np.maximum(gh, np.clip((rr + .022 - dd) / .02, 0, 1) * (1 - np.clip((rr - dd) / .004, 0, 1)))
     save('t_grating.jpg', np.stack([(128 + a * 8 + gh * 34) * (1 - ga * .86), 128 + a * 10 - gh * 26 + ga * 60, 128 + 0 * a], -1)); save('t_grating_h.jpg', 110 + gh * 110 - ga * 100 + g * 3)
     co = (np.sin(x * 2 * np.pi * 12) * 2.2).clip(-1, 1); save('t_corrugated.jpg', np.stack([128 + a * 5 - (co < -.8) * 6, 128 + a * 9, 128 + 0 * a], -1)); save('t_corrugated_h.jpg', 128 + co * 90)
-    k = np.clip(per(1.0, 12, 12), -2, 2); save('t_rubber.jpg', np.stack([128 + a * 12, 128 + a * 8 + k * 5, 128 + 0 * a], -1)); save('t_rubber_h.jpg', 128 + (np.sin(x * 2 * np.pi * 40) * np.sin(y * 2 * np.pi * 40) > .1) * 40 + k * 8)
+    k = np.clip(per(1.0, 12, 12), -2, 2); save('t_rubber.jpg', np.stack([128 + a * 5, 128 + a * 8 + k * 5, 128 + 0 * a], -1)); save('t_rubber_h.jpg', 128 + (np.sin(x * 2 * np.pi * 40) * np.sin(y * 2 * np.pi * 40) > .1) * 40 + k * 8)
+def soft_tiles():
+    """Stretch film, dust sheets, ribbed duct hose and planed timber."""
+    n = 1024; fx, fy = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)
+    def per(seed, ax, ay, beta, lo, hi): f = np.hypot(fx * ax, fy * ay); f[0, 0] = 1; w = np.random.default_rng(seed).normal(size=(n, n)); a = np.fft.ifft2(np.fft.fft2(w) * f ** -beta * (f > lo) * (f < hi)).real; return (a / a.std()).astype('f4')
+    ridge = lambda a, k=1.5: np.exp(-np.abs(a) * k)
+    a = per(31, 1, .22, 1.5, 2, 200); b = per(32, .8, .3, 1.4, 4, 200); r = ridge(a, 2.2) + .6 * ridge(b, 2.4); r = (r - r.mean()) / r.std(); c = per(33, 1, 1, 1.5, 0, 60); save('t_wrap.jpg', np.stack([128 + c * 5 + r * 7, 128 - r * 12 + c * 8, 0 * a + 128], -1)); save('t_wrap_h.jpg', 128 + np.clip(r, -2.4, 3) * 30)
+    a = per(34, 1, .7, 2.0, 0, 90); b = per(35, .7, 1, 1.9, 2, 120); r = ridge(a, 1.6) * .8 + ridge(b, 1.8) * .7; r = cv2.GaussianBlur(np.tile(r, (3, 3)), (0, 0), 5)[n:2 * n, n:2 * n]; r = (r - r.mean()) / r.std(); save('t_fold.jpg', np.stack([128 + r * 6 + c * 3, 128 + c * 8, 0 * a + 128], -1)); save('t_fold_h.jpg', 128 + np.clip(r, -2.4, 3) * 34)
+    y, x = np.mgrid[0:n, 0:n] / n; h = np.sin(y * 2 * np.pi * 9) * .5 + .5; h = h ** .7; save('t_ribs.jpg', np.stack([96 + h * 46 + c * 4, 128 + c * 8, 0 * a + 128], -1)); save('t_ribs_h.jpg', 40 + h * 170 + r * 5)
+    q = per(36, 1, .035, 1.2, 3, 400); p = per(37, 1, .02, .8, 40, 500); save('t_wood.jpg', np.stack([128 + q * 16 + p * 7, 128 - q * 9, 0 * a + 128], -1)); save('t_wood_h.jpg', 128 + q * 16 + p * 14)
 go = lambda n: only is None or n in only
 if go('signs'): json.dump({**signs(), **screens()}, open(f'{OUT}/signs.json', 'w'))
 if go('flag'): flag()
 if go('door'): door(); fin()
-if go('tiles'): tiles()
+if go('tiles'): tiles(); soft_tiles()
 if go('skin'): skin('skin', X0, X1, -np.pi, np.pi, 8192, 2410)
 if go('work'): skin('skin_work', -20.2, -9.6, np.arccos((5.45 - YC) / R), np.arccos((1.25 - YC) / R), 8192, 3835, True)

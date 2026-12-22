@@ -10,7 +10,7 @@ import {
   v3, add, sub, mul, madd, lerp, norm, cross, dot, dist, UP, clamp, smooth, lerpN, fwdOf, rightOf,
   angleLerp, arcLerp, keyArc, keyLerp, keyLerpN, wobble,
 } from './vec.js';
-import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX, BENCH } from './layout.js';
+import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, PART_FACE, FIX, BENCH } from './layout.js';
 import { sampleGait } from './gait.js';
 
 export const BODY = {
@@ -328,7 +328,7 @@ export function carryFrame(s) {
   return { o: v3(s.x + f.x * 0.38, s.y + 1.12 + 0.8 * (s.bob || 0), s.z + f.z * 0.38), right: r, up: UP, n: mul(f, -1) };
 }
 
-export function installedPanelFrame(out = 0.014) {
+export function installedPanelFrame(out = PART_FACE.panel) {
   const wp = WORKPIECES.panel8;
   const c = fuselageArcPoint(wp.cx, wp.cy, 0, out);
   const n = c.n;
@@ -831,7 +831,7 @@ function workKeys(seg, kind, link) {
   }
   for (const it of P.items) {
     const d = it.t1 - it.t0;
-    const hp = holePoint(wp, it.i, WORKPIECES[wp].kind === 'panel' ? 0.020 : 0.0065);
+    const hp = holePoint(wp, it.i, PART_FACE[WORKPIECES[wp].kind]);
     const n = hp.n;
     const into = mul(n, -1);
     const off = (d) => madd(hp, n, d);

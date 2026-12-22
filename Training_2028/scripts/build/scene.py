@@ -64,7 +64,7 @@ CAMS = {'overview': ((-4.0, 5.6, 19.0), (-16.6, 1.7, 5.4), 40), 'work': ((-11.2,
 OPT = {}
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]; D, out, W, H, spp = a[0], a[1], int(a[2]), int(a[3]), int(a[4]); OPT.update(k.split('=') for k in a[6:]); load(D); s = setup(W, H, spp, float(OPT.get('noise', .04)))
-    for c in a[5].split('/'):
-        if ':' in c: p, t, f = c.split(':'); cam = tuple(map(float, p.split(','))), tuple(map(float, t.split(','))), float(f); nm = OPT.get('name', 'view')
+    for i, c in enumerate(a[5].split('/')):
+        if ':' in c: p, t, f = c.split(':'); cam = tuple(map(float, p.split(','))), tuple(map(float, t.split(','))), float(f); nm = OPT.get('name', 'view') + str(i)
         else: cam = CAMS[c]; nm = c
         camera(*cam); s.render.image_settings.file_format = 'JPEG'; s.render.image_settings.quality = 93; s.render.filepath = f'{out}{nm}.jpg'; bpy.ops.render.render(write_still=True)

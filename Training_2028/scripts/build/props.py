@@ -14,7 +14,13 @@ FNT = lambda s, b=True: ImageFont.truetype('/usr/share/fonts/truetype/' + ('deja
 try: ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', 10); FNT = lambda s, b=True: ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-%s.ttf' % ('Bold' if b else 'Regular'), s)
 except OSError: pass
 # ------------------------------------------------------------------ label sheet (1024², cells in pixels)
-IMG = Image.new('RGB', (1024, 1024), '#d9d9d2'); G = ImageDraw.Draw(IMG); CELL = {}
+SS = 2; IMG = Image.new('RGB', (1024 * SS, 1024 * SS), '#d9d9d2'); CELL = {}
+class Sheet:
+    """Draws in the 1024 grid at twice the resolution."""
+    d = ImageDraw.Draw(IMG)
+    def __getattr__(s, name): return lambda xy, *a, **k: getattr(s.d, name)([v * SS for v in xy], *a, **{**k, **({'width': k['width'] * SS} if 'width' in k else {})})
+    def text(s, xy, t, **k): s.d.text((xy[0] * SS, xy[1] * SS), t, **k)
+G = Sheet(); F0 = FNT; FNT = lambda s, b=True: F0(s * SS, b); HAND = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/breip/Breip.ttf', s * SS)
 def cell(name, x, y, w, h, bg, draw): G.rectangle([x, y, x + w - 1, y + h - 1], fill=bg); draw(x, y, w, h); CELL[name] = ((x / 1024, 1 - (y + h) / 1024), ((x + w) / 1024, 1 - y / 1024))
 def asset(model, num, col):
     def f(x, y, w, h):
@@ -29,11 +35,14 @@ def card(title, rows, col):
     return f
 cell('hikit', 480, 0, 400, 150, '#f1f0e8', card('KIT  HL-06', ['HI-LOK HL18PB8-6', 'QTY 12   STAND 14'], '#b57f06')); cell('boltkit', 480, 160, 400, 150, '#f1f0e8', card('KIT  BP-08', ['BOLT NAS1581C4', 'QTY 16   STAND 14'], '#1d7034')); cell('bits', 480, 320, 400, 150, '#f1f0e8', card('DRILL BITS', ['1/4 IN  COBALT', 'CAL DUE 03/28'], '#33424c')); cell('oversize', 480, 480, 400, 150, '#f1f0e8', card('OVERSIZE  +1/64', ['REAMER + HL19-8-6', 'REWORK ONLY'], '#9d1f18'))
 def tag(kind):
+    """Inspection label: white vinyl, printed form, filled in by hand and stamped."""
     def f(x, y, w, h):
-        bad = kind == 'reject'; c = '#a3241d' if bad else '#17633f'; G.rectangle([x, y, x + w, y + h], fill=c); G.rectangle([x + 7, y + 7, x + w - 8, y + h - 8], fill='#f6e4df' if bad else '#eef3e2'); G.rectangle([x + 7, y + 7, x + w - 8, y + 48], fill=c); G.text((x + 18, y + 10), 'QUALITY INSPECTION', fill='#ffffff', font=FNT(29)); T = {'reject': 'REJECT', 'final': 'FINAL OK', 'accept': 'IPI OK'}[kind]; G.text((x + 88, y + 54), T, fill=c, font=FNT(66)); q = (x + 48, y + 88)
-        if bad: G.line([q[0] - 20, q[1] - 20, q[0] + 20, q[1] + 20], fill=c, width=12); G.line([q[0] - 20, q[1] + 20, q[0] + 20, q[1] - 20], fill=c, width=12)
-        else: G.line([q[0] - 22, q[1], q[0] - 6, q[1] + 18, q[0] + 24, q[1] - 22], fill=c, width=12, joint='curve')
-        G.text((x + w - 116, y + 124), 'QA 27', fill='#30353a', font=FNT(24, False))
+        bad = kind == 'reject'; c = '#a3241d' if bad else '#17633f'; ink = '#23315f'; G.rectangle([x, y, x + w, y + h], fill='#eef0ec'); G.rectangle([x + 3, y + 3, x + w - 4, y + h - 4], outline=c, width=2); G.rectangle([x + 8, y + 8, x + 118, y + h - 9], fill=c); q = (x + 63, y + h / 2 - 8)
+        if bad: G.line([q[0] - 30, q[1] - 30, q[0] + 30, q[1] + 30], fill='#f4f1ee', width=15); G.line([q[0] - 30, q[1] + 30, q[0] + 30, q[1] - 30], fill='#f4f1ee', width=15)
+        else: G.line([q[0] - 34, q[1] + 2, q[0] - 10, q[1] + 27, q[0] + 36, q[1] - 30], fill='#f4f1ee', width=15, joint='curve')
+        G.text((x + 63, y + h - 32), 'QUALITY', fill='#f4f1ee', font=FNT(19), anchor='mm'); G.text((x + 130, y + 12), {'reject': 'REJECT', 'final': 'FINAL OK', 'accept': 'IPI OK'}[kind], fill=c, font=FNT(54))
+        for k, (n, v) in enumerate((('ORDER', '29-14-0381'), ('NOTE' if bad else 'INSP.', 'see NCR' if bad else 'M.R.'))): Y = y + 96 + k * 34; G.text((x + 131, Y - 11), n, fill='#4c5356', font=FNT(12, False)); G.line([x + 178, Y + 4, x + 340, Y + 4], fill='#8c9294', width=1); G.text((x + 183, Y - 25), v, fill=ink, font=HAND(27))
+        m = (x + w - 58, y + h - 50); G.ellipse([m[0] - 38, m[1] - 38, m[0] + 38, m[1] + 38], outline=c, width=4); G.ellipse([m[0] - 31, m[1] - 31, m[0] + 31, m[1] + 31], outline=c, width=1); G.text((m[0], m[1] - 9), 'QA', fill=c, font=FNT(20), anchor='mm'); G.text((m[0], m[1] + 13), '27', fill=c, font=FNT(24), anchor='mm')
     return f
 for i, k in enumerate(('accept', 'final', 'reject')): cell('tag_' + k, 0, 380 + i * 168, 460, 160, '#ffffff', tag(k))
 def tot(x, y, w, h): G.text((x + 14, y + 8), 'STAND 14', fill='#ffffff', font=FNT(52)); G.text((x + 14, y + 66), 'TOOL CONTROL  T-14-02', fill='#dfe6ee', font=FNT(28, False))
@@ -74,7 +83,7 @@ def drill():
     K.zone = 'drill_spin'
     lz('tool_steel', [(.001, .134), (.0125, .134), (.0168, .1365), (.0175, .139), (.0175, .150), (.0166, .1515), (.0166, .153), (.001, .153)], seg=30); knurl('tool_steel', .0186, .153, .172, 12, seg=40)
     lz('chrome', [(.001, .172), (.0172, .172), (.0168, .176), (.0098, .1905), (.0086, .192), (.001, .192)], seg=30)
-    for a in np.arange(3) * 2 * np.pi / 3: K.box('bore', (.0118 * np.cos(a), .0118 * np.sin(a), .1845), (.010, .0009, .012), .0002, rotZ(a) @ rotY(-.60)); K.lathe('bore', [(.0021, -.001), (.0021, .001), (.0003, .001)], (.0174 * np.cos(a + 1), .0174 * np.sin(a + 1), .1445), (np.cos(a + 1), np.sin(a + 1), 0), 12)
+    for a in np.arange(3) * 2 * np.pi / 3: K.box('tool_steel', (.0052 * np.cos(a), .0052 * np.sin(a), .1925), (.0050, .0042, .0075), .0008, rotZ(a)); K.lathe('bore', [(.0021, -.001), (.0021, .001), (.0003, .001)], (.0174 * np.cos(a + 1), .0174 * np.sin(a + 1), .1445), (np.cos(a + 1), np.sin(a + 1), 0), 12)
     twist(.190, .300, .0033, .004)
 def twist(z0, z1, r, tip, turns=5.2):
     """A two-flute jobber bit."""
@@ -105,7 +114,7 @@ def sealgun():
     wrapped('seal', .02705, .105, -.010, -.62, .62, y); wrapped('seal', .02705, -.010, .105, np.pi + .62, np.pi - .62, y)
     lz('nozzle', [(.001, .196), (.0125, .196), (.0135, .199), (.0135, .207), (.0105, .210), (.0098, .222), (.0060, .285), (.0036, .345), (.0028, .3705), (.0018, .3705), (.0018, .360), (.001, .360)], y, 26); lz('sealant', [(.0003, .369), (.0019, .369), (.0021, .3725), (.0012, .3755), (.0003, .376)], y, 14)
     K.loft('tool_blue', [((0, -.010, -.066), X, Z, .0190, .0240, 2.6), ((0, -.024, -.060), X, Z, .0172, .0250, 2.6), ((0, -.036, -.0545), X, Z, .0162, .0232, 2.7), ((0, -.044, -.0525), X, Z, .0160, .0218, 2.7)], 32); fist('grip', -.040, -.134, .0162, .0212, -.0465, .10, 16, grooves=6); K.loft('tool_red', [((0, -.034, -.021), X, Z, .0060, .0058, 3), ((0, -.052, -.013), X, Z, .0066, .0046, 3), ((0, -.078, -.0125), X, Z, .0066, .0044, 3), ((0, -.094, -.018), X, Z, .0060, .0040, 3)], 18)
-    K.loft('cast_alu', [((0, -.132, -.0575), X, Z, .0172, .0232, 2.8), ((0, -.146, -.0590), X, Z, .0168, .0225, 2.8)], 28); K.lathe('chrome', [(.0085, 0), (.0085, -.008), (.0066, -.010), (.0066, -.022), (.0088, -.024), (.0088, -.030), (.001, -.030)], (0, -.146, -.059), Y, 18); K.lathe('tool_steel', [(.009, 0), (.009, .006), (.0115, .008), (.0115, .020), (.010, .022), (.0005, .022)], (.017, -.002, -.066), X, 20)
+    K.loft('cast_alu', [((0, -.132, -.0575), X, Z, .0172, .0232, 2.8), ((0, -.146, -.0590), X, Z, .0168, .0225, 2.8)], 28); K.loft('grip', [((0, -.1445, -.054), X, Z, .0215, .0360, 4), ((0, -.150, -.054), X, Z, .0245, .0400, 4), ((0, -.176, -.053), X, Z, .0245, .0400, 4), ((0, -.181, -.053), X, Z, .0220, .0370, 4)], 36); K.loft('tool_blue', [((0, -.1555, -.0535), X, Z, .0250, .0405, 4), ((0, -.1600, -.0535), X, Z, .0250, .0405, 4)], 36, caps=False); [K.box('led_green' if i < 3 else 'bore', (-.0251, -.169, -.066 + i * .006), (.0006, .0022, .0036), .0002) for i in range(4)]; K.lathe('tool_steel', [(.009, 0), (.009, .006), (.0115, .008), (.0115, .020), (.010, .022), (.0005, .022)], (.017, -.002, -.066), X, 20)
 # ------------------------------------------------------------------ collar cutter
 def cutter():
     K.zone = 'cutter'; lz('cast_alu', [(.001, -.052), (.015, -.052), (.0225, -.047), (.0240, -.040), (.0240, .062), (.0220, .070), (.0195, .080), (.0195, .100), (.001, .100)]); knurl('tool_steel', .0205, .082, .097, 7); K.loft('grip', [((0, -.012, -.008), X, Z, .0165, .025, 2.6), ((0, -.030, -.009), X, Z, .0158, .0200, 2.7)], 28); fist('grip', -.028, -.112, .0158, .0202, -.0095, .06, 14, grooves=5); K.loft('tool_red', [((0, -.030, .0135), X, Z, .0055, .0055, 3), ((0, -.045, .0165), X, Z, .0060, .0052, 3), ((0, -.058, .0140), X, Z, .0055, .0046, 3)], 16)
@@ -156,7 +165,7 @@ def panel():
     def ring(mat, w0, h0, r0, w1, h1, r1, o0, o1):
         def loop(w, h, r, o): a = np.linspace(0, 2 * np.pi, 97)[:-1]; q = []; [q.extend(np.stack([sx * (w / 2 - r) + r * np.cos(t), sy * (h / 2 - r) + r * np.sin(t)], -1)) for sx, sy, t in ((1, 1, np.linspace(0, np.pi / 2, 10)), (-1, 1, np.linspace(np.pi / 2, np.pi, 10)), (-1, -1, np.linspace(np.pi, 1.5 * np.pi, 10)), (1, -1, np.linspace(1.5 * np.pi, 2 * np.pi, 10)))]; q = np.array(q + q[:1]); D2 = []; [D2.extend(q[i] + (q[i + 1] - q[i]) * t for t in np.linspace(0, 1, 9)[:-1]) if np.linalg.norm(q[i + 1] - q[i]) > .05 else D2.append(q[i]) for i in range(len(q) - 1)]; q = np.array(D2 + [q[0]]); return arc(q[:, 0], q[:, 1], RF + o)
         A, C = loop(w0, h0, r0, o0), loop(w1, h1, r1, o1); K.grid(mat, np.stack([A, C]), np.stack([A[:, :2], C[:, :2]]), double=False)
-    ring('frame_dark', w + .10, h + .10, .06, w + .008, h + .008, .048, .0012, .0012); ring('steel', w + .008, h + .008, .048, w + .008, h + .008, .048, .0012, -.0075); ring('rib_primer', w + .008, h + .008, .048, w - .135, h - .135, .035, -.0075, -.0075); ring('rib_primer', w - .135, h - .135, .035, w - .135, h - .135, .035, -.0075, -.028)
+    ring('skin_flat', w + .060, h + .060, .07, w + .044, h + .044, .064, .0002, .0012); ring('skin_flat', w + .044, h + .044, .064, w + .006, h + .006, .047, .0012, .0012); ring('primer', w + .006, h + .006, .047, w + .006, h + .006, .047, .0012, -.0075); ring('rib_primer', w + .006, h + .006, .047, w - .135, h - .135, .035, -.0075, -.0075); ring('rib_primer', w - .135, h - .135, .035, w - .135, h - .135, .035, -.0075, -.028)
     for u, v in HOLES: c, n = on_arc(u, v, -.0072); K.lathe('bore', [(.0052, .0004), (.0003, .0004)], c, n, 20); K.lathe('titanium', [(.0050, .0002), (.0052, .0014), (.0105, .0014), (.0112, .0002)], c, n, 24)
     for z in (-.55,): K.box('frame_dark', (0, 0, z), (1.5, 1.2, .02), .001)
     [K.box('frame_dark', (0, s * .5, -.29), (1.5, .02, .52), .001) for s in (-1, 1)]; [K.box('frame_dark', (s * .72, 0, -.29), (.02, 1.0, .52), .001) for s in (-1, 1)]
@@ -166,20 +175,20 @@ def panel():
     for i in range(7): K.pipe(['cable_blue', 'line_white', 'cable_yellow', 'plastic_black', 'line_white', 'line_green', 'line_red'][i], [(x, -.165 + .006 * (i % 3) - .010 * np.sin(np.pi * (x + .7) / .47) ** 2, -.115 - .006 * (i // 3)) for x in np.linspace(-.7, .7, 26)], .0029, 8)
     [K.box('plastic_black', (x, -.166, -.115), (.012, .030, .026), .003) for x in (-.21, .21, .0)]
 def strap(name, L, holes, sp):
-    w = .14; K.zone = name; P = patch('strap_primer', L, w, .006, 44, 8, rnd=.012); border('strap_primer', P, .0056)
+    w = .14; K.zone = name; e = .0009; P = patch('strap_primer', L - 2 * e, w - 2 * e, .0030, 44, 8, rnd=.0115); rim = lambda P: (lambda R: np.vstack([R, R[:1]]))(np.concatenate([P[:, 0], P[-1, 1:], P[-2::-1, -1], P[0, -2:0:-1]])); A = rim(P); k0 = len(K.parts); Q = patch('strap_primer', L, w, .0030 - e, 44, 8, rnd=.012); del K.parts[k0:]; B = rim(Q); g = np.stack([A, B]); n_ = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0)); K.grid('strap_primer', g, flip=(n_ * (g - g.mean((0, 1)))).sum() < 0, tint=1.06); border('strap_primer', Q, .0024)
     for i in range(holes):
         u = (i - (holes - 1) / 2) * sp
-        for v in (-.046, .046): c, n = on_arc(u + sp / 2, v, .006); (i < holes - 1) and K.lathe('titanium', [(.0004, .0012), (.0048, .0012), (.0064, .0004), (.0066, -.0004)], c, n, 18)
-    c, n = on_arc(L / 2 - .10, 0, .0063); K.plate('strap_text', c, X, np.cross(n, X), .13, .030)
+        for v in (-.046, .046): c, n = on_arc(u + sp / 2, v, .0030); (i < holes - 1) and K.lathe('titanium', [(.0004, .0012), (.0048, .0012), (.0064, .0004), (.0066, -.0004)], c, n, 18)
+    c, n = on_arc(L / 2 - .10, 0, .0033); K.plate('strap_text', c, X, np.cross(n, X), .13, .030)
 def fast():
     K.zone = 'pilot'; K.lathe('bore', [(.0026, 0), (.0003, 0)], (0, 0, 0), Z, 16); [K.box('mark', (x, y, .0001), (sx, sy, .0002), .00005) for x, y, sx, sy in ((.012, 0, .012, .0011), (-.012, 0, .012, .0011), (0, .012, .0011, .012), (0, -.012, .0011, .012))]
     K.zone = 'hole'; K.lathe('bore', [(.86, 0), (.0002, 0)], (0, 0, 0), Z, 32); K.lathe('bright_rim', [(.84, 0), (1.0, .06), (1.16, .02)], (0, 0, 0), Z, 40)
-    K.zone = 'pin'; K.lathe('titanium', [(.0056, -.004), (.0056, .0085)] + [q for i in range(8) for q in ((.0056, .0085 + i * .0014), (.00505, .0092 + i * .0014))] + [(.0052, .0200), (.0043, .0222), (.0030, .0226), (.0027, .0200), (.0003, .0200)], (0, 0, 0), Z, 28, .2)
+    K.zone = 'pin'; K.lathe('titanium', [(.0056, -.004), (.0056, .0022)] + [q for i in range(8) for q in ((.0056, .0024 + i * .001), (.00515, .0029 + i * .001))] + [(.0052, .0104), (.0044, .0112), (.0030, .0112), (.0026, .0086), (.0003, .0086)], (0, 0, 0), Z, 28, .2)
     K.zone = 'collar'; K.lathe('collar_gold', [(.0060, -.0048), (.0108, -.0048), (.0114, -.0040), (.0112, -.0022), (.0092, .0018), (.0086, .0032), (.0062, .0034)], (0, 0, 0), Z, 32)
     K.zone = 'collar_hex'; K.lathe('collar_gold', [(.0060, .0030), (.0074, .0034), (.0104, .0042), (.0104, .0098), (.0094, .0108), (.0060, .0108)], (0, 0, 0), Z, 6, .9)
     K.zone = 'screw'; K.lathe('cad_steel', [(.0055, -.012), (.0055, -.0052), (.0104, -.0002), (.0106, .0005), (.0100, .0010), (.0004, .0011)], (0, 0, 0), Z, 36); [K.box('bore', (0, 0, .00095), s, .0002) for s in ((.0098, .0021, .0004), (.0021, .0098, .0004))]
     K.zone = 'seal'; n, m = 18, 40; a = np.linspace(0, 2 * np.pi, m); P = []
-    for i in range(n): f = i / (n - 1); q = .0205 * (1 - .02 * f) * np.cos(f * np.pi / 2) ** .8; r = q * (1 + .05 * np.sin(3 * a + 1.1 * f + .5) * (1 - f) + .028 * np.sin(7 * a + 2)); P.append(np.stack([r * np.cos(a), r * np.sin(a), np.full(m, .0205 * np.sin(f * np.pi / 2) ** 1.15) * (1 + .03 * np.sin(2 * a))], -1))
+    for i in range(n): f = i / (n - 1); th = f * np.pi / 2; r = .0182 * np.cos(th) ** .82 * (1 + .012 * np.sin(2 * a + .8) + .007 * np.sin(5 * a) * (1 - f)) + .0016 * (1 - f) ** 6; P.append(np.stack([r * np.cos(a), r * np.sin(a), np.full(m, .0178 * np.sin(th) ** 1.04) * (1 + .008 * np.sin(3 * a))], -1))
     K.grid('sealant', np.array(P)); [K.box('tag', (0, 0, 0), (.001, .001, .001), 0)] if 0 else None
     for k in ('accept', 'final', 'reject'): K.zone = 'tag_' + k; u, v = np.meshgrid(np.linspace(-.5, .5, 9), np.linspace(-.5, .5, 5), indexing='ij'); z = .0012 + .0045 * np.clip(np.abs(u) * 2 - .72, 0, 1) ** 2 * (1 + v); (u0, v0), (u1, v1) = CELL['tag_' + k]; K.grid('labels', np.stack([u * .16, v * .0556, z], -1), np.stack([u0 + (u + .5) * (u1 - u0), v0 + (v + .5) * (v1 - v0)], -1), double=True)
     for j in range(5):

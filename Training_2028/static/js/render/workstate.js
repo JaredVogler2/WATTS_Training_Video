@@ -6,7 +6,7 @@
  * Row layout (16 floats): visible, 3×4 matrix (row major), then params a, b, c.
  */
 import * as THREE from '../../vendor/three.min.js';
-import { WORKPIECES, holePoint, fastenerOffset, fuselageArcPoint } from '../core/layout.js';
+import { PART_FACE, WORKPIECES, holePoint, fastenerOffset, fuselageArcPoint } from '../core/layout.js';
 
 export const ROW = 16;
 export const CHIPS = 26;
@@ -47,7 +47,7 @@ export class WorkState {
       if (p.kind === 'flashlight') this.tool[id].beam = add('beam', `${id}:beam`);
     }
     this.panel = !!this.wp && this.wp.kind === 'panel';
-    this.out = this.panel ? 0.02 : 0.0065;
+    this.out = PART_FACE[this.panel ? 'panel' : 'strap'];
     this.holes = !this.wp ? [] : this.wp.holes.map((h, i) => {
       const p = holePoint(tl.workpiece, i, this.out);
       const n = new V3(p.n.x, p.n.y, p.n.z);

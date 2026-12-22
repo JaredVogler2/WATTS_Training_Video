@@ -4,7 +4,7 @@ import * as THREE from '../../static/vendor/three.min.js';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
 import { stageFor } from './live-pack.mjs';
 import { BODY, samplePose, skeleton } from '../../static/js/core/poses.js';
-import { FIX, holePoint, NODES, WALK_SPEED, WORKPIECES } from '../../static/js/core/layout.js';
+import { PART_FACE, FIX, holePoint, NODES, WALK_SPEED, WORKPIECES } from '../../static/js/core/layout.js';
 import { angleLerp, clamp, dist, norm, sub, yawToward } from '../../static/js/core/vec.js';
 
 // Match the head's range of motion in Character.update. A distant walking
@@ -82,7 +82,7 @@ for (const { id } of SCENARIOS) {
 
   test(`${id} follows each contact with planted feet and holds its gaze through release`, () => {
     const tl = getTimeline(id);
-    const depth = WORKPIECES[tl.workpiece].kind === 'panel' ? 0.02 : 0.0065;
+    const depth = PART_FACE[WORKPIECES[tl.workpiece].kind];
     for (const [i, hole] of Object.entries(tl.work.holes)) {
       const point = holePoint(tl.workpiece, +i, depth);
       for (const operation of ['drill', 'ream', 'collar', 'collar2', 'remove', 'seal']) {
