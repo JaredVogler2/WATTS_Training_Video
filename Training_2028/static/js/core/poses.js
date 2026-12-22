@@ -719,7 +719,7 @@ function workPose(seg, tau, kind, ctx) {
   s.aimWeight = { R: Math.min(up, 1 - down) };
   s.grip.R = 1;
   s.grip.L = keyLerpN(keys.gripL, tau);
-  s.cradle = kind === 'fasten' ? keyLerpN(keys.cradle, tau) : s.grip.L;
+  s.cradle = kind === 'fasten' ? keyLerpN(keys.cradle, tau) : kind === 'remove' ? 0 : s.grip.L;
   if (kind === 'seal') Object.assign(s, { cradleZ: 0.055, cradleY: 0.016 }); // a slimmer barrel, set higher over the handle
   const rest = keyLerpN(keys.brace, tau);
   if (rest > 0) {
@@ -815,6 +815,8 @@ function workKeys(seg, kind, link) {
     handR.push({ t: drop, p: pouch(1, so) });
     handR.push({ t: b, p: add(restR, keyLerp(root, b)) });
     handL.push({ t: b, p: add(restL, keyLerp(root, b)) });
+    // The left hand has nothing to support until the new tool is out.
+    gripL.push({ t: b, v: 0 });
     // Watch the approach to the belt. Looking straight down at the hip
     // would send the gaze through the head's vertical axis during a swap.
     const glance = madd(pouch(1, so), fwdOf(yaw), 0.29);
@@ -924,6 +926,9 @@ function workKeys(seg, kind, link) {
 function leanOnBench(s, seg, keys, tau) {
   const ahead = (BENCH.z - BENCH.d / 2 - seg.z) * Math.cos(seg.yaw);
   if (Math.abs(seg.x - BENCH.x) > BENCH.w / 2 || ahead < 0 || ahead > 0.4) return;
+  // Only until the left hand has something to do: between two jobs there is no time to settle on the edge.
+  const own = keys.moves.find((m) => m.hand === 'L');
+  if (own && tau > lerpN(own.t0, own.t1, 0.4)) return;
   const { dur, assemble } = seg.params, idle = add(keys.handL[0].p, keyLerp(keys.root, tau));
   const near = 1 - smooth((dist(s.hands.L, idle) - 0.02) / 0.2);
   const w = near * smooth((tau - 0.3) / 0.8) * smooth((dur - tau - 0.6) / 0.8) * (assemble ? 1 - smooth((tau - assemble[0] + 0.9) / 0.8) : 1);
@@ -1095,6 +1100,27 @@ function segIndex(segs, t) {
   return lo;
 }
 
+/** Gestures and braced palms fade like the rest of the body; where both poses have one, the stronger leads. */
+function blendHold(a, b, w) {
+  const out = {};
+  const faded = (h, f) => (h ? { ...h, w: h.w * f } : null);
+  if (a.pose || b.pose) {
+    out.pose = {};
+    for (const side of ['L', 'R']) {
+      const [p, q] = [faded(a.pose?.[side], 1 - w), faded(b.pose?.[side], w)];
+      if (p || q) out.pose[side] = (p?.w || 0) > (q?.w || 0) ? p : q || p;
+    }
+  }
+  if (a.brace || b.brace) {
+    const reach = (h, f) => Math.max(h?.L || 0, h?.R || 0) * f;
+    const lead = reach(a.brace, 1 - w) > reach(b.brace, w) ? a.brace : b.brace || a.brace;
+    out.brace = { ...lead };
+    for (const side of ['L', 'R']) out.brace[side] = lerpN(a.brace?.[side] || 0, b.brace?.[side] || 0, w);
+  }
+  for (const key of ['cradleZ', 'cradleY', 'cradleRoll']) if (a[key] != null || b[key] != null) out[key] = b[key] ?? a[key];
+  return out;
+}
+
 /** How far a tool follows its scripted aim (1) rather than hanging in the hand (0). */
 const aimed = (s, side) => (s.tool[side] ? s.aimWeight?.[side] ?? 1 : 0);
 
@@ -1134,6 +1160,7 @@ export function blendSamples(a, b, w, gazeWeight = w) {
     // Cross-fade both the orientation and the offset when raising or lowering it.
     tool: { L: L(a.tool.L, b.tool.L), R: L(a.tool.R, b.tool.R) },
     aimWeight: { L: lerpN(aimed(a, 'L'), aimed(b, 'L'), w), R: lerpN(aimed(a, 'R'), aimed(b, 'R'), w) },
+    ...blendHold(a, b, w),
   };
   if (leaving) supportLegs(pose);
   turnGaze(a, b, pose, gazeWeight);

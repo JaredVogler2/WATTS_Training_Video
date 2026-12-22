@@ -130,3 +130,30 @@ test('nobody jerks: the trunk gathers speed like a body with weight, and no fing
     }
   }
 });
+
+test('no hand is thrown from one pose into another: wrists and elbows never jump between two close moments', () => {
+  const dt = 1 / 120, JOINTS = ['L', 'R'].flatMap((s) => [`wrist.${s}`, `lowerarm01.${s}`]);
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id), stage = stageFor(tl);
+    for (const who of stage.actors) {
+      const h = stage.humans[who], joints = JOINTS.map((n) => h.index.get(n));
+      // Poses take over from each other at their borders; tools change hands and palms settle inside them.
+      const { segs } = tl.actors[who], moments = new Set();
+      for (const seg of segs) {
+        for (const from of [seg.t0, ...(seg.params?.items || []).map((it) => seg.t0 + it.t0), ...(seg.params?.swap ? [seg.t0 + seg.params.swap[0]] : [])]) moments.add(from.toFixed(3));
+      }
+      for (const m of moments) {
+        let past = null;
+        for (let t = +m - 0.1; t < +m + 1.4; t += dt) {
+          stage.setTime(t);
+          const now = joints.map((j) => ({ p: h.pos[j].clone(), q: h.rot[j].clone() }));
+          past?.forEach((o, i) => {
+            const turn = o.q.angleTo(now[i].q) * 180 / Math.PI, step = o.p.distanceTo(now[i].p) * 1000;
+            assert.ok(turn < 13 && step < 50, `${id} ${who} ${JOINTS[i]} jumps at ${t.toFixed(2)} s: ${turn.toFixed(0)}°, ${step.toFixed(0)} mm`);
+          });
+          past = now;
+        }
+      }
+    }
+  }
+});

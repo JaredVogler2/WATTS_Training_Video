@@ -12,7 +12,8 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | People | `people.py` (Blender + MPFB), `extract.py`, `hair.py`, `scalp.py`, `wear.py` | bodies, hair, boots, gloves, caps |
 | Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear |
 | Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the finished cloth and baked into its fabric |
-| Hall and aircraft | `set.py`, `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
+| Hall and aircraft | `set.py`, `stock.py` (racks, carts, crates, engine), `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
+| Background crew | `crew.js` (their take), `crew.txt` (who stands where), `lite.mjs` | light copies of the three people in other clothes |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
 | Cloth | `sim_prep.py`, `drape.cpp` | the clothes, simulated through each whole film |
 | Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
@@ -25,6 +26,13 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 Fingers can change without a new cloth simulation: run `poses.mjs` alone. Anything that moves the
 trunk or an arm needs the full order below. A unit test (`natural-motion.test.mjs`) keeps the
 motion free of jerks, so fix those first.
+
+After a change to the patterns in `garments.py`, run `wear.py` before `sim_prep.py`: the
+simulation reads the finished body from it. After a change to the hall or the tools alone,
+`python pack.py $W set` repacks only those and takes seconds. `set.py` notes the outlines of the
+tools on the shadow board, so run `tex.py $W/set signs` after it. The background crew has its own
+take: `node poses.mjs $W/people $W/take crew 24`, then `drape` as in `simall.sh`. `lite.mjs` needs
+the npm package `meshoptimizer` (`MESHOPT` names the folder's `package.json`).
 
 Order after a change of motion:
 

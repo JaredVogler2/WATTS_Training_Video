@@ -6,10 +6,12 @@
  * Row layout (16 floats): visible, 3×4 matrix (row major), then params a, b, c.
  */
 import * as THREE from '../../vendor/three.min.js';
-import { PART_FACE, WORKPIECES, holePoint, fastenerOffset, fuselageArcPoint } from '../core/layout.js';
+import { PLATFORM, PART_FACE, WORKPIECES, holePoint, fastenerOffset, fuselageArcPoint } from '../core/layout.js';
 
 export const ROW = 16;
 export const CHIPS = 26;
+const LITTER = 60;
+const DECK = PLATFORM.h + 0.012; // top of the mat under the job
 const HOSE = 'hose';
 const { clamp, smoothstep } = THREE.MathUtils;
 const V3 = THREE.Vector3;
@@ -70,6 +72,7 @@ export class WorkState {
     if (this.drill) {
       this.hose = add(HOSE);
       this.chips = Array.from({ length: CHIPS }, (_, i) => add(`chip${i % 5}`, `chip${i}`));
+      this.litter = Array.from({ length: LITTER }, (_, i) => add(`chip${i % 5}`, `litter${i}`));
       const segs = tl.actors[tl.primary].segs;
       this.connected = segs.filter((g) => g.pose === 'setup' || g.pose === 'drill' || (g.pose === 'rework' && g.params.tool === 'drill')).map((g) => [g.t0, g.t1]);
       this.cuts = this.holes.flatMap((h) => [h.s.drill, h.s.ream].filter(Boolean).map((iv) => ({ iv, h })));
@@ -188,15 +191,22 @@ export class WorkState {
       for (let j = 0; j < CHIPS; j++) {
         const k = k0 - j, born = k * every, age = t - born;
         if (age < 0 || age > life || born < iv[0] + (iv[1] - iv[0]) * 0.3 || born > iv[0] + (iv[1] - iv[0]) * 0.72) continue;
-        const r = (i) => rand(k, i), a = r(1) * TAU, sp = 0.12 + 0.5 * r(2) * r(2);
-        const v = new V3(Math.cos(a) * sp, Math.sin(a) * sp + 0.12, 0).applyQuaternion(h.q).addScaledVector(h.n, 0.16 + 0.3 * r(3));
+        const r = (i) => rand(k, i), a = r(1) * TAU, sp = 0.05 + 0.22 * r(2) * r(2);
+        const v = new V3(Math.cos(a) * sp, Math.sin(a) * sp + 0.04, 0).applyQuaternion(h.q).addScaledVector(h.n, 0.05 + 0.2 * r(3) * r(3));
         const p = h.base.clone().addScaledVector(h.n, 0.004).addScaledVector(v, age);
         p.y -= 4.6 * age * age;
-        if (p.y < 1.51) continue;
+        if (p.y < DECK) continue;
         const slot = this.chips[((k % CHIPS) + CHIPS) % CHIPS], ax = new V3(r(5) - 0.5, r(6) - 0.5, r(7) - 0.5).normalize();
-        const z = 0.7 + 0.9 * r(8);
+        const z = 0.5 + 0.6 * r(8);
         this.put(slot, p, new THREE.Quaternion().setFromAxisAngle(ax, r(9) * 6 + age * (8 + 22 * r(4))), new V3(z, z, z));
       }
     }
+    // What has fallen stays on the deck under the hole it came from.
+    this.litter.forEach((slot, i) => {
+      const c = this.cuts[i % this.cuts.length];
+      if (!c || t < c.iv[0] + (c.iv[1] - c.iv[0]) * (0.32 + 0.4 * rand(i, 11)) + 0.72) return;
+      const d = 0.16 * Math.sqrt(rand(i, 12)) * rand(i, 13) + 0.01, a = rand(i, 14) * TAU, z = 0.55 + 0.6 * rand(i, 15);
+      this.put(slot, new V3(c.h.base.x + d * 1.5 * Math.cos(a), DECK + 0.0025 * z, c.h.base.z + 0.09 + d * Math.sin(a)), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 + rand(i, 16) - 0.5, rand(i, 17) * TAU, 0)), new V3(z, z, z));
+    });
   }
 }

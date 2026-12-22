@@ -34,7 +34,8 @@ https://creativecommons.org/publicdomain/zero/1.0/
 LETTERING
 
 Signs, labels and screens are pictures of text set in Inter, Liberation Sans, Liberation Mono and
-DejaVu Sans. No font files are included.
+DejaVu Sans. The handwriting on the inspection labels is set in Breip (SIL Open Font License).
+No font files are included.
 
 TRADEMARKS
 
