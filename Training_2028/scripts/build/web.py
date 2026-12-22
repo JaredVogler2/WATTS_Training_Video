@@ -102,7 +102,7 @@ def person(who):
         nt = len(p['t']); t = A['t'][pi:pi + nt].astype('i8'); m = A['m'][pi:pi + nt]; k = KEEP.get(p['name'])
         if k: t = simp(A['v'], t, nt * k); m = np.full(len(t), m[0])
         T.append(t); M.append(m); part += [p['name']] * len(t); pi += nt
-    t = np.concatenate(T); m = np.concatenate(M); part = np.array(part); used = np.unique(t); mp = np.full(len(A['v']), -1); mp[used] = np.arange(len(used)); t = mp[t]; B = {k: A[k][used] for k in A if k not in ('t', 'm', 'ng')}; ng = A['ng'][used]; nv = len(used); assert nv < 65536, nv
+    t = np.concatenate(T); m = np.concatenate(M); part = np.array(part); full = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]); t, m, part = t[full], m[full], part[full]; used = np.unique(t); mp = np.full(len(A['v']), -1); mp[used] = np.arange(len(used)); t = mp[t]; B = {k: A[k][used] for k in A if k not in ('t', 'm', 'ng')}; ng = A['ng'][used]; nv = len(used); assert nv < 65536, nv
     # Shared shading corners: cloth keeps the film's groups, skin joins texture seams.
     _, rep = np.unique(np.where(ng >= 0, ng, 10 ** 7 + np.arange(nv)), return_inverse=True); first = np.full(rep.max() + 1, -1); first[rep.ravel()[::-1]] = np.arange(nv)[::-1]; rep = first[rep.ravel()]
     key = np.concatenate([np.round(B['v'] * 20000), np.round(B['n'] * 3)], 1).astype('i8'); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); f2 = np.full(inv.max() + 1, -1); f2[inv[::-1]] = np.arange(nv)[::-1]; rep = np.where(ng >= 0, rep, f2[inv]); ring = rings(t, rep, nv)
@@ -113,13 +113,6 @@ def person(who):
         base[i] = c0; n = len(Z[g]['mean']); ga.append(dict(name=g, start=c0, count=n)); c0 += n
     K = 48; off = np.concatenate([Z[g]['mean'] for g in gs]); C = np.concatenate([Z[g]['comps'] for g in gs], 1); sc = np.zeros((len(gs), K)); o = 0; Q = np.zeros((K, c0, 3), 'i2')
     for j, g in enumerate(gs): n = len(Z[g]['mean']); c = Z[g]['comps']; s = np.abs(c).reshape(K, -1).max(1); sc[j] = s; Q[:, o:o + n] = np.round(c / s[:, None, None] * 32767); o += n
-    if 'vest' in gs:   # what the vest always covers is not drawn, and what it covers in part sits a little deeper
-        from scipy.spatial import cKDTree
-        C1, C2 = (np.load(f'{W}/cloth/{who}_{g}.npz') for g in ('shirt', 'vest')); cov = np.zeros(len(C1['v'])); edge = C2['F_edge']; cnt = 0
-        for lv in (1, 2, 3):
-            O1, O2 = (np.memmap(f'{W}/take/level-{lv}_{who}_{g}.f32', 'f4', 'r').reshape(-1, len(c['v']), 3) for g, c in (('shirt', C1), ('vest', C2)))
-            for fr in range(0, len(O1), 450): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .03) & (edge[j] > .02); cnt += 1
-        always, some = cov == cnt, cov > 0; w = np.flatnonzero((B['g'] == 0) & (ng >= 0)); nn = np.zeros((len(C1['v']), 3)); nn[B['ci'][w]] = B['n'][w]; off[:len(nn)] -= (nn * (some * .0075)[:, None]).astype(off.dtype); hid = np.zeros(nv, bool); hid[w] = always[B['ci'][w]]; keep = ~hid[t].all(1); t, m, part = t[keep], m[keep], part[keep]; print('under the vest', int(always.sum()), 'of', len(always))
     lo8 = np.clip(np.round(Q[14:] / 256.), -127, 127).astype('i1'); sc[:, 14:] *= 127 * 256 / 32767.
     cid = np.zeros(nv, 'u4'); trims = []
     from scipy.spatial import cKDTree

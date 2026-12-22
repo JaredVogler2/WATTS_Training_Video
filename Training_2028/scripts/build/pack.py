@@ -91,6 +91,19 @@ for who in ('red', 'orange', 'qa'):
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = P if isinstance(P, list) else P['parts']; mm = wear_mats(who)
     P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
     if False: mm['crop'] = mat('crop', col='#17110e', kind=9, rough=.6, base=tex('coils', coils()), mscale=26); P.append(crop_hair(who, next(p for p in P if p['name'] == 'skin')))
+    if who == 'orange':   # the T-shirt hangs over the belt
+        for p in P:
+            if p['name'] in ('belt', 'buckle', 'loops'): p['t'] = p['t'] * 0
+    if any(p['name'] == 'vest' for p in P):   # what the vest always covers is folded away (no area), what it covers in part sits a little deeper
+        C2 = np.load(f'{W}/cloth/{who}_vest.npz'); edge = C2['F_edge']
+        for p in P:
+            if p['name'] in ('belt', 'buckle', 'loops'): p['t'] = p['t'] * 0
+            if p['name'] not in ('shirt', 'trousers'): continue
+            C1 = np.load(f"{W}/cloth/{who}_{p['name']}.npz"); cov = np.zeros(len(C1['v'])); cnt = 0
+            for lv in (1, 2, 3):
+                O1, O2 = (np.memmap(f'{W}/take/level-{lv}_{who}_{g}.f32', 'f4', 'r').reshape(-1, len(c['v']), 3) for g, c in ((p['name'], C1), ('vest', C2)))
+                for fr in range(0, len(O1), 450): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .035) & (edge[j] > .02); cnt += 1
+            always, some = cov == cnt, cov > 0; ci = p['ci']; p['v'] = (p['v'] - p['n'] * (some[ci] * .0075)[:, None]).astype(p['v'].dtype); t = p['t'].copy(); t[always[ci][t].all(1)] = 0; p['t'] = t; print('under the vest', p['name'], int(always.sum()), 'of', len(always))
     A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; o = 0; info = []
     for p in P:
         n = len(p['v']); gi = {'': -1, 'shirt': 0, 'trousers': 1, 'vest': 2}[p['garment']]; A['v'].append(p['v']); A['n'].append(p['n']); A['uv'].append(p['uv']); A['wi'].append(p['wi'].astype('u1')); A['ww'].append(p['ww']); A['ci'].append(p['ci'].astype('i4')); A['g'].append(np.full(n, gi, 'i4')); A['col'].append(p['col']); A['t'].append(p['t'] + o); A['m'].append(np.full(len(p['t']), mm[p['mat']], 'i4'))

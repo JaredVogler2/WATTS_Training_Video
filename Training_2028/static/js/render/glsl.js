@@ -173,7 +173,7 @@ void main() {
 #else
     vec3 z = texture(tTile, FLIP(k / 5.3)).rgb;
 #endif
-    bc *= (1.6 * tvar * q.x + 1. - .8 * tvar) * (1.1 * tvar * z.x + 1. - .55 * tvar); r = clamp(r + .75 * (q.y - .5) + .5 * (z.y - .5), .06, 1.);
+    bc *= (1.6 * tvar * q.x + 1. - .8 * tvar) * (1.1 * tvar * z.x + 1. - .55 * tvar); r = clamp(r + .75 * (q.y - .5) + .5 * (z.y - .5), max(.06, r * .62), 1.);
     if (wear > 0.) bc = mix(bc, vec3(.42, .42, .4), clamp((z.z * .9 + q.z * .7) * wear * .55, 0., 1.)); }
 #endif
 #ifdef NH
