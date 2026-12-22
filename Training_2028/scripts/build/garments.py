@@ -120,8 +120,11 @@ def vest():
     lo, hi = [-0.4, y0 - 0.06, B.v[:, 2].min() - 0.1], [0.4, y1 + 0.03, 0.3]
     S, I, C, P = B.grid(np.array(lo), np.array(hi))
     a = B.at(I, C, arm); y = P[:, 1]
-    e = 0.019 + 0.016 * smoothstep(-y, -(H['clavicle.L'][1] - 0.03), -(H['spine03'][1])) + 0.024 * smoothstep(-y, -H['spine03'][1], -waist)     # one size: it hangs straight from the chest
-    f = np.where(a > 0.6, S.ravel() + 0.01, S.ravel() - e).reshape(S.shape)
+    # One size: it hangs straight from the chest to the hips instead of following the waist.
+    ys = y.reshape(S.shape)[0, :, 0]; i0, i1 = np.searchsorted(ys, y0), np.searchsorted(ys, H['spine02'][1]); D = S.copy(); u = np.clip((ys - ys[i0]) / (ys[i1] - ys[i0]), 0, 1)
+    for j in range(i0, i1): D[:, j] = np.minimum(S[:, j], S[:, i0] * (1 - u[j]) + S[:, i1] * u[j])
+    D[:, :i0] = np.minimum(D[:, :i0], S[:, [i0]] + .004); e = 0.019 + 0.012 * smoothstep(-y, -(H['clavicle.L'][1] - 0.03), -(H['spine03'][1])) - 0.007 * smoothstep(-y, -waist, -y0)
+    f = np.where(a > 0.6, S.ravel() + 0.01, D.ravel() - e).reshape(S.shape)
     f = close_field(f, 0.045, B.h); f = ndi.gaussian_filter(f, 2.4)
     v, t = isosurface(f, B.lo, B.h)
     sx = np.abs(v[:, 0]); ax = H['upperarm01.L'][0]; ay = H['upperarm01.L'][1]

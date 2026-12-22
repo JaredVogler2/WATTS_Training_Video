@@ -120,12 +120,10 @@ def signs():
     # Shadow board: black foam, yellow recesses, printed labels under every tool.
     W, H = 1176, 1296; im, d = panel(W, H, '#d9a514'); f = Image.new('L', (W, H), 255); g = ImageDraw.Draw(f); d.rectangle([0, 0, W, H], fill='#1f2123'); mz = lambda z: (9.31 - z) / 1.02 * W - 0; my = lambda y: (2.0 - y) / 1.1 * H; m = W / 1.0; Y = '#dfae1c'
     def px2(z, y): return W - (z - 8.31) / .98 * W, (1.99 - y) / 1.08 * H        # board seen from the room: +z is to the left
-    def slot(z, y, w, h, rr=.012, rot=0): cx, cy = px2(z, y); s = Image.new('RGBA', (int(w * m) + 4, int(h * m) + 4), (0, 0, 0, 0)); ImageDraw.Draw(s).rounded_rectangle([1, 1, w * m, h * m], rr * m, fill=Y); s = s.rotate(rot, expand=True, resample=Image.BICUBIC); im.paste(s, (int(cx - s.width / 2), int(cy - s.height / 2)), s)
-    for i in range(6): slot(9.22 - i * .048, 1.76 + i * .012, .03, .25 - .018 * i, .014, -3.4)
-    for i in range(5): slot(9.2 - i * .052, 1.34, .034, .24, .015)
-    slot(8.8, 1.62, .33, .055, .02); slot(8.8, 1.62, .06, .085, .03); slot(8.55, 1.30, .2, .16, .016)
-    for z, y, w, h in ((8.9, 1.08, .3, .05), (8.55, 1.06, .2, .09), (9.08, 1.08, .1, .1), (8.5, 1.84, .16, .11)): slot(z, y, w, h)
-    for z, y, t in ((9.1, 1.945, 'WRENCH SET'), (9.1, 1.165, 'DRIVERS'), (8.8, 1.525, 'TORQUE WRENCH  TW-14'), (8.55, 1.185, 'BIT CASE  B-07'), (8.9, 1.03, 'CALIPER'), (8.5, 1.765, 'MIRROR')): cx, cy = px2(z, y); f_ = F(25, 'inter'); w = f_.getlength(t); d.rectangle([cx - w / 2 - 9, cy - 17, cx + w / 2 + 9, cy + 17], fill='#eceae2'); d.text((cx, cy), t, font=f_, fill='#16181a', anchor='mm')
+    if os.path.exists(f'{OUT}/board.npy'):   # outlines cut round the real tools, a finger's width wider
+        import cv2
+        k = np.zeros((H, W), 'u1'); [cv2.fillConvexPoly(k, np.int32(np.round(np.stack(px2(q[:, 0], q[:, 1]), 1))), 255) for q in np.load(f'{OUT}/board.npy')]; k = cv2.dilate(k, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))); k = (cv2.GaussianBlur(k, (0, 0), 5) > 118).astype('u1'); c = cv2.findContours(k, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]; k[:] = 0; cv2.drawContours(k, c, -1, 255, -1); k = cv2.GaussianBlur(k, (0, 0), .8); im.paste(Image.new('RGB', (W, H), Y), (0, 0), Image.fromarray(k)); d = ImageDraw.Draw(im)
+    for z, y, t in ((9.1, 1.945, 'WRENCH SET'), (9.1, 1.165, 'DRIVERS'), (8.8, 1.425, 'TORQUE WRENCH  TW-14'), (8.55, 1.172, 'BIT CASE  B-07'), (8.9, .975, 'CALIPER'), (8.5, 1.615, 'MIRROR'), (9.14, .975, 'TAPE'), (8.55, .975, 'FEELER GAUGE')): cx, cy = px2(z, y); f_ = F(25, 'inter'); w = f_.getlength(t); d.rectangle([cx - w / 2 - 9, cy - 17, cx + w / 2 + 9, cy + 17], fill='#eceae2'); d.text((cx, cy), t, font=f_, fill='#16181a', anchor='mm')
     a = np.asarray(im, 'f4') + noise(H, W, 6, 2, 3)[..., None] * 3; A.put('shadow', Image.fromarray(np.clip(a, 0, 255).astype('u1')))
     # Keyboard legends, one cap each.
     from keys import layout

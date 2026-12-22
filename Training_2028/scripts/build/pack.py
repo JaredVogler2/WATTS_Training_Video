@@ -132,7 +132,10 @@ if only_set:
     get = lambda l: (lambda n, ty, d, o: (n, np.frombuffer(old, dtype=ty, count=int(np.prod([int(q) for q in d.split(',')])), offset=int(o)).reshape([int(q) for q in d.split(',')])))(*l.split())
     for l in L:
         if l.startswith('set.'): break
-        n, a = get(l); put(n, a)
+        n, a = get(l)
+        if n.startswith('tex') and key[int(n[3:])].startswith(f'{W}/set/'):   # painted for the set: read again
+            NT = int(n[3:]); k = key[NT].split('|'); height_normal(k[0], float(k[1]), float(k[2])) if len(k) == 3 else tex(k[0]); continue
+        put(n, a)
         if n.startswith('tex'): TEX[key[int(n[3:])]] = int(n[3:]); NT = int(n[3:]) + 1
     k = next(i for i, n in enumerate(names_) if n in M); MATS[:] = list(get(next(l for l in L if l.startswith('mats ')))[1][:k].copy()); MID.update({n: i for i, n in enumerate(names_[:k])})
 for who in () if only_set else ('red', 'orange', 'qa'):
