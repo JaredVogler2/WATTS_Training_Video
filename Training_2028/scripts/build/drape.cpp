@@ -1,5 +1,6 @@
 // Drape one garment over one worker's whole performance (small-step XPBD).
-//   drape <garment.bin> <body.bin> <motion.f32> <bones> <frames> <fps> <out.f32> [settle seconds]
+//   drape <garment.bin> <body.bin> <motion.f32> <bones> <frames> <fps> <out.f32> [settle seconds [<under.bin> <under.f32>]]
+// The last two are a garment worn beneath this one, already draped: a vest rides over the trousers.
 // The cloth is woven: it hardly stretches, folds easily, is flat at rest, and slides on the body with
 // friction. A leash keeps every point within reach of where the skeleton would carry it, so a
 // nine-minute take cannot tangle. Output: per frame, each point's offset from plain skinning, in the
@@ -51,6 +52,20 @@ int main(int argc, char** argv) {
   int nb = atoi(argv[4]), F = atoi(argv[5]); float fps = atof(argv[6]); float settle = argc > 8 ? atof(argv[8]) : 2.5f;
   f = fopen(argv[3], "rb"); auto Mo = rd<M>(f, (size_t)nb * F); fclose(f);
 
+  // What is worn underneath: every point of it, where its own drape put it.
+  int un = 0; std::vector<V> U0; std::vector<int> UT; Skin us; std::vector<V> UO, u0, u1, k0, k1; const float over = 0.0045f;
+  if (argc > 10) {
+    f = fopen(argv[9], "rb"); int uh[4]; if (!f || fread(uh, 4, 4, f) != 4) return 3; un = uh[0];
+    U0 = rd<V>(f, un); UT = rd<int>(f, uh[1] * 3); us.i = rd<int>(f, un * NW); us.w = rd<float>(f, un * NW); fclose(f);
+    f = fopen(argv[10], "rb"); if (!f) return 3; UO = rd<V>(f, (size_t)un * F); fclose(f); u1.resize(un); k1.resize(un);
+  }
+  auto beneath = [&](int fr, std::vector<V>& Q, std::vector<V>& K) {
+    const M* B = &Mo[(size_t)fr * nb]; M a; std::fill(K.begin(), K.end(), V{0, 0, 0});
+    for (int i = 0; i < un; i++) { blend(B, &us.i[i * NW], &us.w[i * NW], a); Q[i] = app(a, U0[i] + UO[(size_t)fr * un + i]); }
+    for (size_t t = 0; t < UT.size(); t += 3) { V c = cross(Q[UT[t + 1]] - Q[UT[t]], Q[UT[t + 2]] - Q[UT[t]]); for (int k = 0; k < 3; k++) K[UT[t + k]] = K[UT[t + k]] + c; }
+    for (int i = 0; i < un; i++) K[i] = K[i] * (1 / std::max(1e-12f, len(K[i])));
+  };
+
   // Constraints
   std::vector<float> mass(n, 0.f);
   for (int t = 0; t < nt; t++) { V a = X0[T[3 * t]], b = X0[T[3 * t + 1]], c = X0[T[3 * t + 2]]; float A = 0.5f * len(cross(b - a, c - a)); for (int k = 0; k < 3; k++) mass[T[3 * t + k]] += A * density / 3; }
@@ -87,7 +102,15 @@ int main(int argc, char** argv) {
   };
   const float cell = 0.03f; const int HS = 1 << 15; std::vector<int> head(HS), next(m);
   auto key = [&](int i, int j, int k) { return ((uint32_t)i * 73856093u ^ (uint32_t)j * 19349663u ^ (uint32_t)k * 83492791u) & (HS - 1); };
-  std::vector<int> own(n, -1), oth(n, -1);
+  std::vector<int> own(n, -1), oth(n, -1), und(n, -1), uhead(HS), unext(un);
+  auto nearUnder = [&](float u) {
+    std::fill(uhead.begin(), uhead.end(), -1);
+    for (int i = 0; i < un; i++) { V q = lerp(u0[i], u1[i], u); int h = key((int)std::floor(q.x / cell), (int)std::floor(q.y / cell), (int)std::floor(q.z / cell)); unext[i] = uhead[h]; uhead[h] = i; }
+    for (int i = 0; i < n; i++) {
+      und[i] = -1; if (wi[i] == 0) continue; float b2 = 0.03f * 0.03f; V q = x[i]; int cx = (int)std::floor(q.x / cell), cy = (int)std::floor(q.y / cell), cz = (int)std::floor(q.z / cell);
+      for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) for (int j = uhead[key(cx + a, cy + b, cz + c)]; j >= 0; j = unext[j]) { V d = q - lerp(u0[j], u1[j], u); float r = dot(d, d); if (r < b2) b2 = r, und[i] = j; }
+    }
+  };
   auto near = [&](const std::vector<V>& Yb, const std::vector<V>& Nb) {
     std::fill(head.begin(), head.end(), -1);
     for (int i = 0; i < m; i++) { int h = key((int)std::floor(Yb[i].x / cell), (int)std::floor(Yb[i].y / cell), (int)std::floor(Yb[i].z / cell)); next[i] = head[h]; head[h] = i; }
@@ -105,13 +128,13 @@ int main(int argc, char** argv) {
   };
   const int S = 14; const float dt = 1.f / fps / S; const float dt2 = dt * dt;
   FILE* out = fopen(argv[7], "wb"); std::vector<V> off(n);
-  pose(0, s1, y1, n1, true); x = s1; int pre = (int)(settle * fps); double worst = 0; 
+  pose(0, s1, y1, n1, true); x = s1; if (un) beneath(0, u1, k1); int pre = (int)(settle * fps); double worst = 0; 
   for (int fr = -pre; fr < F; fr++) {
-    s0 = s1; y0 = y1; n0 = n1; pose(std::max(fr, 0), s1, y1, n1, true);
+    s0 = s1; y0 = y1; n0 = n1; pose(std::max(fr, 0), s1, y1, n1, true); if (un) { u0 = u1; k0 = k1; beneath(std::max(fr, 0), u1, k1); }
     if (fr == -pre) { s0 = s1; y0 = y1; n0 = n1; }
     for (int sub = 0; sub < S; sub++) {
       float u = (sub + 1.f) / S; float up = (float)sub / S;
-      if (sub % 5 == 0) { std::vector<V>& yy = p; (void)yy; static std::vector<V> ym, nm; ym.resize(m); nm.resize(m); for (int j = 0; j < m; j++) { ym[j] = lerp(y0[j], y1[j], u); nm[j] = n1[j]; } near(ym, nm); }
+      if (sub % 5 == 0) { std::vector<V>& yy = p; (void)yy; static std::vector<V> ym, nm; ym.resize(m); nm.resize(m); for (int j = 0; j < m; j++) { ym[j] = lerp(y0[j], y1[j], u); nm[j] = n1[j]; } near(ym, nm); if (un) nearUnder(u); }
       float kd = std::exp(-damp * dt);
       for (int i = 0; i < n; i++) {
         V st = lerp(s0[i], s1[i], u), sp = lerp(s0[i], s1[i], up); V vs = (st - sp) * (1 / dt);
@@ -143,6 +166,14 @@ int main(int argc, char** argv) {
           V r = x[i] - yb; V tg = r - nn * dot(r, nn); if (dot(tg, tg) > 0.0012f) continue;
           x[i] = x[i] - nn * h;
           V yp = lerp(y0[j], y1[j], up); V rel = (x[i] - p[i]) - (yb - yp); V tan = rel - nn * dot(rel, nn); float tl = len(tan);
+          if (tl > 1e-9f) x[i] = x[i] - tan * std::min(1.f, fric * -h / tl + 0.02f);
+        }
+        if (int j = und[i]; j >= 0) {
+          V yb = lerp(u0[j], u1[j], u), nn = lerp(k0[j], k1[j], u); float h = dot(x[i] - yb, nn) - over;
+          if (h >= 0 || h < -0.045f) continue;
+          V r = x[i] - yb; V tg = r - nn * dot(r, nn); if (dot(tg, tg) > 0.0006f) continue;
+          x[i] = x[i] - nn * h;
+          V rel = (x[i] - p[i]) - (yb - lerp(u0[j], u1[j], up)); V tan = rel - nn * dot(rel, nn); float tl = len(tan);
           if (tl > 1e-9f) x[i] = x[i] - tan * std::min(1.f, fric * -h / tl + 0.02f);
         }
       }
