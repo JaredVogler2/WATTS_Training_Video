@@ -54,8 +54,8 @@ class Garment:
         s.shade *= 1 + wear * np.exp(-((d + .0004) / .0012) ** 2) * m; return d
     def creases(s, w, seed, amp=1.0):
         """Set-in wrinkles, longer across the grain (around the limb) than along it."""
-        a = warp(s.no(.085, .030, seed, 3), 26, 130, seed + 3); b = warp(s.no(.05, .016, seed + 5, 2), 16, 80, seed + 8); r = ridged(a, .22) * .55 + ridged(b, .25) * .30; r -= r[s.mask].mean(); r = r * (.12 + .88 * ss(s.edge, .001, .022)); s.h += (r * .0021 * w * amp).astype('f4'); s.shade *= 1 + .05 * np.clip(r, -1, 1) * w * amp; s.cav *= np.clip(1 + .22 * np.clip(r, -1, .3) * w * amp, .5, 1); return r
-    def done(s, name, base, thread, alpha=None, extra=None, mott=.04):
+        a = warp(s.no(.085, .030, seed, 3), 26, 130, seed + 3); b = warp(s.no(.05, .016, seed + 5, 2), 16, 80, seed + 8); r = ridged(a, .30) * .55 + ridged(b, .34) * .14; r -= r[s.mask].mean(); r = r * (.12 + .88 * ss(s.edge, .001, .022)); s.h += (r * .0014 * w * amp).astype('f4'); s.shade *= 1 + .025 * np.clip(r, -1, 1) * w * amp; s.cav *= np.clip(1 + .22 * np.clip(r, -1, .3) * w * amp, .5, 1); return r
+    def done(s, name, base, thread, alpha=None, extra=None, mott=.016):
         N = s.N; col = np.ones((N, N, 3), 'f4') * base; col *= (s.shade * (1 + mott * s.no(.16, .16, 41, 4) + .5 * mott * s.no(.012, .012, 42, 2)))[..., None]
         if extra is not None: col = extra(col)
         t = s.thread[..., None]; col = col * (1 - .8 * t) + np.asarray(thread, 'f4') * .8 * t; col *= (.72 + .28 * s.cav)[..., None]; h = ndi.gaussian_filter(s.h, .7); save(f'{who}_{name}', col, normal_map(h, s.px), s.cav, s.mask, alpha)
@@ -74,7 +74,7 @@ def shirt():
         yoke = top - .085; back = (s.lab == 1) * 1.0; s.stitch(y - yoke, x, back); s.stitch(y - yoke + .006, x, back); s.h += (.0007 * ss(y, yoke - .0006, yoke + .0006) * back).astype('f4')
     base = dict(red='#8f1f1d', orange='#cf5512', qa='#234f8d')[who]
     def dirt(col):
-        k = ndi.gaussian_filter(np.clip(sm - .45, 0, 1).astype('f4'), 6) * (.2 if who == 'red' else .10); fade = .5 + .5 * np.clip(s.no(.2, .2, 63), -1, 1); col = col * (1 + .05 * fade[..., None]); return col * (1 - k[..., None]) + np.array([70, 62, 56], 'f4') * k[..., None]
+        k = ndi.gaussian_filter(np.clip(sm - .45, 0, 1).astype('f4'), 6) * (.035 if who == 'red' else .025); fade = .5 + .5 * np.clip(s.no(.2, .2, 63), -1, 1); col = col * (1 + .02 * fade[..., None]); return col * (1 - k[..., None]) + np.array([70, 62, 56], 'f4') * k[..., None]
     s.done('shirt', hexc(base), hexc(dict(red='#b2423a', orange='#e07a36', qa='#3a66a6')[who]), extra=dirt)
 
 def trousers():
@@ -92,8 +92,8 @@ def trousers():
         yt = hip - .215; xo = outer; mm = (xo > 0) * 1.0; s.edge_box(side * (1 + .0 * y), y, .0, yt, .072, .085, .008, mm, .0012, wear=.12); s.edge_box(side, y, .0, yt + .088, .075, .024, .004, mm, .0014, wear=.12)
     worn = np.clip(knee * front * .75 + np.exp(-((y - (hip - .13)) / .11) ** 2) * front * .55 + np.exp(-(hem / .02) ** 2) * .5, 0, 1); s.shade *= 1 + worn * (.20 + .10 * r); sm = .5 * (s.no(.06, .08, 81) + s.no(.02, .025, 82))
     def dirt(col):
-        k = ndi.gaussian_filter(np.clip(sm - .35, 0, 1).astype('f4'), 9) * (.22 if who != 'qa' else .04) * np.clip(front * .8 + .25, 0, 1); dust = np.exp(-(hem / .09) ** 2) * .14; col = col * (1 - k[..., None]) + np.array([112, 108, 100], 'f4') * k[..., None]; return col * (1 - dust[..., None]) + np.array([138, 132, 122], 'f4') * dust[..., None]
-    s.done('trousers', hexc(dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]), hexc(dict(red='#46506a', orange='#8d7a5c', qa='#51555e')[who]), extra=dirt, mott=.055)
+        k = ndi.gaussian_filter(np.clip(sm - .35, 0, 1).astype('f4'), 9) * (.10 if who != 'qa' else .04) * np.clip(front * .8 + .25, 0, 1); dust = np.exp(-(hem / .09) ** 2) * .08; col = col * (1 - k[..., None]) + np.array([112, 108, 100], 'f4') * k[..., None]; return col * (1 - dust[..., None]) + np.array([138, 132, 122], 'f4') * dust[..., None]
+    s.done('trousers', hexc(dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]), hexc(dict(red='#46506a', orange='#8d7a5c', qa='#51555e')[who]), extra=dirt, mott=.03)
 
 def vest():
     s = Garment('vest'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); front = (s.lab == 0) * 1.0; back = 1 - front; e, hem = F['edge'], F['hem']; s.seam(ss(e, .010, .016)); s.creases(.55 * np.ones_like(x), 31)
