@@ -7,7 +7,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { OrbitControls } from '../../vendor/three.min.js';
 import { samplePose } from '../core/poses.js';
-import { FUSELAGE, NODES } from '../core/layout.js';
+import { FUSELAGE, NODES, WORKPIECES } from '../core/layout.js';
 
 const BLEND = 1.6;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -28,7 +28,7 @@ const FIXED = {
   outro: { pos: v(-4.5, 12.5, 28), target: v(-18, 1.6, 6) },
   kiosk: frame(v(-22.1, 1.54, 9.4), 1.42, 0.39, 1.96),
   crib: frame(v(-27.21, 1.36, 7.8), 3.42, 0.88, 1.80),
-  bench: frame(v(-17.62, 1.31, 6.57), -1.56, 0.78, 2.16),
+  bench: frame(v(-17.62, 1.33, 6.57), -1.56, 0.78, 2.2),
   work: { pos: v(-11.4, 3.9, 8.6), target: v(-14.8, 2.4, 3.1) },
   'stand-wide': { pos: v(-8.5, 5.6, 15.5), target: v(-15.8, 1.7, 5.0) },
   'qa-close': frame(v(-14.07, 2.98, 3.18), 1.04, 0.68, 3.03),
@@ -115,7 +115,11 @@ export class Director {
     if (name === 'panel' && this.fastening && shot.t >= this.fastening.t0) {
       // Look over the driver's shoulder to keep both workers and the point
       // of contact distinct as the mechanic reaches across the panel.
-      return frame(v(-14.65, 2.99, 3.04), 1.65, 1.7, 1.38);
+      // Drift left with them for the last screws, on the panel's far edge.
+      const near = (x, y, k) => frame(v(x, y, 3.04), 1.65 * k, 1.7 * k, 1.38 * k);
+      const { t0, params } = this.fastening, { holes } = WORKPIECES[params.wp];
+      const edge = params.items.find(({ i }) => holes[i].u < -0.3);
+      return blend(near(-14.65, 2.99, 1), near(-14.86, 3.02, 1.07), smooth((t - t0 - (edge?.t0 ?? Infinity)) / 3));
     }
     if (name === 'stand-wide' && this.tl.actors.qa) {
       return pairShot(this.tl, 'qa', t);
@@ -130,7 +134,7 @@ export class Director {
     if (kind === 'track') {
       // A small lead leaves room in the direction of travel. Keep the view
       // broadside on stairs and clear the cart and kiosk on the floor.
-      const route = this.tl.actors[arg].segs.find((s) => s.t0 === shot.t)?.walk;
+      const route = this.tl.actors[arg].segs.find((s) => (s.at ?? s.t0) === shot.t)?.walk;
       if (route?.to === 'standby' && route.from === 'work') return pairShot(this.tl, 'qa', t);
       const cart = route?.from === 'bench' || route?.to === 'bench';
       const crib = route?.from === 'crib' || route?.to === 'crib';

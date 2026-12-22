@@ -1,71 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadModel } from './load-model.mjs';
-import { Vector3 } from '../../static/vendor/three.min.js';
 import { TOOL } from '../../static/js/core/poses.js';
 import { getTimeline } from '../../static/js/scenarios/index.js';
-import { mergeStatic } from '../../static/js/render/renderer.js';
-import { buildTool, createDrillSpin, handleOffset } from '../../static/js/render/tools.js';
+import { TOOL_META } from '../../static/js/render/toolmeta.js';
+import { ROW, WorkState, spindleTurns } from '../../static/js/render/workstate.js';
+import { readPack, stageFor } from './live-pack.mjs';
 
-function exercise(model) {
-  assert.ok(model.userData.handle.equals(handleOffset('drill')));
-  const drill = mergeStatic(model);
-  const moving = drill.children.filter((m) => m.userData.spindle);
-  const fixed = drill.children.filter((m) => !m.userData.spindle);
-  assert.ok(moving.length && fixed.length);
-  for (const id of ['level-1', 'level-3']) {
-    const { loops } = getTimeline(id);
-    const spin = createDrillSpin(drill, loops);
-    const angle = (t) => {
-      spin(t);
-      const z = moving[0].rotation.z;
-      assert.ok(moving.every((m) => m.rotation.z === z));
-      assert.ok(fixed.every((m) => m.rotation.z === 0));
-      return z;
-    };
-    let last = 0;
-    for (const { t0, t1, kind } of loops) {
-      if (kind !== 'drill' && kind !== 'drill-test') continue;
-      assert.equal(angle(t0), last, 'held between runs');
-      const mid = angle(t0 + 0.01);
-      assert.notEqual(mid, last, kind);
-      last = angle(t1);
-      assert.equal(angle(t0 + 0.01), mid, 'seeking preserves phase');
-    }
-    assert.equal(angle(0), 0);
-  }
-  // The center of the tip stays on the animated +Z axis in both models.
-  const tip = new Vector3();
-  for (const m of moving) {
-    m.geometry.computeBoundingBox();
-    const end = m.localToWorld(new Vector3(0, 0, m.geometry.boundingBox.max.z));
-    if (end.z > tip.z) tip.copy(end);
-  }
-  assert.ok(tip.distanceTo(new Vector3(0, 0, TOOL.drill)) < 1e-6);
-  return drill;
-}
+const props = readPack('props'), part = (name) => props.meta.props.find((p) => p.name === name);
 
-test('the Blender drill retains its two indexed meshes and shares one baked material', async () => {
-  const scene = await loadModel('tools/air-drill.glb');
-  const drill = exercise(buildTool('drill', scene));
-  assert.equal(drill.children.length, 2);
-  const housing = drill.getObjectByName('AT1402');
-  const spindle = drill.getObjectByName('AT1402_spindle');
-  assert.ok(spindle.userData.spindle && !housing.userData.spindle);
-  assert.equal(spindle.material, housing.material);
-  assert.ok(spindle.material.map && spindle.material.normalMap && spindle.material.roughnessMap);
-  for (const m of drill.children) {
-    assert.equal(m.geometry, scene.getObjectByName(m.name).geometry);
-    assert.ok(m.geometry.index && m.geometry.attributes.color);
-  }
+test('the drill body and its spindle are separate models on one axis, as long as the job expects', () => {
+  const body = part('drill'), bit = part('drill_spin');
+  assert.ok(body && bit);
+  // The tip of the bit is what the choreography puts on the hole.
+  assert.ok(Math.abs(bit.hi[2] - TOOL.drill) < 1e-3);
+  assert.ok(Math.abs(bit.lo[0] + bit.hi[0]) < 1e-3 && Math.abs(bit.lo[1] + bit.hi[1]) < 1e-3, 'the bit turns about its own center');
+  const { handle } = TOOL_META.drill;
+  assert.ok(handle.y > body.lo[1] && handle.y < body.hi[1] && handle.z > body.lo[2] && handle.z < body.hi[2], 'the palm closes on the grip');
 });
 
-test('the procedural drill keeps the same grip, length and motor timing', () => {
-  globalThis.document = { createElement: () => ({ getContext: () => ({ fillText() {}, fillRect() {} }) }) };
-  try {
-    exercise(buildTool('drill'));
-    assert.equal(createDrillSpin(undefined, getTimeline('level-2').loops), null);
-  } finally {
-    delete globalThis.document;
-  }
+for (const id of ['level-1', 'level-3']) {
+  test(id + ' turns the bit only while the trigger is held, and lands on the same angle after a seek', () => {
+    const tl = getTimeline(id), stage = stageFor(tl), work = new WorkState(tl, stage);
+    const row = (key) => work.slots.findIndex((s) => s.key === key) * ROW;
+    const draw = (t) => { stage.setTime(t); work.update(t); return [row('drill'), row('drill:spin')].map((o) => [...work.data.slice(o, o + 13)]); };
+    const runs = tl.loops.filter(({ kind }) => kind === 'drill' || kind === 'drill-test');
+    assert.ok(runs.length > 1);
+    for (const { t0, t1 } of runs) {
+      const rest = spindleTurns(tl.loops, t0);
+      assert.equal(spindleTurns(tl.loops, t0 - 0.02), rest, 'still before the trigger');
+      assert.ok(spindleTurns(tl.loops, t0 + 0.1) > rest, 'turning');
+      assert.ok(spindleTurns(tl.loops, t1 + 0.4) > spindleTurns(tl.loops, t1), 'coasting down');
+      assert.equal(spindleTurns(tl.loops, t1 + 0.5), spindleTurns(tl.loops, Math.min(t1 + 0.6, ...runs.filter((r) => r.t0 > t1).map((r) => r.t0))), 'stopped');
+      const before = draw(t0 + 0.05), [body, spin] = before;
+      draw(1); assert.deepEqual(draw(t0 + 0.05), before, 'seeking preserves phase');
+      assert.deepEqual([body[4], body[8], body[12]], [spin[4], spin[8], spin[12]], 'body and bit stay together');
+      for (const r of [3, 7, 11]) assert.ok(Math.abs(body[r] - spin[r]) < 1e-5, 'on the same axis');
+    }
+  });
+}
+
+test('level 2 has no drill and draws none', () => {
+  const tl = getTimeline('level-2');
+  assert.ok(!new WorkState(tl, stageFor(tl)).slots.some((s) => s.model === 'drill' || s.model === 'drill_spin'));
 });

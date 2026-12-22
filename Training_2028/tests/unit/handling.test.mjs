@@ -1,47 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Bone, Quaternion, Vector3 } from '../../static/vendor/three.min.js';
 import { getTimeline, SCENARIOS } from '../../static/js/scenarios/index.js';
-import { propState, samplePose } from '../../static/js/core/poses.js';
-import { Character } from '../../static/js/render/character.js';
-import { buildHandling } from '../../static/js/render/handling.js';
-import { SceneRenderer, TOTE_POSES } from '../../static/js/render/renderer.js';
-import { buildTool } from '../../static/js/render/tools.js';
+import { stageFor } from './live-pack.mjs';
 
-// Use the actual tool models, hand solver and renderer attachments without
-// allocating textures or starting a browser for the painted inventory labels.
+// The stage that the live view and the film use, without drawing anything.
 function sampler(tl) {
-  const toolOrder = Object.keys(tl.props).filter(id => id in TOTE_POSES || id === 'tote');
-  const tools = {};
-  const document = globalThis.document;
-  try {
-    globalThis.document = { createElement: () => ({ getContext: () => ({ fillText() {}, fillRect() {} }) }) };
-    for (const id of toolOrder) tools[id] = buildTool(tl.props[id].kind);
-  } finally {
-    if (document === undefined) delete globalThis.document;
-    else globalThis.document = document;
-  }
-  const hand = () => ({ pos: new Vector3(), dir: new Vector3(), quat: new Quaternion() });
-  const actor = {
-    rootPos: new Vector3(), headPos: new Vector3(), hands: { L: hand(), R: hand() },
-    b: new Proxy({}, { get: (frames, name) => frames[name] ??= new Bone() }),
-    blob: { position: new Vector3(), material: {} },
-  };
-  const context = { tl, tools, toolOrder, characters: { [tl.primary]: actor } };
-  const stage = buildHandling(tl, tools, TOTE_POSES);
+  const stage = stageFor(tl), actor = stage.humans[tl.primary];
   return (id, t) => {
-    const sample = samplePose(tl, tl.primary, t);
-    const props = {}, handles = {};
-    for (const name of toolOrder) {
-      const state = props[name] = propState(tl, name, t);
-      if (state.mode === 'hand') handles[state.hand] = tools[name].userData.handle;
-    }
-    stage(sample, tl.primary, t);
-    Character.prototype.update.call(actor, sample, handles);
-    context.samples = { [tl.primary]: sample };
-    SceneRenderer.prototype.updateTools.call(context, t, props);
-    const mesh = tools[id];
-    return { position: mesh.position.clone(), rotation: mesh.quaternion.clone(), sample, actor };
+    const sample = stage.setTime(t)[tl.primary], node = stage.tools[id];
+    return { position: node.position.clone(), rotation: node.quaternion.clone(), sample, actor };
   };
 }
 
@@ -79,8 +46,9 @@ for (const { id } of SCENARIOS) {
       const t = pickup.t + frame / 60;
       const { rotation, position, sample, actor } = at(tool, t);
       const grip = actor.hands.R.grip;
-      assert.ok(grip && grip.center.distanceTo(sample.hands.R) < 0.0001, 'Handle missed at ' + t);
-      assert.ok(grip.end.distanceTo(grip.elbow) < 0.271, 'Forearm overstretched at ' + t);
+      // The scripted path may cut close to the chest; the arm goes round it, never far.
+      assert.ok(grip && grip.center.distanceTo(sample.hands.R) < 0.04, 'Handle missed at ' + t);
+      assert.ok(grip.end.distanceTo(grip.mid) < actor.arms[1].l2 + 0.001, 'Forearm overstretched at ' + t);
       if (last) {
         assert.ok(last.rotation.angleTo(rotation) < 0.1, 'Tool snapped at ' + t);
         assert.ok(last.position.distanceTo(position) < 0.04, 'Tool jumped at ' + t);

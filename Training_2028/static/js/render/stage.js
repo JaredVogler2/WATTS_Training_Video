@@ -24,25 +24,73 @@ export class Stage {
     // The tote moves first: anything in it uses the tote's transform from this same sample.
     this.order = Object.keys(this.tools).sort((a, b) => Number(b === 'tote') - Number(a === 'tote'));
     this.handling = buildHandling(tl, this.tools, TOTE_POSES);
+    this.changes = this.findChanges();
     this.samples = {};
   }
 
+  /**
+   * When a hand takes something from a pouch or puts it back, its grip changes over a few tenths of
+   * a second. (On and off a shelf, handling.js leads the hand along the actual handle.)
+   */
+  findChanges() {
+    const all = [], HALF = 0.24;
+    for (const [id, { keys }] of Object.entries(this.tl.props)) {
+      const { handle } = this.tools[id].userData;
+      if (!handle) continue;
+      keys.forEach((k, i) => {
+        if (k.mode !== 'hand') return;
+        const prev = keys[i - 1], next = keys[i + 1], stowed = (q) => q && (q.mode === 'pouch' || q.mode === 'hidden');
+        if (stowed(prev)) all.push({ actor: k.actor, side: k.hand, t: k.t, a: null, b: handle });
+        if (stowed(next)) all.push({ actor: k.actor, side: k.hand, t: next.t, a: handle, b: null });
+      });
+    }
+    all.sort((p, q) => p.t - q.t);
+    // One tool away and the next one out in the same reach is a single change.
+    const out = [];
+    for (const e of all) {
+      const last = out.findLast((o) => o.actor === e.actor && o.side === e.side);
+      if (last && !last.b && !e.a && e.t - last.t < 2 * HALF) { last.b = e.b; last.t = (last.t + e.t) / 2; } else out.push({ ...e });
+    }
+    return out.map((e) => ({ ...e, t0: e.t - HALF, t1: e.t + HALF }));
+  }
+
+  /** The grip change each of someone's hands is in the middle of at t, if any. */
+  changing(id, t) {
+    let out = null;
+    for (const e of this.changes) if (e.actor === id && t > e.t0 && t < e.t1) (out ??= {})[e.side] = { a: e.a, b: e.b, w: THREE.MathUtils.smootherstep(t, e.t0, e.t1) };
+    return out;
+  }
+
+  /** How much each hand has turned to hang the tote from its bar: it gets ready before the lift. */
+  bails(id, t) {
+    const out = {}, { smoothstep } = THREE.MathUtils;
+    const keys = this.tl.props.tote?.keys || [];
+    keys.forEach((k, i) => {
+      if (k.mode !== 'hand' || k.actor !== id) return;
+      const end = keys[i + 1]?.t ?? Infinity;
+      out[k.hand] = Math.max(out[k.hand] || 0, smoothstep(t, k.t - 0.4, k.t + 0.05) * (1 - smoothstep(t, end - 0.05, end + 0.4)));
+    });
+    return out;
+  }
+
   setTime(t) {
-    const held = {}, props = {}, tray = {}, bail = {};
+    const held = {}, props = {}, tray = {}, contact = {};
     for (const id of this.order) {
       const st = propState(this.tl, id, t);
       props[id] = st;
       const { handle } = this.tools[id].userData;
       if (st?.mode === 'hand' && handle) (held[st.actor] ??= {})[st.hand] = handle;
+      // A flashlight points at the work from a distance; every other hand tool has to touch it.
+      if (st?.mode === 'hand' && handle && this.tools[id].userData.kind !== 'flashlight') (contact[st.actor] ??= {})[st.hand] = true;
       if (st?.mode === 'hand' && this.tools[id].userData.kind === 'tablet') tray[st.actor] = st.hand;
-      if (st?.mode === 'hand' && id === 'tote') bail[st.actor] = st.hand;
     }
     for (const id of this.actors) {
       const s = samplePose(this.tl, id, t);
+      s.contact = contact[id];
       this.handling(s, id, t);
       this.easeLook(s, id, t);
       this.samples[id] = s;
-      this.humans[id].update(s, held[id], t, tray[id], this.holds(id, t), bail[id]);
+      this.humans[id].update(s, held[id], t, tray[id], this.holds(id, t), this.bails(id, t), this.changing(id, t));
     }
     this.placeTools(t, props);
     this.props = props;
@@ -79,6 +127,14 @@ export class Stage {
     return out;
   }
 
+  /** 0 at the moment something is picked up or put down, 1 once it has been in the hand for a fifth of a second. */
+  settled(id, t) {
+    const { keys } = this.tl.props[id];
+    let near = Infinity;
+    for (let i = 1; i < keys.length; i++) if (keys[i].mode !== keys[i - 1].mode) near = Math.min(near, Math.abs(t - keys[i].t));
+    return THREE.MathUtils.smoothstep(near, 0, 0.2);
+  }
+
   placeTools(t, props) {
     for (const id of this.order) {
       const node = this.tools[id], st = props[id];
@@ -100,6 +156,8 @@ export class Stage {
         } else {
           node.position.copy(hand.pos);
           node.quaternion.copy(hand.quat);
+          // The fist closes a few millimetres off the scripted point: ease that in, so the thing does not hop as it leaves the shelf.
+          if (!node.userData.handle) node.position.lerp(s.hands[st.hand], 1 - this.settled(id, t));
         }
       } else if (st.mode === 'in') {
         const box = this.tools[st.container];

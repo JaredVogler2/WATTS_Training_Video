@@ -54,10 +54,10 @@ export const NODES = {
   qa_desk: { x: -7.05, z: 10.4, facing: FACE.px },
   p_mid: { x: -16.2, z: 3.72 },
   work: { x: -14.6, z: 3.36, facing: FACE.nz },
-  qa_spot: { x: -14.6, z: 3.42, facing: FACE.nz },
+  qa_spot: { x: -14.6, z: 3.52, facing: FACE.nz },
   standby: { x: -12.75, z: 3.42, facing: FACE.nx },
   red_panel: { x: -14.0, z: 3.36, facing: FACE.nz },
-  orange_hold: { x: -15.4, z: 3.36, facing: FACE.nz },
+  orange_hold: { x: -15.65, z: 3.36, facing: FACE.nz },
   orange_start: { x: -2.0, z: 13.6, facing: FACE.nx },
   qa_wait: { x: -16.65, z: 3.78, facing: FACE.px },
 };

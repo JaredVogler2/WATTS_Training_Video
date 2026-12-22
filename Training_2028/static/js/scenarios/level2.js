@@ -80,7 +80,7 @@ export default {
       id: 'fasten', phase: 'Panel installation', task: 'Installing Bolt', element: 'Install 8 panel fasteners (orange holds)',
       detail: 'Eight fasteners around the panel with the power driver while orange holds the panel.',
       alt: ['Installing Hi-Lok', 'Installing Rivet', 'Torquing Fastener', 'Panel Installation'],
-      do: [act('fasten', null, { wp: WP, holes: HOLES, per: 4.5, tool: 'driver', itemLabel: 'Install fastener', minShift: -0.72, maxShift: 0.12, shot: 'panel' })],
+      do: [act('fasten', null, { wp: WP, holes: HOLES, per: 4.5, tool: 'driver', itemLabel: 'Install fastener', minShift: -0.88, maxShift: 0.12, shot: 'panel' })],
       with: [{ actor: 'orange', ...walk('orange_start'), from: 'end', offset: -1.0 }],
       say: [[33.5, 'orange', 'All yours — heading back to my job.', 3]],
     },

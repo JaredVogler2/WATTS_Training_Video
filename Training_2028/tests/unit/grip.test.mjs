@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3, Quaternion } from '../../static/vendor/three.min.js';
+import { Quaternion, Vector3 } from '../../static/vendor/three.min.js';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
-import { BODY, TOOL, propState, samplePose, skeleton } from '../../static/js/core/poses.js';
+import { TOOL, propState, samplePose } from '../../static/js/core/poses.js';
 import { WORKPIECES, fastenerOffset, holePoint } from '../../static/js/core/layout.js';
-import { solveGrip } from '../../static/js/render/character.js';
-import { handleOffset } from '../../static/js/render/tools.js';
+import { TOOL_META } from '../../static/js/render/toolmeta.js';
+import { stageFor } from './live-pack.mjs';
 
 const V = (p) => new Vector3(p.x, p.y, p.z);
 const near = (a, b) => Math.abs(a - b) < 1e-6;
@@ -34,49 +34,45 @@ for (const { id } of SCENARIOS) {
   });
 
   test(`${id} keeps each tool on one connected wrist throughout the study`, () => {
-    const tl = getTimeline(id);
-    const items = Object.entries(tl.props).map(([name, p]) => [name, handleOffset(p.kind)]);
+    const tl = getTimeline(id), stage = stageFor(tl);
+    const items = Object.entries(tl.props).map(([name, p]) => [name, TOOL_META[p.kind].handle]);
     const previous = new Map();
     let aimed = 0;
     for (let f = 0; f <= tl.duration * 30; f++) {
       const t = f / 30;
+      stage.setTime(t);
       const hands = new Set();
       for (const [name, handle] of items) {
-        const st = propState(tl, name, t);
+        const st = stage.props[name];
         if (st?.mode !== 'hand') { previous.delete(name); continue; }
-        const side = st.hand;
-        const key = st.actor + side;
-        const where = `${name}, ${key} at ${t}s`;
+        const side = st.hand, key = st.actor + side, where = `${name}, ${key} at ${t}s`;
         assert.ok(!hands.has(key), 'Two props in one hand: ' + where);
         hands.add(key);
         if (!handle) continue;
-        const s = samplePose(tl, st.actor, t);
-        const k = skeleton(s);
-        const shoulder = V(k['shoulder' + side]);
-        const forward = V(k.fwdT).projectOnPlane(V(k.spineDir)).normalize();
-        const pole = V(k.spineDir).negate().addScaledVector(forward, -0.35).addScaledVector(V(k.rightT), side === 'R' ? 0.75 : -0.75);
+        const human = stage.humans[st.actor], arm = human.arms.find((a) => a.side === side), s = stage.samples[st.actor];
+        const { grip } = human.hands[side], node = stage.tools[name];
+        assert.ok(grip, 'Nobody holds ' + where);
+        const { mid: elbow, end, along, center } = grip, forearm = end.clone().sub(elbow);
+        assert.ok(near(forearm.length(), arm.l2), 'Forearm stretched: ' + where);
+        // The person's arm really ends where the grip says it does.
+        assert.ok(human.pos[human.index.get(`wrist.${side}`)].distanceTo(end) < 1e-6, where);
+        assert.ok(forearm.angleTo(along) < 1.2, 'A wrist bends back about 70 degrees at most: ' + where);
+        assert.ok(handle.clone().applyQuaternion(node.quaternion).add(node.position).distanceTo(center) < 1e-6, 'Handle left the fist: ' + where);
+        assert.ok(near(center.distanceTo(end), Math.hypot(arm.fist.along, arm.fist.normal)), where);
         const aim = s.tool[side] ? V(s.tool[side]).normalize() : null;
-        const target = V(s.hands[side]);
-        const grip = solveGrip(shoulder, target, pole, forward, aim, handle, side, s.aimWeight?.[side]);
-        const { elbow, end, frame, rotation, center, origin } = grip;
-        const forearm = end.clone().sub(elbow);
-        const palm = new Vector3().setFromMatrixColumn(frame, 1);
-        assert.ok(near(shoulder.distanceTo(elbow), BODY.upperArm) && near(forearm.length(), BODY.elbowToWrist), where);
-        assert.ok(forearm.angleTo(palm) < 0.72, 'Bent wrist: ' + where);
-        assert.ok(near(handle.clone().applyQuaternion(rotation).add(origin).distanceTo(center), 0), where);
-        assert.ok(near(center.distanceTo(end), Math.hypot(0.065, 0.029)), where);
         if (aim && (s.aimWeight?.[side] ?? 1) === 1) {
           aimed++;
-          assert.ok(origin.distanceTo(target) < 0.0001, 'Moved off target: ' + where);
-          assert.ok(new Vector3(0, 0, 1).applyQuaternion(rotation).dot(aim) > 0.99999, where);
+          // A flashlight only points at the work, so it may give way a little to keep the arm natural.
+          const slack = tl.props[name].kind === 'flashlight' ? 0.02 : 0.0001;
+          assert.ok(node.position.distanceTo(V(s.hands[side])) < slack, 'Moved off target: ' + where);
+          assert.ok(new Vector3(0, 0, 1).applyQuaternion(node.quaternion).dot(aim) > 0.99999, where);
         }
-        const prev = previous.get(name);
-        const orientation = new Quaternion().setFromRotationMatrix(frame);
+        const prev = previous.get(name), orientation = new Quaternion().copy(human.rot[human.index.get(`wrist.${side}`)]);
         if (prev?.key === key) {
-          assert.ok(orientation.angleTo(prev.orientation) < 0.35, 'Palm flipped: ' + where);
+          assert.ok(orientation.angleTo(prev.orientation) < 0.35, `Palm turned ${orientation.angleTo(prev.orientation).toFixed(2)} rad: ` + where);
           assert.ok(prev.end.distanceTo(end) < 0.12, 'Wrist jumped: ' + where);
         }
-        previous.set(name, { key, end, orientation });
+        previous.set(name, { key, end: end.clone(), orientation });
       }
     }
     assert.ok(aimed > 100, 'Expected aimed hand tools');

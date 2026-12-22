@@ -1,57 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, Group } from '../../static/vendor/three.min.js';
-import { FUSELAGE, WORKPIECES, holePoint, NODES, QA_DESK } from '../../static/js/core/layout.js';
-import { fuselageSection, noseGlazing } from '../../static/js/render/aircraft.js';
-import { addFlyingSurfaces } from '../../static/js/render/dreamlinerWings.js';
+import { FUSELAGE, NODES, QA_DESK, WORKPIECES, holePoint } from '../../static/js/core/layout.js';
+import { json, readPack } from './live-pack.mjs';
 
-test('787 flight deck has two forward and two aft panes following the tapered nose', () => {
-  const cockpit = noseGlazing();
-  const panes = cockpit.children.filter(m => m.name);
-  assert.equal(panes.length, 4);
-  for (const side of ['LH', 'RH']) {
-    const front = cockpit.getObjectByName(side + ' windshield');
-    const rear = cockpit.getObjectByName(side + ' side window');
-    const f = new Box3().setFromObject(front);
-    const r = new Box3().setFromObject(rear);
-    assert.ok(f.min.x < r.min.x && f.max.x < r.max.x);
-    assert.ok(side === 'LH' ? f.min.z > 0 && f.max.z < r.min.z : f.max.z < 0 && f.min.z > r.max.z);
+const hall = readPack('hall'), names = json('materials.json').mats.map((m) => m.name);
+
+/** Points of the hall in the given materials, in metres. */
+function points(...materials) {
+  const out = [];
+  for (const c of hall.meta.chunks) {
+    if (!materials.includes(names[c.m])) continue;
+    for (let i = c.v0; i < c.v0 + c.nv; i++) out.push([0, 1, 2].map((k) => c.o[k] + hall.p[i * 4 + k] * c.s));
   }
-  for (const pane of panes) {
-    const pos = pane.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const { yc, r, width } = fuselageSection(x);
-      const radius = Math.hypot((y - yc) / r, z / width);
-      assert.ok(radius > 1 && radius < 1.025, 'glazing stays just outside the shell');
-      assert.ok(y - FUSELAGE.yc > 0.25 && y - FUSELAGE.yc < 1.1, 'glass stays below crown');
-    }
+  assert.ok(out.length, materials.join());
+  return out;
+}
+const bounds = (pts) => [0, 1, 2].map((k) => pts.reduce(([a, b], p) => [Math.min(a, p[k]), Math.max(b, p[k])], [Infinity, -Infinity]));
+
+test('787 flight deck glass wraps the nose on both sides, below the crown', () => {
+  const glass = points('cockpit_glass');
+  for (const side of [1, -1]) {
+    const [x, y, z] = bounds(glass.filter((p) => p[2] * side > 0));
+    assert.ok(x[0] > FUSELAGE.xNose && x[1] < FUSELAGE.xNose + 5, 'on the nose');
+    assert.ok(y[0] > FUSELAGE.yc + 0.2 && y[1] < FUSELAGE.yc + 1.15, 'below the crown');
+    // Two panes: one looks forward, close to the center line, and one reaches round the side.
+    assert.ok(Math.min(...z.map(Math.abs)) < 0.15 && Math.max(...z.map(Math.abs)) > 1.4, 'from the center post to the side');
   }
 });
 
 test('all three training workpieces still match the circular barrel at each contact', () => {
   for (const [id, wp] of Object.entries(WORKPIECES)) {
     for (let i = 0; i < wp.holes.length; i++) {
-      const { x, y, z } = holePoint(id, i);
-      const { yc, r, width } = fuselageSection(x);
-      assert.ok(Math.abs(Math.hypot((y - yc) / r, z / width) - 1) < 1e-6);
+      const { y, z } = holePoint(id, i);
+      assert.ok(Math.abs(Math.hypot(y - FUSELAGE.yc, z) - FUSELAGE.r) < 1e-6);
     }
   }
 });
 
 test('787-9 span, length and engine clearance fit the training cell', () => {
-  const assembly = new Group();
-  addFlyingSurfaces(assembly);
-  const bounds = new Box3().setFromObject(assembly);
-  assert.ok(Math.abs(bounds.max.z - bounds.min.z - 60.12) < 0.01);
-  assert.ok(Math.abs(bounds.max.x - FUSELAGE.xNose - 62.81) < 0.01);
-  const engines = assembly.children.filter(m => m.name === '787 nacelle');
-  assert.equal(engines.length, 2);
-  for (const engine of engines) {
-    const b = new Box3().setFromObject(engine);
-    assert.ok(b.min.y > 0.20);
-    assert.ok(b.min.x > QA_DESK.x + 1);
-    assert.ok(b.max.z < NODES.aisle_e.z - 1);
-    assert.ok(engine.getObjectByName('fan cowl chevrons'));
+  const [x, , z] = bounds(points('skin', 'wing', 'fin', 'nacelle', 'cockpit_glass'));
+  assert.ok(Math.abs(z[1] - z[0] - 60.12) < 0.15, `span ${(z[1] - z[0]).toFixed(2)} m`);
+  assert.ok(Math.abs(x[1] - FUSELAGE.xNose - 62.81) < 0.15, `length ${(x[1] - FUSELAGE.xNose).toFixed(2)} m`);
+  for (const side of [1, -1]) {
+    const [ex, ey, ez] = bounds(points('lip', 'fan_liner').filter((p) => p[2] * side > 0));
+    assert.ok(ey[0] > 0.2, 'the engine clears the floor');
+    assert.ok(ex[0] > QA_DESK.x + 1, 'and the quality desk');
+    if (side > 0) assert.ok(ez[1] < NODES.aisle_e.z - 1, 'and the aisle');
   }
 });

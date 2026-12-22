@@ -7,6 +7,7 @@ import * as THREE from '../../vendor/three.min.js';
 import { Director } from './camera.js';
 import { Stage } from './stage.js';
 import { WorkState, ROW } from './workstate.js';
+import { SIGNATURE, SIGNATURE_AT, drawSignature } from './signature.js';
 import { KioskScreen, QAScreen, TabletScreen } from './screens.js';
 import { COMMON, VS, FS, FS_GLASS, FS_LIVE } from './glsl.js';
 import { CrewMember } from './crew.js';
@@ -55,7 +56,7 @@ export class SceneRenderer {
     this.textures = new Textures(this.renderer, mats.tex, this.quality);
     this.shared(env, floor, ids);
     this.jobs = [];
-    this.buildHall(hall, false); this.buildHall(part, true);
+    this.buildHall(hall, false); this.buildHall(part, true); this.buildSignature(hall);
     this.buildCrew(ids, people); this.buildProps(props); this.buildPost(props);
     await Promise.all(this.jobs);
     if (this.gone) return;
@@ -89,7 +90,8 @@ export class SceneRenderer {
 
   /** A material from its film record. where: HALL, PERSON or PROP. */
   material(i, where, env, extra = {}, defs = {}) {
-    const a = this.mats[i], r = a.r, kind = extra.kind ?? r[8], U = this.u, { key: _, ...e } = env;
+    const a = this.mats[i], r = a.r, kind = extra.kind ?? r[8], U = this.u, e = { ...env };
+    delete e.key;
     const defines = { [where]: 1, CAPS: where === 'HALL' ? this.bodies * LIMB_COUNT : 0, BODIES: this.bodies, ...defs }, blend = kind === KIND.DECAL || (kind === KIND.HAIR && where === 'PERSON') || kind === KIND.GLASS;
     if (!blend && this.q.samples) defines.SQUASH = 1;
     const u = { ...e, ...extra.uniforms, haze: U.haze, beamP: U.beamP, beamD: U.beamD, col: val(new V3(r[0], r[1], r[2])), tint2: val(new V3(r[24], r[25], r[26])), rough: val(r[3]), metal: val(r[4]), clearc: val(r[5]), spec: val(r[6]), emit: val(r[7]), mscale: val(r[15]), tscale: val(r[16]), tvar: val(r[17]), wear: val(r[20]), sheen: val(r[21]), mstr: val(r[22]), nstr: val(r[23]), nhk: val(0), stitched: val(r[27]) };
@@ -110,7 +112,7 @@ export class SceneRenderer {
       if (!name) return; defines[def] = 1; u[`t${slot}`] = val(null);
       this.jobs.push(this.textures.load(name).then((t) => { u[`t${slot}`].value = t; if (slot === 'Base' && t.userData.linear) { m.defines.BASE_ENC = 1; m.needsUpdate = true; } }));
     };
-    if (kind === KIND.LIVE) u.tBase = extra.screen; else tex('Base', a.base, 'BASE');
+    if (kind === KIND.LIVE) u.tBase = extra.screen; else if (extra.map) { defines.BASE = defines.BASE_ENC = 1; u.tBase = val(extra.map); } else tex('Base', a.base, 'BASE');
     if (fs === FS) { tex('Tile', a.tile, 'TILE'); if (a.name === 'grating') tex('Macro', 'metal_d', 'MACRO'); if (a.nh) { tex('NH', a.nh[0], 'NH'); u.nhk.value = a.nh[1]; } tex('Trough', a.trough, 'TROUGH'); tex('Nor', a.nor, 'NOR'); tex('Micro', a.micro, 'MICRO'); }
     this.disposers.push(m);
     return m;
@@ -137,10 +139,33 @@ export class SceneRenderer {
     }
   }
 
+  /** The pen signature on the back of the crib, lit like the panel it is written on. */
+  buildSignature(pk) {
+    const { x, y, z, w, h } = SIGNATURE_AT, corners = [[0, 0], [1, 0], [1, 1], [0, 1]], light = [];
+    for (const [u, v] of corners) {
+      const cy = y + (v - 0.5) * h, cz = z + (u - 0.5) * w; let best = 0, near = Infinity;
+      for (const c of pk.meta.chunks) for (let i = c.v0; i < c.v0 + c.nv; i++) {
+        const px = c.o[0] + pk.p[i * 4] * c.s; if (px > x + 0.01 || px < x - 0.01) continue;
+        const d = Math.hypot(c.o[1] + pk.p[i * 4 + 1] * c.s - cy, c.o[2] + pk.p[i * 4 + 2] * c.s - cz); if (d < near) { near = d; best = i; }
+      }
+      light.push(...pk.e.slice(best * 4, best * 4 + 4));
+    }
+    const t = new THREE.CanvasTexture(drawSignature()); t.name = SIGNATURE; t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8;
+    const m = this.material(this.mats.findIndex((a) => a.name === 'panel_text'), 'HALL', this.envFor(new V3(x - 0.5, y, z)), { map: t }), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners.flatMap(([u, v]) => [x, y + (v - 0.5) * h, z + (u - 0.5) * w])), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(corners.flat()), 2));
+    // −X in the octahedral code the shader reads.
+    g.setAttribute('aOct', new THREE.BufferAttribute(new Int16Array([-32767, 0, -32767, 0, -32767, 0, -32767, 0]), 2, true));
+    g.setAttribute('aE', new THREE.BufferAttribute(new Uint16Array(light), 4, true)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.signature = new THREE.Mesh(g, m); this.signature.name = SIGNATURE; this.signature.matrixAutoUpdate = false; this.signature.renderOrder = 2;
+    this.scene.add(this.signature); this.disposers.push(g, t);
+  }
+
   buildCrew(ids, packs) {
     const kinds = this.mats.map((m) => m.r[8]), ms = this.q.samples > 0; this.crew = {};
     ids.forEach((id, k) => {
-      const env = this.envFor(new V3(-14, 2, 5)), { key: _, ...e } = env;
+      const env = this.envFor(new V3(-14, 2, 5)), e = { ...env };
+      delete e.key;
       const c = this.crew[id] = new CrewMember(this.renderer, id, packs[k], this.level, { dirs: this.q.dirs, kinds, hair: { step: this.q.hair, env: e, haze: this.u.haze, squash: ms } });
       c.env = e; const list = [];
       for (const d of c.meta.draws) list.push(this.material(d.m, 'PERSON', env, { uniforms: c.uniforms }));

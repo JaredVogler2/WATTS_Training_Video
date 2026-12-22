@@ -129,6 +129,7 @@ function buildTimeline(scn, times) {
   const end = tl.duration + tl.postroll + 30;
   for (const id of Object.keys(tl.actors)) pushIdle(ctx, id, end);
   for (const p of Object.values(tl.props)) p.keys.sort((a, b) => a.t - b.t);
+  for (const a of Object.values(tl.actors)) unhurry(a.segs);
   for (const a of Object.values(tl.actors)) a.segs.forEach((s) => { if (s.kind === 'walk') s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); else if (!s.hold) s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); });
   tl.shots.sort((a, b) => a.t - b.t);
   if (!tl.shots.length || tl.shots[0].t > -tl.preroll) tl.shots.unshift({ t: -tl.preroll - 1, shot: 'overview' });
@@ -179,6 +180,20 @@ function pushIdle(ctx, actorId, until) {
   const idle = a.idle === 'desk' && a.node !== 'qa_desk' ? 'stand' : a.idle || 'stand';
   a.segs.push({ kind: 'pose', pose: idle, t0: a.cursor, t1: until, x: n.x, z: n.z, yaw: a.yaw, params: { dur: until - a.cursor }, actor: a.id, seed: a.segs.length, blend: last ? true : false });
   a.cursor = until;
+}
+
+/**
+ * The study gives a short hop across the platform one second. Whoever makes it sets off a little
+ * before the element starts, or is still settling just after it ends, if he is only standing there.
+ */
+function unhurry(segs) {
+  segs.forEach((s, i) => {
+    if (s.kind !== 'walk' || s.t1 - s.t0 > 1.5) return;
+    const prev = segs[i - 1], next = segs[i + 1], idle = (o) => o?.pose === 'stand' && o.t1 - o.t0 > 4;
+    s.at = s.t0;
+    if (idle(prev)) { s.t0 -= 1.1; prev.t1 = s.t0; prev.params.dur = prev.t1 - prev.t0; }
+    if (idle(next)) { s.t1 += 1.3; next.t0 = s.t1; next.params.dur = next.t1 - next.t0; }
+  });
 }
 
 /** Time of an anchor: { step (id) | current step, edge 'start'|'end', offset }. */
@@ -573,8 +588,6 @@ function workRun(ctx, { start, p, seg, actorId }, kind) {
   const stow = kind === 'fasten' || kind === 'seal' || (kind === 'rework' && p.tool === 'wrench');
   if (stow && (p.tool || p.swapTo)) ctx.prop(p.tool || p.swapTo, start + dur, { mode: 'pouch', actor: actorId });
   if (seg.params.items.length && p.tail && p.tailLabel) ctx.sub(p.tailLabel, start + dur - tail, start + dur);
-  seg.params.startShift = p.startShift;
-  seg.params.endShift = p.endShift;
   seg.params.reach = p.reach;
   seg.params.minShift = p.minShift;
   seg.params.maxShift = p.maxShift;
