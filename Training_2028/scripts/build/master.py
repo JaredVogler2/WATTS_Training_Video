@@ -1,0 +1,46 @@
+"""Render the films shot by shot, then encode them.
+
+    python master.py /opt/work render [level-1 …] [w=1600 h=900 spp=8 only=3,4]   → master/<level>/<shot>.mkv
+    python master.py /opt/work encode <outDir> [level-1 …] [mb=90]                → <outDir>/<level>.mp4 and .json
+
+A shot that is already on disk is left alone, so the job can be stopped and started again.
+The shading cache starts afresh on a cut, never inside a shot, so a restart leaves no seam.
+"""
+import json, os, shutil, subprocess, sys, time
+FPS = 24
+def shots(work, level):
+    L = [x.split() for x in open(f'{work}/film/{level}.cams')]; cuts = [i for i, x in enumerate(L) if x[10] == '1'] + [len(L)]
+    return [(a, b, L[a][0]) for a, b in zip(cuts, cuts[1:])]
+def frames(path):
+    r = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', path], capture_output=True, text=True); return int(r.stdout.strip().strip(',') or 0) if r.returncode == 0 else 0
+def render(work, levels, o):
+    w, h = int(o.get('w', 1600)), int(o.get('h', 900)); only = {int(x) for x in o['only'].split(',')} if 'only' in o else None
+    for level in levels:
+        D = f'{work}/master/{level}'; os.makedirs(D, exist_ok=True)
+        for i, (a, b, plate) in enumerate(shots(work, level)):
+            if only and i not in only: continue
+            out = f'{D}/{i:02d}.mkv'
+            if os.path.exists(out) and frames(out) == b - a: continue
+            if not os.path.exists(f'{work}/plates/{plate}.bin'): print('SKIP', level, i, plate, 'no plate', flush=True); continue
+            t = time.time(); part = out + '.part.mkv'
+            film = subprocess.Popen([f'{work}/film/film', work, level, f'cams={work}/film/{level}.cams', f'f0={a}', f'f1={b}', 'pipe=1', f'w={w}', f'h={h}', f"spp={o.get('spp', 8)}", 'ev=.6'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            enc = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', str(FPS), '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '7', '-pix_fmt', 'yuv444p',
+                '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', part], stdin=film.stdout)
+            film.stdout.close(); n = frames(part)
+            if film.wait() or enc.returncode or n != b - a: print('FAILED', level, i, plate, f'{n} of {b - a} frames', flush=True); continue
+            os.replace(part, out); print('SHOT', level, i, plate, b - a, 'frames', f'{(time.time() - t) / (b - a):.2f} s each', f'{os.path.getsize(out) / 1e6:.0f} MB', flush=True)
+    print('RENDER PASS DONE', flush=True)
+def encode(work, out, levels, o):
+    os.makedirs(out, exist_ok=True)
+    for level in levels:
+        S = shots(work, level); n = S[-1][1]; T = f'{work}/master/{level}'; lst = f'{T}/list.txt'
+        for i, (a, b, _) in enumerate(S): assert frames(f'{T}/{i:02d}.mkv') == b - a, (level, i)
+        open(lst, 'w').write(''.join(f"file '{T}/{i:02d}.mkv'\n" for i in range(len(S)))); rate = int(float(o.get('mb', 90)) * 8e6 / (n / FPS) * .985)
+        base = ['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-an', '-c:v', 'libx264', '-preset', 'veryslow', '-b:v', str(rate), '-maxrate', str(rate * 3), '-bufsize', str(rate * 6), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '48', '-keyint_min', '12',
+            '-x264-params', 'aq-mode=3:aq-strength=0.9:psy-rd=0.9,0.1:deblock=-1,-1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-passlogfile', f'{T}/pass']
+        subprocess.run([*base, '-pass', '1', '-f', 'null', '/dev/null'], check=True); subprocess.run([*base, '-pass', '2', '-movflags', '+faststart', f'{out}/{level}.mp4'], check=True)
+        assert frames(f'{out}/{level}.mp4') == n; shutil.copy(f'{work}/film/{level}.json', f'{out}/{level}.json'); print('FILM', level, n, 'frames', f"{os.path.getsize(f'{out}/{level}.mp4') / 1e6:.1f} MB", flush=True)
+if __name__ == '__main__':
+    work, cmd, *rest = sys.argv[1:]; o = dict(x.split('=', 1) for x in rest if '=' in x); A = [x for x in rest if '=' not in x]
+    if cmd == 'render': render(work, A or ['level-1', 'level-2', 'level-3'], o)
+    else: encode(work, A[0], A[1:] or ['level-1', 'level-2', 'level-3'], o)

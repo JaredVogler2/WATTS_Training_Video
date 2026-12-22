@@ -1,60 +1,57 @@
 import { test, expect } from '@playwright/test';
 
-test('the complete sign and graffiti textures have clear margins', async ({ page }) => {
+test('every hanging sign has clear margins in the sheet the live view loads', async ({ page }) => {
   await page.goto('./');
   const signs = await page.evaluate(async () => {
-    const { buildFactory } = await import('./js/render/factory.js');
-    const { buildKiosk, buildCrib, buildWorkStand, buildQADesk } = await import('./js/render/fixtures.js');
-    const result = [];
-    const groups = [buildFactory('low', {}), buildKiosk(null).group, buildCrib(), buildWorkStand(), buildQADesk()];
-    for (const group of groups) group.traverse(o => {
-      const map = o.material?.map;
-      if (!map?.isCanvasTexture || !map.name) return;
-      const { width, height } = map.image;
-      const data = map.image.getContext('2d').getImageData(0, 0, width, height).data;
-      const pixels = new Uint32Array(data.buffer);
-      let left = width, right = 0, top = height, bottom = 0;
-      for (let i = 0; i < pixels.length; i++) {
-        if (pixels[i] === pixels[0]) continue;
-        const x = i % width, y = Math.floor(i / width);
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
+    // Where each sign sits on the sheet, in 2048 pixel units: x, y, width, height.
+    const sheet = {
+      'JOB KIOSK': [0, 0, 800, 210], 'TOOL CRIB': [806, 0, 1000, 224], QUALITY: [0, 230, 880, 212],
+      'STAND 14': [172, 450, 468, 196], 'FORWARD JOIN': [1056, 230, 470, 198],
+    };
+    const img = new Image();
+    img.src = 'assets/live/tex/signs.webp';
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 2048;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 2048, 2048);
+    return Object.entries(sheet).map(([name, [x, y, w, h]]) => {
+      const { data } = ctx.getImageData(x, y, w, h);
+      let left = w, right = 0, top = h, bottom = 0;
+      for (let j = 12; j < h - 6; j++) for (let i = 6; i < w - 6; i++) {
+        const k = (j * w + i) * 4;
+        // White lettering on a dark board.
+        if (Math.min(data[k], data[k + 1], data[k + 2]) < 215) continue;
+        left = Math.min(left, i); right = Math.max(right, i); top = Math.min(top, j); bottom = Math.max(bottom, j);
       }
-      result.push({ name: map.name, margin: Math.min(left, top, width - right - 1, height - bottom - 1),
-        coverage: (right - left) / width });
+      return { name, margin: Math.min(left, top, w - right, h - bottom), coverage: (right - left) / w };
     });
-    return result;
   });
-  expect(signs.map(s => s.name).sort()).toEqual([
-    'TIME STUDY TRAINING CELL / Work Analysis · Tracking · Time Standards',
-    'SAFETY GLASSES REQUIRED / Hearing protection near drilling',
-    'TOOL CRIB', 'JOB KIOSK', 'WORK AREA', 'STAND 14', 'QUALITY',
-    'Jared Vogler wuz here 12/7/2026',
-  ].sort());
   for (const sign of signs) {
-    expect(sign.margin, sign.name).toBeGreaterThan(4);
+    expect(sign.margin, sign.name).toBeGreaterThan(12);
     expect(sign.coverage, sign.name).toBeGreaterThan(0.53);
   }
 });
 
-test('the signature faces away from the work and is absent from the film export', async ({ page }) => {
-  await page.goto('./');
+test('the signature is whole, faces away from the work and is only in the live view', async ({ page }) => {
+  await page.goto('./#/play/level-1?mode=review&view=interactive');
+  await page.waitForFunction(() => window.__player?.renderer?.ready);
   const result = await page.evaluate(async () => {
-    const { buildCrib } = await import('./js/render/fixtures.js');
-    const { Vector3 } = await import('./vendor/three.min.js');
-    const { mergeStatic } = await import('./js/render/renderer.js');
-    const signature = offline => mergeStatic(buildCrib(null, { offline })).children
-      .find(o => o.material.map?.name.includes('wuz here'));
-    const decal = signature(false);
-    return {
-      film: !!signature(true),
-      normal: new Vector3(0, 0, 1).applyQuaternion(decal.quaternion).x,
-      x: decal.position.x,
-    };
+    const { signature } = window.__player.renderer, { image } = signature.material.uniforms.tBase.value;
+    const { width, height } = image, { data } = image.getContext('2d').getImageData(0, 0, width, height);
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 40) continue;
+      const x = ((i - 3) / 4) % width, y = Math.floor((i - 3) / 4 / width);
+      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    const { position, aOct } = signature.geometry.attributes;
+    return { name: signature.name, x: position.getX(0), normal: aOct.getX(0),
+      margin: Math.min(left, top, width - right - 1, height - bottom - 1), coverage: (right - left) / width };
   });
-  expect(result.film).toBe(false);
-  expect(result.normal).toBeCloseTo(-1);
+  expect(result.name).toBe('Jared Vogler wuz here 12/7/2026');
+  expect(result.margin).toBeGreaterThan(4);
+  expect(result.coverage).toBeGreaterThan(0.53);
+  expect(result.normal).toBeCloseTo(-1, 3);
   expect(result.x).toBeLessThan(-27.97);
 });

@@ -30,7 +30,7 @@ export const BODY = {
 };
 
 const BLEND = 0.4; // seconds to blend from the previous segment's final pose
-// Grip-to-tip lengths of the (1.25× oversize) tool meshes in render/tools.js.
+// Grip-to-tip lengths of the tools as modelled (scripts/build/props.py).
 const TOOL = { drill: 0.3, wrench: 0.15, sealgun: 0.37, flashlight: 0.4, driver: 0.27, cutter: 0.2 };
 
 // ── Skeleton forward kinematics (shared with the renderer) ───────────────────

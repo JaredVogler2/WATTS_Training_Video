@@ -1,67 +1,42 @@
 WATTS TRAINING 2028 GRAPHICS ASSETS
 
-MICROSOFT ROCKETBOX (MIT)
+The hall, the 787-9, the work stand, the stations, every tool, the clothing and everything the
+workers wear were modelled for this project by the scripts in scripts/build. The painted surfaces,
+signs, labels, screens and the metal, paint, concrete, rubber and plastic grain are drawn there too.
+No photographs of real people, products or facilities are included.
 
-The three aircraft shop avatars are adapted from the Microsoft Rocketbox library.
-The project resizes and recolors their textures, adds QA lettering, and drives the
-exported meshes and rigs with its own training poses. The 2028 models omit
-the construction tools and holsters from the red and orange mechanics’ belts.
+The following public domain material is built into the files in static/assets/live and the films
+in static/film. No attribution is required. It is credited here with thanks.
 
-actors/red.glb: Construction_Male_06
-actors/orange.glb: Construction_Male_03
-actors/qa.glb: Construction_Female_01
-https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Professions
+MAKEHUMAN AND MPFB (CC0 1.0)
 
-MIT License
+The three people are fictional. Their bodies start from the MakeHuman base mesh and its shape
+targets. Skin texture, eyebrows, eyelashes, eyes and hair come from the MakeHuman asset packs,
+reduced and recolored for this project.
 
-Copyright (c) 2020 Microsoft
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+makehuman_system_assets: middleage_caucasian_male, short02, eyebrow001, eyebrow006, eyebrow010,
+  eyelashes01, eyelashes04, brown_eye, brownlight_eye, green_eye
+skins01: onlytheghosts_middle_aged_eurasian_female
+skins02: mindfront_skin_male_african_middleage
+hair01: rehmanpolanski_hair_bun_brown
+https://static.makehumancommunity.org/assets/assetpacks.html
 
 POLY HAVEN (CC0 1.0)
 
-Color, surface, and reflection maps are resized for browser use. The cabinet
-and cart geometry are simplified and fitted to the scenario's fixture bounds.
+Weave and leather relief in the clothing, reduced for browser use.
 
-hangar/concrete-*.webp: Hangar Concrete Floor by Dimitrios Savva
-https://polyhaven.com/a/hangar_concrete_floor
+Cotton Jersey, Denim Fabric 03, Stretch Poplin, Waffle Pique Cotton by colormass and Rico Cilliers
+Denim Fabric, Brown Leather by Rob Tuytel
+https://polyhaven.com/textures
 
-hangar/wall-*.webp: Corrugated Iron 02 by Sergej Majboroda and Jenelle van Heerden
-https://polyhaven.com/a/corrugated_iron_02
-
-hangar/workshop-light.hdr: Aircraft Workshop 01 by Oliksiy Yakovlyev
-https://polyhaven.com/a/aircraft_workshop_01
-
-fixtures/crib-cabinet.glb: Metal Tool Chest by John Hutcheson and Yann Kervran
-https://polyhaven.com/a/metal_tool_chest
-
-fixtures/bench-cart.glb: Tool Cart by Savva Zakharov
-https://polyhaven.com/a/tool_cart
-
-https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
 
-GENERATED IN THIS PROJECT
+LETTERING
 
-hangar/slab-visibility.webp is a grayscale lighting map of the training cell.
-scripts/bake-floor.mjs generates it from the aircraft, stations and CC0 fixture models above.
+Signs, labels and screens are pictures of text set in Inter, Liberation Sans, Liberation Mono and
+DejaVu Sans. No font files are included.
 
-tools/air-drill.glb is the original AT1402 pneumatic drill authored for this
-project in Blender. The housing and rotating spindle have separate nodes and
-share one material with baked surface textures and vertex shading.
+TRADEMARKS
+
+Boeing and 787 are trademarks of The Boeing Company. This is an independent visual model for
+time-study practice. It is not a Boeing product and is not endorsed by Boeing.

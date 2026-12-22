@@ -1,0 +1,41 @@
+# How the pictures are built
+
+The app needs none of this. It ships finished films and finished 3D files. Read this only to
+change the hall, the people, the motion or the cameras.
+
+Everything is worked out from the same source as the answer key: `static/js/scenarios` gives the
+steps, `static/js/core` the timing and the poses, `static/js/render/human.js` the bodies. The build
+reads those modules, so the films, the live 3D view and the key cannot disagree.
+
+| Stage | Scripts | Result |
+|---|---|---|
+| People | `people.py` (Blender + MPFB), `extract.py`, `hair.py`, `scalp.py`, `wear.py` | bodies, hair, boots, gloves, caps |
+| Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave and seams |
+| Hall and aircraft | `set.py`, `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
+| Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
+| Cloth | `sim_prep.py`, `drape.cpp` | the clothes, simulated through each whole film |
+| Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
+| Backgrounds | `plates.py`, `scene.py` (Blender Cycles) | one path traced picture of the empty hall per tripod |
+| Cameras | `shots.py` | which tripod looks at what, when. Also the name tag tracks |
+| Films | `master.py`, `look.py` | the shots, the color grade, the H.264 files |
+| Live view | `cloth_basis.py`, `web.py`, `raster.py` | `static/assets/live`: meshes, baked light, compressed cloth motion |
+| Checks | `pops.py`, `floating.py`, `sim_view.py` | sudden cloth movement, parts that touch nothing |
+
+Order after a change of motion:
+
+```sh
+W=/path/to/work; B=scripts/build
+sh $B/simall.sh                                  # joints, then cloth. About 25 minutes on 4 cores
+for l in 1 2 3; do node $B/propdump.mjs $W/people $W/take level-$l 24; done
+python $B/shots.py $W plan                       # cameras, tag tracks, list of backgrounds
+python $B/master.py $W render                    # can be stopped and started again, shot by shot
+python $B/master.py $W encode static/film
+python $B/web.py …                               # see the top of the file for its parts
+```
+
+A change to the hall, its paint or its lights also needs the backgrounds (`plates.py`) and the
+baked light (delete `$W/film/light-*.bin`; the renderer makes them again).
+
+The scripts expect Blender 5.2 with the MPFB extension and its CC0 asset packs, Embree 4, FFmpeg,
+Node 22 and Python with NumPy, SciPy, OpenCV and Pillow. Paths inside `simall.sh` and `dress.sh`
+name the working folder.

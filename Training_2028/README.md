@@ -6,12 +6,12 @@ Cinematic is an H.264 movie with live browser overlays. The other views render
 with WebGL 2 on demand. A paused switch preserves the selected study second.
 Changing renderers takes time, so switch before START or during review.
 
-All three movies ship locally. No Blender installation, GPU server, video CDN
-or browser extension is required for film playback. The current 960 × 540,
-15 fps movies use an offline OpenGL render of the 787-9 scene. Only Level 1
-at 1:31.3–1:36.3 uses a Blender Cycles insert. See the
-[offline build instructions and visual limits](scripts/film/README.md).
-See [test results and release checks](VALIDATION.md).
+All three movies ship locally. No GPU server, video CDN, plugin or browser extension is needed,
+on Posit Connect or in the classroom. The films are 1600 × 900 at 24 frames per second. People and
+tools are ray traced over path traced pictures of the hall. The live views draw the same hall,
+people and tools in the browser with WebGL 2.
+See [how the pictures are built](scripts/build/README.md) and
+[test results and release checks](VALIDATION.md).
 
 ## Inspect the Boeing 787-9
 
@@ -24,8 +24,7 @@ the work. Paused study time stays fixed while you inspect the aircraft.
 The model uses the 787-9 outline and dimensions in
 [Boeing’s airport planning guide, section 2.2.2](https://www.boeing.com/content/dam/boeing/v2/airports/acaps/787_ACAP_Rev_Q.pdf#page=22).
 The two windshields and two side windows follow the tapered shell. The
-composite barrels have a smooth painted finish. Both mechanics have empty
-belt pouches until the scenario assigns tools.
+fuselage wears its clean white paint, before any airline livery.
 
 This is a visual model for time-study practice. The work area uses a circular
 2.9 m radius to preserve the existing hand and fastener contact locations.
@@ -83,8 +82,7 @@ are for the built-in mapping; splitting or merging elements in the configuration
 
 ## Hangar signs
 
-The training cell and safety signs sit in clear bays between the wall columns.
-Each line is measured in the browser with the available font. The tool crib
+The bay signs hang over the aisle and each station carries its own board. The tool crib
 shot includes the full header and shadow board. Zoom in with the free camera
 to read smaller or more distant signs.
 
@@ -277,8 +275,8 @@ python -m http.server 8000 --directory static
 
 ## How the graphics are made
 
-The interactive renderer uses Three.js. The scenario clock and answer-key data drive a separate renderer, which
-combines real surface textures and textured models with geometry fitted to the training cell.
+The scenario clock and the answer-key data drive every picture. The films and the live view read
+the same poses, tool positions and screens, and both use the same models, light and color grade.
 
 - `static/js/core/` — pure, testable logic: WATTS task catalog, factory layout and walk graph,
   the **scenario compiler** (`timeline.js`) that turns a script of elements into timed actor
@@ -286,9 +284,11 @@ combines real surface textures and textured models with geometry fitted to the t
   **configuration** layer (`config.js`, `mapping.js`) that turns the script's key into the key in
   use; **pose sampling** (`poses.js`, walk cycles with planted feet, reach/drill/fasten/inspect
   poses); grading.
-- `static/js/render/` — the hangar, a procedural 787-9 on cradles, work stand and
-  stairs, kiosk and QA screens (canvas textures), tool crib with shadow board, tool cart, tools,
-  teammates, workpiece (holes, Hi-Loks, sealant, QA tags), floor decals and the camera director.
+- `static/js/render/` — the live view: the hall with its baked light (`scene3d.js`, `glsl.js`),
+  the people (`human.js` solves each skeleton, `crew.js` bends skin and cloth on the graphics
+  card), the tools and fasteners (`stage.js`, `workstate.js`) and the camera
+  director (`camera.js`).
+- `static/assets/live/` — the finished 3D files, made by `scripts/build/`.
 - `static/js/ui/` — library, player, answer key, configuration panel, charts, sound, minimap.
 
 The walking planner (`static/js/core/gait.js`) places steps along each timed route and
@@ -303,21 +303,19 @@ and rewind always show exactly the same picture for a given time — and the ans
 from the same data that drives the animation, so they can never drift apart.
 
 Each tool has a grip point on its handle. While the mechanic works, the sampler aims the tip
-at the current fastener, then solves the arm from the shoulder to the wrist. The glove and
-tool use the same wrist pose. While the mechanic walks or turns, the tool follows the palm.
+at the current fastener, then solves the arm from the shoulder to the wrist. The fingers close on
+the handle of that tool. While the mechanic walks or turns, the tool follows the palm.
 The hand approaches a tool at its actual resting angle on the shelf, cart or inside the tote.
-During a drill motor test, the support hand moves back from the chuck onto the housing. The
-browser tests check the posed glove against the rotating chuck and check the wrist and elbow
-after jumping between elements. The same study clock drives blinks, eye direction, the
-inspector's flashlight and the tool motors.
+The unit tests check every pick-up, contact and hand-off after jumping between elements. The same
+study clock drives blinks, eye direction, the inspector's flashlight and the tool motors.
 
 [View the motor check, drilling, Hi-Lok wrench and sealant gun grips up close](docs/screenshots/tool-grips.jpg).
 
-Skylight patterns stay fixed to the hangar. The floor uses a local shadow map baked from the
-aircraft and fixtures. Moving shadows under boots and on the fuselage, including the QA
-flashlight spot, update with the study clock. A subtle texture adds relief to the painted
-composite surface. Local models, materials and an aircraft workshop panorama
-supply the rest of the scene. See the [asset credits](static/assets/LICENSES.txt).
+The clothes were simulated through each whole scenario. The live view plays that simulation back
+in compressed form, so folds move with the body and any second of the study can be shown at once.
+Daylight and lamps are baked into the hall. The people, the tools and their shadows are lit as
+they move. All models and textures are original or in the public domain. See the
+[asset credits](static/assets/LICENSES.txt).
 
 ### Laptop graphics settings for WebGL views
 
@@ -326,19 +324,14 @@ Below 22 frames per second, it first reduces the render dimensions on larger dis
 It switches to Low if playback stays slow or the drawing buffer is already small. This leaves
 the study clock and the resolution of the on-screen text alone.
 
-| Setting | Maximum 3D pixels | Dynamic shadow map |
-|---|---:|---:|
-| Low | 655,360 | Off |
-| Medium | 2,073,600 | 2,048 × 2,048 |
-| High | 3,686,400 | 3,072 × 3,072 |
+| Setting | Maximum 3D pixels | Edges | Floor reflections | Soft light rays per point |
+|---|---:|---:|---:|---:|
+| Low | 655,360 | plain | off | none |
+| Medium | 2,073,600 | 4× smoothed | half size | 12 |
+| High | 3,686,400 | 4× smoothed | half size | 20 |
 
-All settings retain textured characters, baked floor shading and hand contact shadows.
-Medium and High add normal maps and clear coat. Levels 1 and 3 also load the detailed Blender
-drill from `static/assets/tools/air-drill.glb` on those settings. Low and the asset fallback use
-a lightweight drill with the same grip, tip length and motor timing. Changing quality preserves
-the study time, camera position and selected person.
-
-Run `node scripts/perf.mjs` with the local
+A paused picture keeps sharpening for a few frames. Changing quality preserves the study time,
+camera position and selected person. Run `node scripts/perf.mjs` with the local
 server running to compare frame costs in software WebGL. Use a physical laptop with hardware
 acceleration to measure real playback speed.
 
@@ -374,7 +367,6 @@ python -m unittest discover -s tests/python    # Flask: static serving, configur
 PYTHON=python3 npm run test:e2e                # Playwright against app.py (needs Flask)
 npm run vendor          # rebuild static/vendor/three.min.js after using a new THREE.* name
 node scripts/preload.mjs                       # refresh index.html's modulepreload list
-node scripts/bake-floor.mjs   # after moving a fixed station or aircraft (server on port 5050)
 node scripts/thumbs.mjs && node scripts/docs-shots.mjs --graphics   # library and player images
 node scripts/perf.mjs   # load time, draw calls, triangles, frame cost
 ```

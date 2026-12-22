@@ -253,7 +253,7 @@ export function renderPlayer(root, tl, opts = {}) {
         clearTimeout(timer);
         clock.attach(video);
       } else {
-        const SceneRenderer = Renderer || (await import('../render/renderer.js')).SceneRenderer;
+        const SceneRenderer = Renderer || (await import('../render/scene3d.js')).SceneRenderer;
         if (stale()) return;
         const fresh = h('canvas', { 'aria-label': '3D animation: ' + tl.title });
         canvasEl.replaceWith(fresh);
@@ -456,7 +456,6 @@ export function renderPlayer(root, tl, opts = {}) {
       }
     }
     if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
-    if (!r.video) r.closeView = view === 'close';
     r.setTime(t);
     if (!r.video) {
       if (view === 'overview') {

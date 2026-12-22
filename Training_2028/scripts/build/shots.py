@@ -12,6 +12,8 @@ W, H, FPS, PRE = 1920, 1080, 24, 6
 CAM = dict(
     wide=(-8.4, 3.5, 15.9), nose=(-26.6, 2.3, 13.2), aisle=(-15.4, 1.52, 11.7), walk=(-17.3, 1.55, 12.6), kiosk=(-20.35, 1.92, 11.15), kioskf=(-23.25, 1.68, 10.75), over=(-14.95, 3.95, 3.75), side=(-13.55, 3.3, 3.45), sidel=(-15.75, 3.5, 3.55), crib=(-24.5, 1.78, 9.7), cribf=(-25.5, 1.62, 8.0), bench=(-15.2, 1.85, 8.9), benchw=(-15.2, 1.85, 8.9), benchf=(-19.5, 1.7, 5.75),
     standw=(-9.3, 1.55, 9.9), stand=(-11.35, 2.75, 7.5), face=(-17.35, 3.12, 3.35), faceb=(-12.15, 3.10, 3.25), desk=(-8.75, 1.86, 12.0), deskf=(-5.35, 1.64, 12.65))
+# Stops of extra exposure for the shadier corners, held for the whole shot as a camera operator would.
+EV = dict(cribf=.7, crib=.3, desk=.3)
 WORK = (-14.6, 2.84, 2.75)
 F = lambda who, dy=-.35, dx=0: ('follow', who, dy, dx)
 SHOTS = {
@@ -65,8 +67,16 @@ def plan(work, levels):
     os.makedirs(f'{work}/plates', exist_ok=True); json.dump(P + Q, open(f'{work}/plates/plan.json', 'w')); have = {q['name'] for q in Q}
     for l, R in Rs.items():
         prev = -1; out = []
-        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} 0 5 {int(r[0] != prev)}'); prev = r[0]
-        open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n')
+        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} 0 5 {int(r[0] != prev)} {EV.get(r[1], 0)}'); prev = r[0]
+        open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
+def tags(work, level, L, R):
+    """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
+    rows = []
+    for j, r in enumerate(R):
+        f = unit(r[3] - r[2]); x = unit(np.cross(f, [0, 1.0, 0])); y = np.cross(x, f); th = np.tan(np.radians(r[4]) / 2); d = L.head[j + PRE * FPS] + [0, .3, 0] - r[2]; z = d @ f; ok = z > .05
+        z = np.maximum(z, .05); px, py = d @ x / (z * th * W / H), d @ y / (z * th)
+        rows.append([int(v) for a, b, k in zip(px, py, ok) for v in ((round(500 * (1 + a)), round(500 * (1 - b))) if k and abs(a) < 3 and abs(b) < 3 else (-500, -500))])
+    json.dump(dict(fps=FPS, actors=L.A, tags=rows), open(f'{work}/film/{level}.json', 'w'), separators=(',', ':'))
 def main():
     if sys.argv[2] == 'plan': return plan(sys.argv[1], sys.argv[3:] or list(SHOTS))
     work, cmd, level = sys.argv[1:4]; L = Level(work, level); R = L.frames()

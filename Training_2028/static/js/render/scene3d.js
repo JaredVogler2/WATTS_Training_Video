@@ -36,14 +36,16 @@ const UP = COMMON + 'uniform sampler2D tSrc, tLow; uniform vec2 px; uniform floa
 
 export class SceneRenderer {
   constructor(canvas, tl, { quality = 'medium' } = {}) {
-    this.q = QUALITY[quality] || QUALITY.medium; this.quality = quality; this.tl = tl; this.canvas = canvas; this.gone = false;
+    this.q = QUALITY[quality] || QUALITY.medium; this.qualityName = quality; this.tl = tl; this.canvas = canvas; this.gone = false;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
     if (!r.getContext().getExtension('EXT_color_buffer_float')) throw new Error('This graphics card cannot draw the 3D view');
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.setPixelRatio(1); r.info.autoReset = false;
     this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.08, 220);
     this.director = new Director(this.camera, canvas, tl);
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.pass = new Pass(); this.samples = {}; this.disposers = [];
-    this.w = this.h = 0; this.t = null; this.still = 0; this.ready = false;
+    this.w = this.h = 0; this.t = null; this.still = 0; this.ready = false; this.lastFrame = { t: NaN };
+    this.invalidateFrame = () => { this.dirty = true; this.still = 0; };
+    canvas.addEventListener('webglcontextrestored', this.invalidateFrame);
   }
 
   async prepare() {
@@ -53,7 +55,7 @@ export class SceneRenderer {
     if (this.gone) return;
     this.mats = mats.mats; this.level = level; this.field = new LightField(light);
     this.stage = new Stage(this.tl, rigs); this.work = new WorkState(this.tl, this.stage);
-    this.textures = new Textures(this.renderer, mats.tex, this.quality);
+    this.textures = new Textures(this.renderer, mats.tex, this.qualityName);
     this.shared(env, floor, ids);
     this.jobs = [];
     this.buildHall(hall, false); this.buildHall(part, true); this.buildSignature(hall);
@@ -180,7 +182,7 @@ export class SceneRenderer {
   buildProps(pk) {
     const slots = this.work.slots, n = slots.length, kinds = this.mats.map((m) => m.r[8]);
     this.slotData = new Float32Array(n * 13 * 4); this.tSlot = new THREE.DataTexture(this.slotData, 13, n, THREE.RGBAFormat, THREE.FloatType); this.tSlot.minFilter = this.tSlot.magFilter = THREE.NearestFilter; this.disposers.push(this.tSlot);
-    const lead = this.tl.actors[this.tl.primary], env = this.envFor(new V3(-14.4, 2.75, 4.6)), screens = this.screens = { kiosk: new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: lead.name, bemsid: lead.bemsid }, this.quality === 'low' ? 1 : 2), qa: new QAScreen(this.quality === 'low' ? 1 : 2), tablet: new TabletScreen(1.5) };
+    const lead = this.tl.actors[this.tl.primary], env = this.envFor(new V3(-14.4, 2.75, 4.6)), screens = this.screens = { kiosk: new KioskScreen({ soi: this.tl.soi, title: this.tl.subtitle, mechanic: lead.name, bemsid: lead.bemsid }, this.qualityName === 'low' ? 1 : 2), qa: new QAScreen(this.qualityName === 'low' ? 1 : 2), tablet: new TabletScreen(1.5) };
     for (const s of Object.values(screens)) this.disposers.push(s.texture);
     const made = new Map(), mat = (m, screen) => { const key = `${m}/${screen || ''}`; if (!made.has(key)) made.set(key, this.material(m, 'PROP', env, { uniforms: { tSlot: val(this.tSlot) }, screen: screen && val(screens[screen].texture) })); return made.get(key); };
     const models = new Map(); slots.forEach((s, i) => { if (!models.has(s.model)) models.set(s.model, []); models.get(s.model).push(i); });
@@ -219,7 +221,7 @@ export class SceneRenderer {
   /** Have the browser build every shader before the first frame, without freezing the page where it can. */
   async compile() {
     this.setTime(this.t ?? 0); this.camera.layers.enable(1);
-    if (this.renderer.compileAsync && this.quality !== 'low') await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    if (this.renderer.compileAsync && this.qualityName !== 'low') await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
   }
 
   resize(w, h, scale = 1) { this.view = { w, h, scale }; this.camera.aspect = w / h; this.fit(); }
@@ -291,7 +293,7 @@ export class SceneRenderer {
     cam.layers.enable(1); r.setRenderTarget(rt.main); r.setClearColor(0x59636c, 1); r.clear(true, true, false); r.render(this.scene, cam);
     const src = this.q.samples ? post.resolve : null;
     if (src) { src.uniforms.tSrc.value = rt.main.texture; src.uniforms.weight.value = 1 / (n + 1); this.pass.draw(r, src, rt.hdr); }
-    const hdr = src ? rt.hdr : rt.main; this.bloom(hdr); const o = post.out.uniforms; o.tHdr.value = hdr.texture; o.aspect.value = this.w / this.h; o.seed.value = n % 7; this.pass.draw(r, post.out, null); this.still++;
+    const hdr = src ? rt.hdr : rt.main; this.bloom(hdr); const o = post.out.uniforms; o.tHdr.value = hdr.texture; o.aspect.value = this.w / this.h; o.seed.value = n % 7; this.pass.draw(r, post.out, null); this.still++; this.lastFrame.t = this.t;
   }
 
   /** The polished floor: the scene seen from below it, softened with distance. */
