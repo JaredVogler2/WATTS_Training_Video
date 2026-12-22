@@ -218,7 +218,7 @@ export class SceneRenderer {
     const n = pk.meta.agx, a = new Uint8Array(n * n * n * 4).fill(255); for (let i = 0; i < n * n * n; i++) for (let k = 0; k < 3; k++) a[i * 4 + k] = pk.agx[i * 3 + k];
     const t = new THREE.Data3DTexture(a, n, n, n); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.disposers.push(t);
     this.post = {
-      out: pass(POST, { tHdr: val(null), tBloom: val(null), tAgx: val(t), exposure: val(2 ** 0.6), glare: val(0.035), vignette: val(0.1), aspect: val(1.78), seed: val(0) }),
+      out: pass(POST, { tHdr: val(null), tBloom: val(null), tAgx: val(t), exposure: val(2), glare: val(0.035), vignette: val(0.1), aspect: val(1.78), seed: val(0) }),
       resolve: pass(RESOLVE, { tSrc: val(null), weight: val(1) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
       down: pass(DOWN, { tSrc: val(null), px: val(new THREE.Vector2()) }), up: pass(UP, { tSrc: val(null), tLow: val(null), px: val(new THREE.Vector2()), k: val(0.6) }),
     };

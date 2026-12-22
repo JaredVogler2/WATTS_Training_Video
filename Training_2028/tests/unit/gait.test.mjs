@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getTimeline, SCENARIOS } from '../../static/js/scenarios/index.js';
-import { BODY, samplePose, skeleton } from '../../static/js/core/poses.js';
+import { BODY, hanging, samplePose, skeleton } from '../../static/js/core/poses.js';
 import { footfall } from '../../static/js/core/gait.js';
 import { groundHeight, PLATFORM, STAIRS } from '../../static/js/core/layout.js';
 import { dist, dot, fwdOf, sub } from '../../static/js/core/vec.js';
+import { stageFor } from './live-pack.mjs';
 
 // Sample the heel, ball and toe of the rotated sole, including the overhang
 // on the descent. The ankle itself is above the ground even at heel strike.
@@ -118,3 +119,37 @@ test('boots stay put between heel strike and toe-off on a straight walk', () => 
     assert.ok(frames > 20, 'No sustained stance on ' + side);
   }
 });
+
+test('everyone walks upright: a near-straight knee takes each landing and an empty arm hangs loose', () => {
+  const checked = new Set();
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id), stage = stageFor(tl);
+    for (const [actor, track] of Object.entries(tl.actors)) {
+      const seg = track.segs.filter((g) => g.kind === 'walk' && !g.walk.points.some((p) => p.stairs)).sort((a, b) => b.walk.length - a.walk.length)[0];
+      if (!seg) continue;
+      const h = stage.humans[actor], at = (bone) => h.pos[h.index.get(bone)];
+      const bend = (a, b, c) => at(b).clone().sub(at(a)).angleTo(at(c).clone().sub(at(b))) * 180 / Math.PI;
+      const knees = [], elbows = [];
+      let last = null;
+      for (let t = seg.t0 + 1.6; t < seg.t1 - 1.6; t += 1 / 60) {
+        stage.setTime(t);
+        const s = stage.samples[actor], step = footfall(seg, t - seg.t0);
+        if (last !== null && step > last) {
+          const lead = ['L', 'R'].sort((a, b) => ahead(s, at(`foot.${b}`)) - ahead(s, at(`foot.${a}`)))[0];
+          knees.push(bend(`upperleg01.${lead}`, `lowerleg01.${lead}`, `foot.${lead}`));
+        }
+        last = step;
+        for (const side of ['L', 'R']) if (hanging(s, side).w > 0.98) elbows.push(bend(`upperarm01.${side}`, `lowerarm01.${side}`, `wrist.${side}`));
+      }
+      if (!knees.length) continue; // only a step or two to the next station
+      checked.add(actor);
+      assert.ok(Math.max(...knees) < 28, `${id} ${actor} lands on a knee bent ${Math.max(...knees).toFixed(0)}°`);
+      assert.ok(!elbows.length || Math.max(...elbows) < 45, `${id} ${actor} walks with an elbow bent ${Math.max(...elbows).toFixed(0)}°`);
+    }
+  }
+  assert.deepEqual([...checked].sort(), ['orange', 'qa', 'red']);
+});
+
+function ahead(s, p) {
+  return (p.x - s.x) * Math.sin(s.yaw) + (p.z - s.z) * Math.cos(s.yaw);
+}

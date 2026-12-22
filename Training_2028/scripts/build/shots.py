@@ -1,7 +1,8 @@
 """Camera plan of the films: tripod positions round the hall, and which one watches what, when.
 
     python shots.py /opt/work preview level-1 [first last]   quick stills, one per shot
-    python shots.py /opt/work plan level-1                   → film/level-1.cams, plates.json, tag tracks
+    python shots.py /opt/work plan                           → plates/plan.json, film/level-1.cams, tag tracks
+    python shots.py /opt/work cams                           the last two again after a change of motion, for the same plates
 
 Every camera stands still and pans, tilts and zooms, so the empty hall behind it can be path traced once.
 A target is a fixed point, a pair of points to drift between, or a person to follow.
@@ -66,7 +67,10 @@ def plan(work, levels):
             else: x, y = c @ r_ / (c @ m) / (np.tan(np.radians(vf) / 2) * w / h), c @ u_ / (c @ m) / np.tan(np.radians(vf) / 2)
             x0, x1, y0, y1 = max(0, x.min() * .5 + .5), min(1, x.max() * .5 + .5), max(0, .5 - y.max() * .5), min(1, .5 - y.min() * .5)
             if x1 > x0 and y1 > y0: Q.append({**q, 'name': name + '-' + wp, 'wp': wp, 'patch': [int(x0 * w), int(y0 * h), int(np.ceil(x1 * w)), int(np.ceil(y1 * h))]}); print('   ', Q[-1]['name'], Q[-1]['patch'])
-    os.makedirs(f'{work}/plates', exist_ok=True); json.dump(P + Q, open(f'{work}/plates/plan.json', 'w')); have = {q['name'] for q in Q}
+    os.makedirs(f'{work}/plates', exist_ok=True); json.dump(P + Q, open(f'{work}/plates/plan.json', 'w')); paths(work, Ls, Rs)
+def paths(work, Ls, Rs):
+    """The camera of each frame and the plate behind it, for the plates already planned."""
+    have = {q['name'] for q in json.load(open(f'{work}/plates/plan.json')) if q['patch']}
     for l, R in Rs.items():
         prev = -1; out = []
         for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], 0)}'); prev = r[0]
@@ -81,13 +85,14 @@ def tags(work, level, L, R):
     json.dump(dict(fps=FPS, actors=L.A, tags=rows), open(f'{work}/film/{level}.json', 'w'), separators=(',', ':'))
 def main():
     if sys.argv[2] == 'plan': return plan(sys.argv[1], sys.argv[3:] or list(SHOTS))
+    if sys.argv[2] == 'cams': Ls = {l: Level(sys.argv[1], l) for l in sys.argv[3:] or list(SHOTS)}; return paths(sys.argv[1], Ls, {l: L.frames() for l, L in Ls.items()})
     work, cmd, level = sys.argv[1:4]; L = Level(work, level); R = L.frames()
     if cmd == 'preview':
         lo, hi = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (0, 999); os.makedirs(f'{work}/out/pv', exist_ok=True); rows = []; K = []
         for i, sh in enumerate(L.shots):
             if lo <= i < hi: f = [j for j, r in enumerate(R) if r[0] == i]; j = f[int(len(f) * .6)]; K.append(j)
         lines = ['- ' + ' '.join(f'{q:.4f}' for q in (*r[2], *r[3])) + f' {r[4]:.3f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} 1 {EV.get(r[1], 0)}' for r in R]; open(f'{work}/out/pv/{level}.cams', 'w').write('\n'.join(lines)); from PIL import Image, ImageDraw; w, h = 640, 360; ims = []
-        subprocess.run([f'{work}/film/film', work, level, f'cams={work}/out/pv/{level}.cams', 'frames=' + ','.join(map(str, K)), f'w={w}', f'h={h}', 'spp=3', 'ev=.6', f'out={work}/out/pv/p'], stderr=subprocess.DEVNULL)
+        subprocess.run([f'{work}/film/film', work, level, f'cams={work}/out/pv/{level}.cams', 'frames=' + ','.join(map(str, K)), f'w={w}', f'h={h}', 'spp=3', 'ev=1', f'out={work}/out/pv/p'], stderr=subprocess.DEVNULL)
         for j in K: im = Image.open(f'{work}/out/pv/p{j:05d}.ppm'); ImageDraw.Draw(im).text((8, 6), f'{R[j][0]} {R[j][1]} t={j / FPS:.1f}', fill=(255, 40, 40)); ims.append(im)
         c = 3; S = Image.new('RGB', (w * c, h * -(-len(ims) // c))); [S.paste(m, (w * (i % c), h * (i // c))) for i, m in enumerate(ims)]; S.save(f'{work}/out/pv/{level}_{lo}.jpg', quality=92); return
 if __name__ == '__main__': main()
