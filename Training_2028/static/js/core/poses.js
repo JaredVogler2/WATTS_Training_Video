@@ -14,7 +14,7 @@ import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WO
 import { sampleGait } from './gait.js';
 
 export const BODY = {
-  hip: 0.97, // pelvis center above the ground when standing tall
+  hip: 0.992, // pelvis center above the ground when standing tall, in work boots
   spine: 0.5, // pelvis → shoulder line
   neck: 0.58,
   head: 0.71, // pelvis → head center
@@ -25,7 +25,7 @@ export const BODY = {
   elbowToWrist: 0.27, // elbow → wrist joint for a closed grip
   thigh: 0.45,
   shin: 0.44,
-  ankle: 0.075,
+  ankle: 0.098, // includes the boot sole
   stance: 0.11, // half distance between the feet
 };
 

@@ -1,6 +1,6 @@
 # sim_view.py who level simdir out.jpg t1,t2,... [ang] — clay render with simulated garments
 import sys,json,numpy as np
-sys.path.insert(0,'/home/user/WATTS_Training_Video/watts_training_5.6/scripts/build')
+sys.path.insert(0,'/home/user/WATTS_Training_Video/Training_2028/scripts/build')
 from raster import clay; from PIL import Image,ImageDraw
 who,level,sd,out,ts=sys.argv[1:6]; ang=float(sys.argv[6]) if len(sys.argv)>6 else 0.7; zoom=float(sys.argv[7]) if len(sys.argv)>7 else 1; ty=float(sys.argv[8]) if len(sys.argv)>8 else 0; cols=int(sys.argv[9]) if len(sys.argv)>9 else 4
 Z=np.load(f'/opt/work/people/{who}.npz'); H=json.load(open(f'{sd}/{level}.json')); nb=H['bones']
