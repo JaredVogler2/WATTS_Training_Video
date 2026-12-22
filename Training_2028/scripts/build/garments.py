@@ -22,7 +22,7 @@ waist = H['spine05'][1] + 0.075       # belt line
 hipY = H['upperleg01.L'][1]
 STYLE = {
     'red': dict(shirt='work', sleeve=0.985, neck=0.010, tuck=True),
-    'orange': dict(shirt='tee', sleeve=0.50, neck=0.004, tuck=False),
+    'orange': dict(shirt='tee', sleeve=0.47, neck=0.003, tuck=False),
     'qa': dict(shirt='polo', sleeve=0.985, neck=0.006, tuck=True),
 }[who]
 
@@ -57,8 +57,8 @@ def shirt(kind):
     torso = 0.011 + 0.015 * smoothstep(-y, -(H['clavicle.L'][1] + 0.0), -chest) + 0.010 * smoothstep(-y, -chest, -(waist + 0.16))
     if STYLE['tuck']: torso *= 1 - 0.72 * smoothstep(-y, -(waist + 0.075), -(waist + 0.002)); torso = np.maximum(torso, 0.0085)
     else: torso += 0.006 * smoothstep(-y, -(waist + 0.05), -(waist - 0.1))
-    if kind == 'tee': sl = 0.013 + 0.017 * smoothstep(st, 0.1, 0.6)
-    else: sl = 0.013 + 0.012 * smoothstep(st, 0.15, 0.6) + 0.003 * smoothstep(st, 0.8, 1.2) - 0.0195 * smoothstep(st, 1.55, 1.93)
+    if kind == 'tee': sl = 0.010 + 0.012 * smoothstep(st, 0.1, 0.7)
+    else: sl = 0.011 + 0.009 * smoothstep(st, 0.15, 0.6) + 0.003 * smoothstep(st, 0.8, 1.2) - 0.0145 * smoothstep(st, 1.55, 1.93)
     if kind == 'polo': torso *= 0.72; sl *= 0.66
     ease = torso * (1 - a) + sl * a
     f = S.ravel() - ease
@@ -76,12 +76,16 @@ def shirt(kind):
     nb, nf = H['neck01'][1] - 0.012, H['clavicle.L'][1] + (0.012 if kind != 'tee' else 0.002)
     zb, zf = H['neck01'][2] - 0.075, H['neck01'][2] + 0.055
     nk = diffuse(t, B.at(Iv, Cv, B.group('neck', 'head', 'jaw')), 25)
-    dip = {'work': 0.34, 'polo': 0.32, 'tee': 0.34}[kind]; rim = {'work': 0.66, 'polo': 0.64, 'tee': 0.60}[kind]
+    dip = {'work': 0.34, 'polo': 0.32, 'tee': 0.35}[kind]; rim = {'work': 0.66, 'polo': 0.64, 'tee': 0.69}[kind]
     c = np.minimum(c, (rim - dip * smoothstep(v[:, 2], zb + 0.03, zf) - nk) * 0.12)
     v, t = clip(v, t, c); v, t = largest(v, t)
     v = smooth_loops(v, t, 12)
     v, t = remesh(v, t, 0.0098)
     v = smooth_loops(v, t, 4); t = outward(v, t)
+    # The neck seam lies on the skin. The field above bridges the hollow between neck and shoulder.
+    near = loop_distance(v, t, H['neck01']); Sn, _, Cn = B.closest(v); k = (1 - smoothstep(near, 0.012, 0.075))[:, None]
+    d = v - Cn; d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6); lie = Cn + d * np.minimum(np.linalg.norm(v - Cn, axis=1), STYLE['neck'] + 0.12 * near)[:, None]
+    v = v + (lie - v) * k; v = v + (diffuse(t, v, 3) - v) * smoothstep(near, 0.004, 0.02)[:, None] * k; v = smooth_loops(v, t, 10)
     w, S = weights(v, t, drop=[('wrist', 'lowerarm02.*'), ('finger', 'lowerarm02.*'), ('neck', 'spine01'), ('head', 'spine01'), ('jaw', 'spine01'), ('upperleg', 'root')])
     # --- pattern panels -------------------------------------------------------------------------
     aw = w[:, [i for i, b in enumerate(B.bones) if b.startswith(('upperarm', 'lowerarm'))]].sum(1)
@@ -116,7 +120,7 @@ def vest():
     lo, hi = [-0.4, y0 - 0.06, B.v[:, 2].min() - 0.1], [0.4, y1 + 0.03, 0.3]
     S, I, C, P = B.grid(np.array(lo), np.array(hi))
     a = B.at(I, C, arm); y = P[:, 1]
-    e = 0.019 + 0.012 * smoothstep(-y, -(H['clavicle.L'][1] - 0.03), -(H['spine03'][1])) + 0.012 * smoothstep(-y, -H['spine03'][1], -waist)
+    e = 0.019 + 0.016 * smoothstep(-y, -(H['clavicle.L'][1] - 0.03), -(H['spine03'][1])) + 0.024 * smoothstep(-y, -H['spine03'][1], -waist)     # one size: it hangs straight from the chest
     f = np.where(a > 0.6, S.ravel() + 0.01, S.ravel() - e).reshape(S.shape)
     f = close_field(f, 0.045, B.h); f = ndi.gaussian_filter(f, 2.4)
     v, t = isosurface(f, B.lo, B.h)
@@ -179,8 +183,8 @@ def trousers():
     v2, t2 = clip(v, t, np.minimum(c, v[:, 1] - (ank + 0.055)))
     v2, t2 = largest(v2, t2)
     v2, t2 = remesh(v2, t2, 0.0108)
-    # Extend the hems by sweeping the bottom loops down (5 cm of break over the boot).
-    v2, t2 = extend(v2, t2, [L for L in loops(t2) if v2[L][:, 1].mean() < 0.3], 0.062, 6)
+    # Extend the hems by sweeping the bottom loops down (a break over the boot).
+    v2, t2 = extend(v2, t2, [L for L in loops(t2) if v2[L][:, 1].mean() < 0.3], 0.090, 8)
     v2, t2 = remesh(v2, t2, 0.0108, 5)
     t2 = outward(v2, t2)
     w, S = weights(v2, t2, drop=[('foot', 'lowerleg02.*'), ('toe', 'lowerleg02.*'), ('spine04', 'spine05'), ('spine03', 'spine05')], iters=14)

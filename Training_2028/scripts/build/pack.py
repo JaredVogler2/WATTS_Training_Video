@@ -1,8 +1,10 @@
 """Gather meshes, materials and textures into one flat file for the film renderer.
 
-    python pack.py /opt/work → /opt/work/pack/scene.bin + scene.txt (name dtype dims offset)
+    python pack.py /opt/work [set] → /opt/work/pack/scene.bin + scene.txt (name dtype dims offset)
+
+With `set` the people are copied from the last pack and only the hall, the job and the tools are read again.
 """
-import sys, os, pickle, re, numpy as np, cv2
+import sys, os, json, pickle, re, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from mats import M
 from scipy.spatial import cKDTree
 W = sys.argv[1]; T = f'{W}/set/tex/'; MH = '/root/.config/blender/5.2/extensions/.user/user_default/mpfb/data/'; os.makedirs(f'{W}/pack', exist_ok=True)
@@ -95,7 +97,16 @@ def crop_hair(who, p):
     for i in range(L): f = (i + 1) / L; parts.append((v[u] + p['n'][u] * (.0095 * f * np.sqrt(np.clip(k[u], 0, 1)))[:, None], np.stack([k[u], np.full(len(u), f), np.ones(len(u)), np.ones(len(u))], 1)))
     n = len(u); return dict(name='crop', mat='crop', v=np.concatenate([q[0] for q in parts]).astype('f4'), n=np.tile(p['n'][u], (L, 1)), t=np.concatenate([inv + i * n for i in range(L)]).astype('i4'), uv=np.tile(uv[u], (L, 1)), wi=np.tile(p['wi'][u], (L, 1)), ww=np.tile(p['ww'][u], (L, 1)), garment='', ci=np.zeros(n * L, 'i4'), col=np.concatenate([q[1] for q in parts]).astype('f4'))
 ACT = []
-for who in ('red', 'orange', 'qa'):
+only_set = sys.argv[2:] == ['set']
+if only_set:
+    old = np.memmap(f'{W}/pack/scene.bin', 'u1', 'r'); L = open(f'{W}/pack/scene.txt').read().split('\n'); names_ = next(l for l in L if l.startswith('matnames ')).split()[1:]; key = {int(i): k for i, k in json.load(open(f'{W}/pack/tex.json')).items()}
+    get = lambda l: (lambda n, ty, d, o: (n, np.frombuffer(old, dtype=ty, count=int(np.prod([int(q) for q in d.split(',')])), offset=int(o)).reshape([int(q) for q in d.split(',')])))(*l.split())
+    for l in L:
+        if l.startswith('set.'): break
+        n, a = get(l); put(n, a)
+        if n.startswith('tex'): TEX[key[int(n[3:])]] = int(n[3:]); NT = int(n[3:]) + 1
+    k = next(i for i, n in enumerate(names_) if n in M); MATS[:] = list(get(next(l for l in L if l.startswith('mats ')))[1][:k].copy()); MID.update({n: i for i, n in enumerate(names_[:k])})
+for who in () if only_set else ('red', 'orange', 'qa'):
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = P if isinstance(P, list) else P['parts']; mm = wear_mats(who)
     P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
     if False: mm['crop'] = mat('crop', col='#17110e', kind=9, rough=.6, base=tex('coils', coils()), mscale=26); P.append(crop_hair(who, next(p for p in P if p['name'] == 'skin')))

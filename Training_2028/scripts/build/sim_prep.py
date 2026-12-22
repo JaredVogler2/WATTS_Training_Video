@@ -1,5 +1,5 @@
 """Write the drape solver's binary inputs for one garment and its body."""
-import sys, os, numpy as np
+import sys, os, pickle, numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from clothlib import smoothstep, normals, diffuse, loops
 people, cloth, who, name = sys.argv[1:5]
@@ -17,10 +17,14 @@ def chain(w):
 sw = Z['skin_w']; keep = np.ones(len(sw), bool)
 drop = [i for i, b in enumerate(bones) if b.startswith(('head', 'jaw', 'eye', 'orbic', 'finger2', 'finger3', 'finger4', 'finger5', 'neck03'))]
 keep &= sw[:, drop].sum(1) < 0.5
-sv, sn = Z['skin_v'][keep], Z['skin_n'][keep]; si, swt = top(sw[keep]); foot = sw[keep][:, [i for i, b in enumerate(bones) if b.startswith(('foot', 'toe'))]].sum(1)
+boot = next(p for p in pickle.load(open(f'{cloth}/../wear/{who}.pkl', 'rb')) if p['name'] == 'boots'); low_ = sw[:, [i for i, b in enumerate(bones) if b.startswith(('foot', 'toe'))]].sum(1); keep &= low_ < 0.3     # the feet are in boots
+sv, sn = Z['skin_v'][keep], Z['skin_n'][keep]; si, swt = top(sw[keep])
+bs = np.arange(0, len(boot['v']), 5); bw = np.zeros((len(bs), len(bones))); np.put_along_axis(bw, boot['wi'][bs].astype(int), boot['ww'][bs], 1); bi_, bw_ = top(bw)
+nskin = len(sv); sv, sn, si, swt, sw_ = np.concatenate([sv, boot['v'][bs]]), np.concatenate([sn, boot['n'][bs]]), np.concatenate([si, bi_]), np.concatenate([swt, bw_]), np.concatenate([sw[keep], bw])
 with open(f'{cloth}/{who}_body.bin', 'wb') as f:
     np.array([len(sv), 0], 'i4').tofile(f); sv.astype('f4').tofile(f); sn.astype('f4').tofile(f); si.tofile(f); swt.tofile(f)
-    chain(sw[keep]).tofile(f); (0.0125 * np.maximum(np.clip(foot * 1.4, 0, 1), smoothstep(-sv[:, 1], -0.185, -0.165))).astype('f4').tofile(f)
+    part = chain(sw_); low = sw_[:, [i for i, b in enumerate(bones) if b.startswith(('lowerarm', 'wrist', 'finger'))]].sum(1) > .5; (part + 4 * low * ((part == 1) | (part == 2))).astype('i4').tofile(f)  # 5, 6: forearm and hand
+    np.where(np.arange(len(sv)) < nskin, 0, 0.003).astype('f4').tofile(f)
 v, t, w = G['v'], G['t'], G['w']; n = len(v); gi, gw = top(w); kind = str(G['kind'])
 if name == 'shirt':
     st, hem, neck = G['F_station'], G['F_hem'], G['F_neck']; arm = smoothstep(np.abs(v[:, 0]), 0.17, 0.24)
@@ -40,8 +44,8 @@ if name == 'shirt':
         leash = np.where((arm < 0.5) & (v[:, 1] < H['clavicle.L'][1] + 0.02), np.minimum(leash, 0.013), leash)
     if kind == 'tee':      # hangs over the trousers: keep clear of their surface, not of the skin
         from scipy.spatial import cKDTree
-        T = np.load(f'{cloth}/{who}_trousers.npz'); d, i = cKDTree(T['v']).query(v); k = smoothstep(-v[:, 1], -(T['v'][:, 1].max() + 0.02), -(T['v'][:, 1].max() - 0.03))
-        thick = 0.0035 * (1 - k) + k * np.clip(T['F_ease'][i] + 0.0085, 0.012, 0.034); thick = diffuse(t, thick, 6); leash = np.maximum(leash, k * (thick - G['F_ease'] + 0.045))
+        T = np.load(f'{cloth}/{who}_trousers.npz'); d, i = cKDTree(T['v']).query(v); k = smoothstep(-v[:, 1], -(T['v'][:, 1].max() + 0.045), -(T['v'][:, 1].max() + 0.008))
+        thick = 0.0035 * (1 - k) + k * np.clip(T['F_ease'][i] + 0.0105, 0.016, 0.036); thick = diffuse(t, thick, 6); leash = np.maximum(leash, k * (thick - G['F_ease'] + 0.045))
 elif name == 'vest':
     hem = G['F_hem']; top = smoothstep(v[:, 1], H['spine01'][1], H['clavicle.L'][1] + 0.02)
     leash = 0.055 * (1 - top) + 0.012 * top; pin = np.zeros(n, 'f4'); thick = np.full(n, 0.0125)

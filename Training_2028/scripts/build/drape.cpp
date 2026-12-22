@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
       for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++)
         for (int j = head[key(cx + a, cy + b, cz + c)]; j >= 0; j = next[j]) {
           V d = q - Yb[j]; float r = dot(d, d);
-          if (bpart[j] == part[i] || part[i] < 0 || bpart[j] < 0) { if (r < bo) bo = r, io = j; } else if (r < bt) bt = r, it = j;
+          int bp = bpart[j] > 4 ? bpart[j] - 4 : bpart[j]; if (bp == part[i] || part[i] < 0) { if (r < bo) bo = r, io = j; } else if (r < bt) bt = r, it = j;
         }
       own[i] = io; oth[i] = it;
     }
@@ -135,7 +135,10 @@ int main(int argc, char** argv) {
         if (l > L * 0.6f) { float t = L * 0.6f + L * 0.4f * (1 - std::exp(-(l - L * 0.6f) / (L * 0.4f))); x[i] = sT[i] + d * (t / l); }
         for (int pass = 0; pass < 2; pass++) {
           int j = pass ? own[i] : oth[i]; if (j < 0) continue;
-          V yb = lerp(y0[j], y1[j], u), nn = lerp(n0[j], n1[j], u); float h = dot(x[i] - yb, nn) - thick[i] - bthick[j];
+          V yb = lerp(y0[j], y1[j], u), nn = lerp(n0[j], n1[j], u);
+          // A hand presses cloth against the body; it never lifts it from behind (a hem does not hook over a hand).
+          if (!pass && bpart[j] > 4 && (own[i] < 0 || dot(nn, n1[own[i]]) > -0.25f)) continue;
+          float h = dot(x[i] - yb, nn) - thick[i] - bthick[j];
           if (h >= 0 || h < (pass ? -0.07f : -0.03f)) continue;
           V r = x[i] - yb; V tg = r - nn * dot(r, nn); if (dot(tg, tg) > 0.0012f) continue;
           x[i] = x[i] - nn * h;

@@ -98,7 +98,8 @@ def skin():
     keep |= hd > 0.3
     if who == 'qa': keep |= (grp('wrist', 'finger') > 0.02) | ((grp('lowerarm02') > 0.5) & (np.abs(v[:, 0]) > abs(H['wrist.L'][0]) - 0.06))
     if who == 'orange': keep |= grp('lowerarm') > 0.02; keep |= (grp('upperarm') > 0.5) & (np.abs(v[:, 0]) > H['upperarm02.L'][0] - 0.02)
-    if who == 'orange': keep &= ~(grp('finger') > 0.4)
+    if who == 'orange':   # nothing of the hand inside the glove, up to 15 mm short of its cuff
+        for s in 'LR': E, W = H['lowerarm01.' + s], H['wrist.' + s]; keep &= ~((np.sign(v[:, 0]) == np.sign(W[0])) & ((v - W) @ unit(W - E) > -0.037) & (np.abs(v[:, 0]) > 0.3))
     f = keep[t].all(1); t, uv, m = t[f], uv[f], m[f]
     key = np.concatenate([t.reshape(-1, 1).astype('f8'), np.round(uv.reshape(-1, 2), 5)], 1); u, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); src = t.reshape(-1)[first]
     lips = np.zeros(len(v)); 
@@ -249,6 +250,9 @@ def boots():
     lo = np.array([a[0] - 0.09, -0.02, a[2] - 0.11]); hi = np.array([a[0] + 0.09, 0.2, tip + 0.04]); S, I, C, P = F.grid(lo, hi); ax = unit((toe - a) * [1, 0, 1]); q = P - a; along_ = q @ ax; side = q @ np.array([ax[2], 0, -ax[0]])
     e = 0.0075 + 0.003 * smoothstep(along_, 0.05, 0.14) + 0.003 * smoothstep(P[:, 1], 0.09, 0.16); f = S.ravel() - e
     tc = a + ax * (tip - a[2] - 0.035) ; r = P - np.array([tc[0] - 0.001, 0.026, tc[2]]); L = r @ ax; X = r @ np.array([ax[2], 0, -ax[0]])
+    # The last: a boot rises evenly from the toe box to the lacing, whatever the bare toes do inside it.
+    La = tip - a[2]; lx = np.array([La - .040, La - .062, La - .085, La - .110, .040, .012]); lr = np.array([.0345, .0385, .0405, .0415, .0425, .0445]); ly = np.array([.0215, .0265, .0325, .0405, .0590, .0840]); u_ = np.linspace(0, 5, 41); k_ = np.arange(6)
+    for x0, r0, y0_ in zip(np.interp(u_, k_, lx), np.interp(u_, k_, lr), np.interp(u_, k_, ly)): f = np.minimum(f, np.sqrt((along_ - x0) ** 2 + (side * .93) ** 2 + (P[:, 1] - y0_) ** 2) - r0)
     el = (np.sqrt((L / 0.050) ** 2 + (X / 0.045) ** 2 + (r[:, 1] / 0.034) ** 2) - 1) * 0.034; f = np.minimum(f, el); f = close_field(f.reshape(S.shape), 0.03, F.h); f = ndi.gaussian_filter(f, 2.0)
     # Padded collar, toe cap and heel counter as raised leather layers.
     al, sd = along_.reshape(S.shape), side.reshape(S.shape); yy = P[:, 1].reshape(S.shape); cap = smoothstep(al, tip - a[2] - 0.075, tip - a[2] - 0.070); heel = smoothstep(-(al + 0.35 * (yy - 0.03)), 0.022, 0.027) * (1 - smoothstep(yy, 0.066, 0.071)); pad = smoothstep(yy, 0.118, 0.124) * (1 - smoothstep(yy, 0.15, 0.158)) * 0.002
@@ -315,6 +319,7 @@ def gloves():
     for s in 'LR': m = np.sign(P[:, 0]) == np.sign(H['wrist.' + s][0]); ax = unit(H['wrist.' + s] - H['lowerarm01.' + s]); r = P[m] - H['wrist.' + s]; r = r - ax * (r @ ax)[:, None]; e1 = unit(np.cross(ax, [0, 0, 1.])); e2 = np.cross(ax, e1); ang[m] = np.arctan2(r @ e2, r @ e1)
     lo = np.array([ss[P[:, 0] > 0].min(), ss[P[:, 0] < 0].min()])[(P[:, 0] < 0).astype(int)]; edge = ss - lo; band = 1 - smoothstep(edge, .0045, .0065); coat = np.clip(.5 + (c - .11) * 3.2, 0, 1)
     P = P + D + nb * (np.cos(ang * 44) * .00042 * cuff * (1 - band) + .0007 * band + coat * .0004)[:, None]
+    S, _, C = B.closest(P); out_ = unit(P - C) * np.where(S < 0, -1, 1)[:, None]; P = P + out_ * (np.maximum(0, .0022 - S) * smoothstep(-ss, .014, .030))[:, None]     # the cuff stands clear of the wrist
     cav = np.clip((diffuse(T, h, 14, .7) - h) / .0009, 0, 1); col = np.ones((n, 4)); col[:, 0] = coat; col[:, 1] = 1 - band; col[:, 2] = 1 - .30 * cav - .16 * (1 - np.cos(ang * 44)) * .5 * cuff * (1 - band)
     add('gloves', 'glove', P, T, ww, uv, n=vnorm(P, T), col=col)
 
@@ -324,17 +329,25 @@ def cap():
     off = 0.0085 + 0.013 * smoothstep(y, 0.05, 0.13) + 0.004 * smoothstep(P[:, 2], 0.02, 0.12) * smoothstep(y, 0.03, 0.07); f = (S.ravel() - off).reshape(S.shape); f = close_field(f, 0.05, F.h); f = ndi.gaussian_filter(f, 4.0); v, t = isosurface(f, F.lo, F.h); zf, zb = e[2] + 0.02, -0.085
     s = np.clip((v[:, 2] - zb) / (zf - zb), 0, 1.1); edge = e[1] + 0.004 + 0.040 * s; ear = np.exp(-((v[:, 2] - 0.02) / 0.03) ** 2) * 0.006; v, t = clip(v, t, v[:, 1] - edge - ear); v, t = largest(v, t); v, t = remesh(v, t, 0.0055); L = loops(t)[0]
     for _ in range(12): v[L] = v[L] * 0.5 + 0.25 * (np.roll(v[L], 1, 0) + np.roll(v[L], -1, 0))
-    t = outward(v, t, v.mean(0) - [0, 0.05, 0]); n = vnorm(v, t); c = v.mean(0); az = np.arctan2(v[:, 0], v[:, 2] - c[2]); seam = np.abs(((az / (np.pi / 3) + 0.0) % 1) - 0.0); seam = np.minimum(seam, 1 - seam) * np.pi / 3 * np.hypot(v[:, 0], v[:, 2] - c[2]); v = v - n * (0.0011 * np.exp(-(seam / 0.0022) ** 2))[:, None]
+    t = outward(v, t, v.mean(0) - [0, 0.05, 0]); n = vnorm(v, t); c = v.mean(0); az = np.arctan2(v[:, 0], v[:, 2] - c[2])
+    # The front is stiffened; the sides and the back have been in a locker.
+    rng = np.random.default_rng(4); dent = diffuse(t, rng.normal(size=len(v)), 120, .6); dent = dent / dent.std(); soft = smoothstep(np.abs(az), .75, 1.35) * smoothstep(v[:, 1] - e[1], .035, .06); v = v + n * (np.clip(dent, -2, 1.2) * .0021 * soft)[:, None]; n = vnorm(v, t)
+    seam = np.abs(((az / (np.pi / 3) + 0.0) % 1) - 0.0); seam = np.minimum(seam, 1 - seam) * np.pi / 3 * np.hypot(v[:, 0], v[:, 2] - c[2]); v = v - n * (0.0011 * np.exp(-(seam / 0.0022) ** 2))[:, None]
     p = v[L]; tan = unit(np.roll(p, -1, 0) - np.roll(p, 1, 0)); into = np.cross(n[L], tan); into *= inward_sign(v, t, L, into); into, nl = even(into), even(n[L]); r1 = p - nl * 0.0028; r2 = r1 + into * 0.012 - nl * 0.0035; o = len(v); N = len(L); a = np.arange(N); b = (a + 1) % N; V = np.concatenate([v, p, r1, r2]); nn = np.concatenate([n, unit(n[L] - into), -n[L], -n[L]]); T = [t]
     for q in ((o, o + N), (o + N, o + 2 * N)): T += [np.stack([q[0] + b, q[0] + a, q[1] + a], 1), np.stack([q[0] + b, q[1] + a, q[1] + b], 1)]
     T = np.concatenate(T); col = np.ones((len(V), 4)); col[:len(v), 0] = np.clip(seam / 0.012, 0, 1); dl = cKDTree(p).query(V)[0]; col[:, 1] = np.clip(dl / 0.04, 0, 1); col[o:, 1] = 0; hw = [('head', 1.0)]
-    add('cap', 'cap', V, T, rigid(V, *hw), n=nn, col=col)
+    add('cap', 'cap', V, T, rigid(V, *hw), n=nn, col=col); cn = nn
     # Bill: grows from the front of the edge, curved over the brow.
     fr = p[np.argsort(p[:, 0])]; fr = fr[fr[:, 2] > c[2] + 0.02]; fr = fr[np.abs(fr[:, 0]) < 0.074]; A, _ = resample(fr, 41, False); A = smooth_ring(A, 6, False); x = np.linspace(-1, 1, 41); rows = []
     zmid = A[20, 2]
     for u in np.linspace(0, 1, 15): fwd = np.sqrt(np.clip(1 - (np.abs(x) * 0.985) ** 2.6, 0, 1)); g = A + np.array([0, 0, 1.0]) * ((0.066 * fwd + 0.004) * u + 0.0)[:, None] + np.array([1.0, 0, 0]) * (x * 0.004 * u)[:, None]; g[:, 1] += (-0.0135 * u ** 1.2 - 0.015 * (x ** 2) * u ** 0.7) * np.clip(fwd * 1.25, 0, 1) + 0.002; g -= np.array([0, 0, 0.003]); rows.append(g)
     R = np.stack(rows); n = unit(np.cross(np.gradient(R, axis=1), np.gradient(R, axis=0))); n *= np.sign(n[..., 1].mean()); sh = np.concatenate([R + n * 0.0016, (R - n * 0.0016)[::-1]]); v, t, uv = loft(sh, closed_u=False, closed_v=True); nn = np.concatenate([n, -n[::-1]]).reshape(-1, 3); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if (k * nn[t[:, 0]]).sum() > 0 else t[:, ::-1]
     s = np.r_[np.linspace(0, 1, 15), np.linspace(1, 0, 15)]; col = np.ones((len(v), 4)); col[:, 0] = np.repeat(s, 41); col[:, 1] = 2; add('bill', 'cap', v, t, rigid(v, *hw), np.stack([np.tile(x, 30), np.repeat(s, 41)], 1), n=nn, col=col)
+    ey_ = []     # an eyelet in the middle of every panel
+    for k in range(6):
+        q = (k + .5) * np.pi / 3; m = np.abs(np.angle(np.exp(1j * (np.arctan2(V[:o, 0], V[:o, 2] - c[2]) - q)))); top_ = V[:o, 1].max(); i = np.argmin(m * .08 + np.abs(V[:o, 1] - (top_ - .030))); nq = cn[i]; x_ = unit(np.cross(nq, [0, 1., 0])); y_ = np.cross(nq, x_); a = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+        ey_.append(tube(V[i] + nq * .0006 + (x_ * np.cos(a)[:, None] + y_ * np.sin(a)[:, None]) * .0030, .0010, 8, closed=True)); R = np.stack([[V[i] + nq * h + (x_ * np.cos(b_) + y_ * np.sin(b_)) * r_ for b_ in a] for h, r_ in ((.0004, .0026), (.0005, .0001))]); vh, th, _ = loft(R); hole = (vh, outward(vh, th, V[i] - nq * .02)); add(f'eyelet{k}', 'rubber', hole[0], hole[1], rigid(hole[0], *hw))
+    vs = np.concatenate([q[0] for q in ey_]); ts = np.concatenate([q[1] + i * len(ey_[0][0]) for i, q in enumerate(ey_)]); add('capeyelets', 'cap', vs, ts, rigid(vs, *hw))
     tp = V[:len(p) and o][np.argmax(V[:o, 1])]; a = np.linspace(0, 2 * np.pi, 20, endpoint=False); R = np.stack([[tp + [r * np.cos(q), h, r * np.sin(q)] for q in a] for h, r in ((-0.002, 0.0075), (0.0015, 0.0072), (0.003, 0.005), (0.0036, 0.0002))]); v, t, _ = loft(R); t = outward(v, t, tp - [0, 0.01, 0]); add('capbutton', 'cap', v, t, rigid(v, *hw))
 
 def glasses():
@@ -350,12 +363,16 @@ def glasses():
         c[2] += 0.0015; push += 1
     print('   lens clearance', S.min().round(4), 'after', push); A, C = lens(0.0011), lens(-0.0011); sh = np.concatenate([A, C[::-1]]); v, t, uv = loft(sh, closed_u=False, closed_v=True); n = np.concatenate([unit(A - (c * [0, 1, 1] + [0, 0, 0]) * 1.0), -unit(C - c)[::-1]]).reshape(-1, 3); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if (k * n[t[:, 0]]).sum() > 0 else t[:, ::-1]; w = rigid(v, ('head', 1.0)); add('lens', 'glass', v, t, w, uv, n=n)
     top = lens(0.0004)[-1] + [0, 0.001, 0]; V, T = tube(top, 0.0017, 8); ms = [(V, T, rigid(V, ('head', 1.0)))]
-    hv = B.v[(B.v[:, 1] > e[1] - 0.005) & (B.v[:, 1] < e[1] + 0.02)]
+    hv = Z['skin_v'].astype('f8')
+    def skull(z, y, s, r=0.004): q = hv[(np.abs(hv[:, 2] - z) < r) & (np.abs(hv[:, 1] - y) < r) & (hv[:, 0] * s > 0.03)]; return np.abs(q[:, 0]).max() if len(q) else skull(z, y, s, r * 1.5)
+    # Each arm lies between the skull and the ear, on the root of the ear, and hooks down behind it.
+    ear = e[1] + 0.003 + max(d for d in np.arange(0, .012, .001) if skull(0.05, e[1] + d, 1) > 0.082)
     for s in (-1, 1):
-        a = top[0 if s < 0 else -1]; pts = [a + [0, -0.002, 0.001]]
-        for z in np.linspace(a[2] - 0.012, 0.012, 9):
-            near = hv[(np.abs(hv[:, 2] - z) < 0.012) & (hv[:, 0] * s > 0)]; x = np.abs(near[:, 0]).max() if len(near) else abs(a[0]); f = (a[2] - z) / (a[2] - 0.012); pts.append([s * max(min(x + 0.004, abs(a[0]) + 0.012), 0.066 + 0.004 * f), a[1] - 0.004 - 0.002 * f, z])
-        l = np.array(pts[-1]); pts += [l + [-s * 0.001, -0.004, -0.010], l + [-s * 0.004, -0.014, -0.018], l + [-s * 0.006, -0.026, -0.022]]; pts, _ = resample(np.array(pts), 40, False); pts = smooth_ring(pts, 4, False)
+        a = top[0 if s < 0 else -1]; pts = [a + [0, -0.002, 0.001]]; y0 = a[1] - 0.003; free = lambda z, y: s * (skull(z, y, s) + 0.0022)
+        for z in np.linspace(a[2] - 0.010, 0.066, 5): f = (a[2] - z) / (a[2] - 0.066); pts.append([s * max(abs(free(z, ear + 0.008)), abs(a[0]) * (1 - f) + 0.0785 * f), y0 + (ear + 0.0045 - y0) * f, z])
+        for z, d in ((0.056, 0.0030), (0.046, 0.0018), (0.038, -0.0012)): pts.append([free(z, ear + 0.009), ear + d, z])
+        for z, d in ((0.0285, -0.0075), (0.0225, -0.018), (0.019, -0.030)): pts.append([free(z, ear + d), ear + d, z])
+        pts, _ = resample(np.array(pts), 48, False); pts = smooth_ring(pts, 3, False)
         V, T = tube(pts, 0.0016, 8); q = np.repeat(pts[None], 8, 0).reshape(-1, 3); q = np.concatenate([q, pts[:1], pts[-1:]]); V = q + (V - q) * [0.8, 2.0, 1.0]; ms.append((V, T, rigid(V, ('head', 1.0))))
         no = lens(0)[4, 32 + s * 6]; V, T = tube(np.stack([no + [0, 0.004, -0.001], no + [s * 0.001, -0.004, -0.005], no + [s * 0.003, -0.010, -0.007]]), 0.0022, 8); ms.append((V, T, rigid(V, ('head', 1.0))))
     V, T, W = join(*ms); add('frame', 'plastic', V, T, W)

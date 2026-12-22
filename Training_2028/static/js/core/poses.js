@@ -7,10 +7,10 @@
  * any speed and always show exactly the same frame for a given time.
  */
 import {
-  v3, add, sub, mul, madd, lerp, norm, cross, dot, UP, clamp, smooth, lerpN, fwdOf, rightOf,
+  v3, add, sub, mul, madd, lerp, norm, cross, dot, dist, UP, clamp, smooth, lerpN, fwdOf, rightOf,
   angleLerp, arcLerp, keyArc, keyLerp, keyLerpN, wobble,
 } from './vec.js';
-import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX } from './layout.js';
+import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX, BENCH } from './layout.js';
 import { sampleGait } from './gait.js';
 
 export const BODY = {
@@ -113,8 +113,8 @@ function bodyPoint(s, rx, uy, fz, useTwist = false) {
   return v3(s.x + r.x * rx + f.x * fz, s.y + uy, s.z + r.z * rx + f.z * fz);
 }
 
-function lookAhead(s, dist = 3, h = 1.5) {
-  return bodyPoint(s, 0, h, dist);
+function lookAhead(s, far = 3, h = 1.5) {
+  return bodyPoint(s, 0, h, far);
 }
 
 /** Lean and crouch so the torso approaches a hand target that is low or far in front. */
@@ -172,6 +172,57 @@ function itemAt(items, tau) {
 function breathe(s, tau, seed = 0) {
   s.lean += Math.sin(tau * 1.6 + seed) * 0.008;
   s.twist += wobble(tau * 0.25, seed) * 0.03;
+}
+
+/**
+ * Nobody stands on both legs alike for long. The weight goes to one side, that hip rises and the shoulder over
+ * it drops, the other knee gives; every ten seconds or so it changes over. Level again before the first step.
+ */
+function atEase(s, tau, dur, seed = 0, amount = 1) {
+  const cyc = 10.5 + 1.7 * Math.sin(seed * 2.7), q = (tau + 6.1 + seed * 3.7) / cyc, i = Math.floor(q), into = (q - i) * cyc;
+  const size = (n) => (n % 2 ? 1 : -1) * (0.8 + 0.2 * Math.sin(n * 5.1 + seed));
+  const shift = lerpN(size(i - 1), size(i), smooth(into / 1.5)) * amount * smooth(tau / 1.8) * smooth((dur - tau - 0.5) / 1.1);
+  const r = rightOf(s.yaw), sway = 0.0035 * Math.sin(tau * 0.83 + seed) + 0.0022 * Math.sin(tau * 1.71 + 2 * seed);
+  s.x += r.x * (0.046 * shift + sway); s.z += r.z * (0.046 * shift + sway);
+  s.hipRoll = 0.082 * shift;
+  s.hipYaw = -0.05 * shift;
+  s.side += 0.04 * shift;
+  s.twist += 0.03 * shift;
+  s.bob -= 0.004 * Math.abs(shift);
+}
+
+/**
+ * What a waiting person does with empty hands: folds the arms, looks at the watch, rests the hands on the belt.
+ * Each gesture gives a place for the hand, the way fingers and palm face, and where the elbow points.
+ */
+function passTime(s, tau, phase, look, left, slow = 1) {
+  const k = skeleton(s), cyc = (tau + phase) % (13 * slow), take = 0.7 * slow ** 0.4;
+  // No two rounds alike: every other one has no look at the watch, and sometimes only one hand goes to the belt.
+  const round = Math.floor((tau + phase) / (13 * slow)), often = (n, of) => (round % of === n ? 0 : 1);
+  const gate = smooth(tau / 0.8) * smooth((left - 0.1) / 0.8);
+  const span = (a, b, late = 0, early = 0) => smooth((cyc - a * slow - late) / take) * (1 - smooth((cyc - b * slow + take + early) / take)) * gate;
+  const at = (x, y, z) => madd(madd(madd(k.shoulderC, k.spineDir, y), k.rightT, x), k.fwdT, z);
+  const dir = (x, y, z) => norm(madd(madd(mul(k.rightT, x), k.spineDir, y), k.fwdT, z));
+  const watch = span(6, 8.4) * often(1, 2);
+  // The left arm lies against the chest and the right one over it, so the left goes in first and comes out last.
+  const pose = {
+    L: [[span(1.2, 6), at(0.135, -0.255, 0.165), dir(0.94, 0.12, -0.2), dir(0.2, 0, -1), dir(-0.9, -0.62, 0.06), 0.13],
+      [watch, at(0.02, -0.17, 0.31), dir(0.86, 0.3, 0.12), dir(0, -0.9, -0.42), dir(-0.75, -0.7, 0), 0.05],
+      [span(8.4, 10.6) * often(1, 3), madd(madd(k.pelvis, k.rightT, -0.205), k.fwdT, 0.045), dir(0.2, -0.55, 0.8), dir(1, 0, 0), dir(-0.85, 0, -0.55), 0]],
+    R: [[span(1.2, 6, 0.28, 0.25), at(-0.165, -0.2, 0.205), dir(-0.9, 0.2, -0.36), dir(-0.35, -0.1, -0.93), dir(0.86, -0.66, 0.1), 0.15],
+      [span(8.4, 10.6, 0.12, 0.1) * often(2, 3), madd(madd(k.pelvis, k.rightT, 0.205), k.fwdT, 0.045), dir(-0.2, -0.55, 0.8), dir(-1, 0, 0), dir(0.85, 0, -0.55), 0]],
+  };
+  s.pose = {};
+  for (const side of ['L', 'R']) {
+    for (const [w, p, along, normal, elbow, bow] of pose[side]) {
+      if (w <= 0) continue;
+      // Hands come up in front of the belly, not through it.
+      s.hands[side] = madd(lerp(s.hands[side], p, w), k.fwdT, bow * Math.sin(Math.PI * w));
+      const had = s.pose[side], mix = had && had.w > w ? had : null;
+      s.pose[side] = mix || { along, normal, elbow, w };
+    }
+  }
+  s.look = lerp(look, madd(s.hands.L, k.rightT, -0.08), watch);
 }
 
 // ── Walking ───────────────────────────────────────────────────────────────────
@@ -337,8 +388,11 @@ const POSES = {
   stand(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
     breathe(s, tau, seg.seed || 0);
+    const dur = seg.params?.dur ?? seg.t1 - seg.t0;
     s.look = seg.params?.look || lookAhead(s);
+    atEase(s, tau, dur, seg.seed || 0);
     holdStyle(s, seg.hold || {}, null);
+    if (dur > 40 && !seg.hold?.R && !seg.hold?.L) passTime(s, tau, 9 + (seg.seed || 0), s.look, dur - tau, 2.4);
     return s;
   },
 
@@ -346,23 +400,11 @@ const POSES = {
   wait(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
     breathe(s, tau, 1.3);
-    const k = skeleton(s);
-    const cyc = (tau + (seg.params?.phase || 0)) % 13;
     const look = seg.params?.look || lookAhead(s, 5, 1.4);
     s.look = look;
+    atEase(s, tau, seg.params?.dur ?? seg.t1 - seg.t0, 1.3);
     relaxHands(s);
-    const weight = (a, b) => smooth((cyc - a) / 0.54) * (1 - smooth((cyc - b + 0.54) / 0.54));
-    const folded = weight(1.2, 6), watch = weight(6, 8.4), hips = weight(8.4, 10.6);
-    for (const side of ['L', 'R']) {
-      const sign = side === 'L' ? -1 : 1;
-      const cross = bodyPoint(s, -sign * 0.12, side === 'L' ? 1.14 : 1.19, 0.25);
-      const belt = madd(madd(k.pelvis, k.rightT, sign * 0.2), k.fwdT, 0.02);
-      s.hands[side] = lerp(lerp(s.hands[side], cross, folded), belt, hips);
-    }
-    const wrist = bodyPoint(s, -0.02, 1.25, 0.32);
-    s.hands.L = lerp(s.hands.L, wrist, watch);
-    s.look = lerp(look, wrist, watch);
-    s.side = hips * Math.sin(tau * 0.7) * 0.03;
+    passTime(s, tau, seg.params?.phase || 0, look, (seg.params?.dur ?? seg.t1 - seg.t0) - tau, seg.params?.dur > 40 ? 1.7 : 1);
     return s;
   },
 
@@ -411,6 +453,7 @@ const POSES = {
     const s = base(seg.x, seg.z, seg.yaw);
     s.lean = 0.1;
     breathe(s, tau, 2.2);
+    atEase(s, tau, seg.params?.dur ?? seg.t1 - seg.t0, 2.2, 0.8);
     const r = rightOf(s.yaw);
     const kb = FIX.qaKeyboard;
     const t = tau % 9;
@@ -439,6 +482,7 @@ const POSES = {
     s.look = keyLerp(keys.look, tau);
     reachBody(s, lerp(s.hands.R, s.hands.L, 0.5), { maxLean: 0.35 });
     const P = seg.params;
+    leanOnBench(s, seg, keys, tau);
     if (P.assemble && tau >= P.assemble[0]) {
       // Reach for the kit as the drill test winds down. The short stow beat
       // is for bringing it to the belt, not a second full out-and-back reach.
@@ -659,8 +703,8 @@ function workPose(seg, tau, kind, ctx) {
   // Slide the support glove with the barrel as it advances and retracts.
   if (kind === 'drill' || kind === 'seal') {
     const weight = keyLerpN(keys.gripL, tau);
-    const barrel = madd(s.hands.R, keyLerp(keys.aim, tau), kind === 'drill' ? 0.06 : 0.144);
-    const support = kind === 'drill' ? v3(-0.035, -0.054, 0) : v3(-0.048, -0.017, -0.012);
+    const barrel = madd(s.hands.R, keyLerp(keys.aim, tau), kind === 'drill' ? 0.06 : 0.115);
+    const support = v3(-0.035, kind === 'drill' ? -0.054 : -0.04, 0);
     s.hands.L = lerp(hl, add(barrel, support), weight);
   }
   s.look = keyLerp(keys.look, tau);
@@ -675,7 +719,8 @@ function workPose(seg, tau, kind, ctx) {
   s.aimWeight = { R: Math.min(up, 1 - down) };
   s.grip.R = 1;
   s.grip.L = keyLerpN(keys.gripL, tau);
-  s.cradle = kind === 'drill' ? s.grip.L : keyLerpN(keys.cradle, tau);
+  s.cradle = kind === 'fasten' ? keyLerpN(keys.cradle, tau) : s.grip.L;
+  if (kind === 'seal') Object.assign(s, { cradleZ: 0.055, cradleY: 0.016 }); // a slimmer barrel, set higher over the handle
   const rest = keyLerpN(keys.brace, tau);
   if (rest > 0) {
     // The free hand lies flat beside the work, fingers up and a little toward it.
@@ -789,7 +834,7 @@ function workKeys(seg, kind, link) {
     const hp = holePoint(wp, it.i, WORKPIECES[wp].kind === 'panel' ? 0.020 : 0.0065);
     const n = hp.n;
     const into = mul(n, -1);
-    const off = (dist) => madd(hp, n, dist);
+    const off = (d) => madd(hp, n, d);
     if (it !== opening) root.push({ t: it.t0 + d * 0.02, p: root[root.length - 1].p }, { t: it.t0 + d * 0.22, p: rootFor(it.i) });
     look.push({ t: it.t0 + d * 0.2, p: hp });
     look.push({ t: it.t0 + d * CONTACT[kind].end, p: hp });
@@ -875,6 +920,22 @@ function workKeys(seg, kind, link) {
  * bench …). Between its moves a hand returns to a rest position in front of the body, and the
  * root side-steps (`shift`, local offset) at the start of a move so the hand stays in reach.
  */
+/** While the right hand does the work, the left one takes some weight on the edge of the bench. */
+function leanOnBench(s, seg, keys, tau) {
+  const ahead = (BENCH.z - BENCH.d / 2 - seg.z) * Math.cos(seg.yaw);
+  if (Math.abs(seg.x - BENCH.x) > BENCH.w / 2 || ahead < 0 || ahead > 0.4) return;
+  const { dur, assemble } = seg.params, idle = add(keys.handL[0].p, keyLerp(keys.root, tau));
+  const near = 1 - smooth((dist(s.hands.L, idle) - 0.02) / 0.2);
+  const w = near * smooth((tau - 0.3) / 0.8) * smooth((dur - tau - 0.6) / 0.8) * (assemble ? 1 - smooth((tau - assemble[0] + 0.9) / 0.8) : 1);
+  if (w <= 0) return;
+  const f = fwdOf(seg.yaw), r = rightOf(seg.yaw), edge = v3(s.x - r.x * 0.27 + f.x * (ahead + 0.055), BENCH.h + 0.02, s.z - r.z * 0.27 + f.z * (ahead + 0.055));
+  s.hands.L = lerp(s.hands.L, edge, w);
+  s.hands.L.y += 0.06 * Math.sin(Math.PI * w);
+  s.brace = { up: norm(madd(f, r, -0.25)), normal: UP, L: w };
+  s.grip.L = lerpN(s.grip.L, 0.1, w);
+  s.side -= 0.035 * w;
+}
+
 function moveKeys(seg) {
   const P = seg.params;
   const node = { x: seg.x, z: seg.z };

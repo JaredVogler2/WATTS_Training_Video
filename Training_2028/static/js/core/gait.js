@@ -109,7 +109,7 @@ function roll(pos, yaw, pitch, ankle, toe) {
   const sin = Math.sin(pitch), oneMinusCos = 1 - Math.cos(pitch);
   const foot = madd(pos, fwdOf(yaw), pivot * oneMinusCos + ankle * sin);
   foot.y += pivot * sin - ankle * oneMinusCos;
-  return { ...foot, pitch, yaw };
+  return { ...foot, pitch, yaw, pivot: toe };
 }
 
 function sampleFoot(plan, sign, body) {

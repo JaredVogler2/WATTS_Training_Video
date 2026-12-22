@@ -40,13 +40,15 @@ function turnPalm(along, normal, along2, normal2, w, via = null) {
   along.set(0, 1, 0).applyQuaternion(q); normal.set(0, 0, 1).applyQuaternion(q);
 }
 
+const LEG_EASE = 0.008, TOES = 0.8; // metres short of a straight leg; how much of a heel lift the toes give back
+
 /** Analytic two-bone IK. Returns the middle joint and the reach-clamped end point. */
-export function solveIK(a, target, l1, l2, poleDir) {
+export function solveIK(a, target, l1, l2, poleDir, soft = 0.03) {
   const dir = target.clone().sub(a);
   let d = dir.length();
   if (d > 1e-6) dir.multiplyScalar(1 / d); else dir.set(0, -1, 0);
   // Ease into full extension: a limb never snaps straight.
-  const max = l1 + l2, soft = 0.03;
+  const max = l1 + l2;
   if (d > max - soft) d = max - soft + soft * (1 - Math.exp(-(d - max + soft) / soft)) * 0.93;
   d = Math.max(d, Math.abs(l1 - l2) + 0.02);
   const end = a.clone().addScaledVector(dir, d);
@@ -166,8 +168,10 @@ export class Human {
     this.legs = SIDES.map((side) => {
       const H = p(`upperleg01.${side}`), K = p(`lowerleg01.${side}`), A = p(`foot.${side}`);
       const u = K.clone().sub(H), f = A.clone().sub(K);
-      const hinge = new V3(1, 0, 0);
-      return { side, H, K, A, l1: u.length(), l2: f.length(), u: u.normalize(), f: f.normalize(), uq: frameQ(u, hinge).invert(), fq: frameQ(f, hinge).invert() };
+      const hinge = new V3(1, 0, 0), J = p(`toe1-1.${side}`);
+      // The boot's sole, 25 mm under the bare foot, measured from the ankle: height, and how far heel, ball and tip lie ahead.
+      const boot = { sole: A.y + 0.025, heel: -0.066, ball: J.z - A.z, tip: 0.045, joint: J.y - A.y, under: J.y + 0.025 };
+      return { side, H, K, A, boot, l1: u.length(), l2: f.length(), u: u.normalize(), f: f.normalize(), uq: frameQ(u, hinge).invert(), fq: frameQ(f, hinge).invert() };
     });
     this.root = p('root');
     this.spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
@@ -223,12 +227,34 @@ export class Human {
     // The hips take their share of a lean; the rest is a curve through the back.
     const hipTilt = clamp(lean * 0.52 + crouch * 0.25, -0.1, 0.55);
     const qPelvis = new Q4().setFromEuler(new THREE.Euler(hipTilt, s.yaw + (s.hipYaw || 0) + (s.twist || 0) * 0.18, -(s.hipRoll || 0) - (s.side || 0) * 0.25, 'YXZ'));
+    this.settle(s, pelvis, qPelvis);
     this.solveSpine(pelvis, qPelvis, qTorso, spine, t);
     const qChest = this.rot[this.index.get('spine01')];
     this.solveArms(s, k, handles, qChest, spine, zT, right, t, change);
     this.solveHead(s, k, qChest, zT, t);
     this.solveLegs(s, k, pelvis, qPelvis);
     this.writeMatrices();
+  }
+
+  /** Where each ankle goes so that the boot rests where the planned one does, and hips low enough for both legs to get there. */
+  settle(s, pelvis, qPelvis) {
+    let drop = 0;
+    this.ankles = this.legs.map((leg) => {
+      const foot = s.feet[leg.side], b = leg.boot, p = foot.pitch ?? 0, pivot = foot.pivot ?? 0.204;
+      const c = Math.cos(p), n = Math.sin(p), bent = p - clamp(p, 0, 0.75) * TOES;
+      // The plan rolls a stiff sole; the drawn one bends at the toes.
+      const plan = -BODY.ankle * c - Math.max(-0.069 * n, pivot * n);
+      const low = [-b.sole * c - b.heel * n];
+      if (pivot < b.ball - 0.02) low.push(-b.sole * c - pivot * n);
+      else low.push(-b.sole * c - b.ball * n, b.joint * c - b.ball * n - b.under * Math.cos(bent) - b.tip * Math.sin(bent));
+      const ankle = V(foot).addScaledVector(Y, BODY.ankle + plan - Math.min(...low));
+      if (p > 0 && pivot > b.ball) ankle.addScaledVector(new V3(Math.sin(foot.yaw ?? s.yaw), 0, Math.cos(foot.yaw ?? s.yaw)), (b.ball - pivot) * (1 - c));
+      const hip = leg.H.clone().sub(this.root).applyQuaternion(qPelvis).add(pelvis), reach = leg.l1 + leg.l2 - LEG_EASE;
+      const flat = (hip.x - ankle.x) ** 2 + (hip.z - ankle.z) ** 2, over = hip.y - ankle.y - Math.sqrt(Math.max(0, reach ** 2 - flat));
+      drop += Math.max(0, over + 0.004) ** 4;
+      return ankle;
+    });
+    pelvis.y -= drop ** 0.25;
   }
 
   solveSpine(pelvis, qPelvis, qTorso, spine, t) {
@@ -288,6 +314,8 @@ export class Human {
         const high = smoothstep(target.y - shoulder.y, -0.3, 0.2);
         pole.set(0, 0, 0).addScaledVector(spine, -0.5).addScaledVector(zT, -0.75).addScaledVector(right, out * (0.36 + 0.5 * high));
         pole.applyQuaternion(between(neutral, reach));
+        const own = s.pose?.[side];
+        if (own) pole.normalize().lerp(V(own.elbow), own.w);
         const solve = (handle) => (handle ? solveGrip(arm, shoulder, target, pole, zT, toolDir, handle, side, s.aimWeight?.[side], orientation)
           : this.freeHand(arm, s, shoulder, target, pole, zT, right, out, transition, handles));
         const swap = change?.[side];
@@ -325,6 +353,8 @@ export class Human {
       const level2 = along.clone(); level2.y *= 1 - 0.62 * flat; along.copy(level2.normalize());
       normal.addScaledVector(along, -normal.dot(along)).normalize();
     }
+    const own = s.pose?.[side];
+    if (own) turnPalm(along, normal, V(own.along), V(own.normal), own.w);
     const contact = transition?.frame || s.brace;
     const brace = s.brace?.[side] || 0;
     if (brace > 0) {
@@ -352,7 +382,7 @@ export class Human {
       // From palm down to palm up a hand passes thumb up, never the other way round.
       const mid = along.clone().add(a2).normalize();
       turnPalm(along, normal, a2, n2, cradle, [mid, new V3().crossVectors(mid, new V3(0, 1, 0))]);
-      const c2 = new V3(-0.004, -0.047, (s.cradleZ ?? 0.018) + 0.05).applyQuaternion(roll).add(origin);
+      const c2 = new V3(-0.004, (s.cradleY ?? 0) - 0.047, (s.cradleZ ?? 0.018) + 0.05).applyQuaternion(roll).add(origin);
       center.lerp(c2, smoothstep(cradle, 0.35, 1));
       center.y -= 0.046 * Math.sin(Math.PI * cradle);
     }
@@ -520,10 +550,10 @@ export class Human {
       const pitch = foot.pitch ?? 0;
       const hip = this.carry('root', leg.H);
       const qFoot = new Q4().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-      const ankle = V(foot).addScaledVector(Y, BODY.ankle);
+      const ankle = this.ankles[side === 'L' ? 0 : 1];
       const fwd = V(k.fwd), toe = new V3(Math.sin(yaw), 0, Math.cos(yaw));
       const pole = fwd.lerp(toe, 0.55).addScaledVector(V(k.right), side === 'L' ? -0.09 : 0.09);
-      const ik = solveIK(hip, ankle, leg.l1, leg.l2, pole);
+      const ik = solveIK(hip, ankle, leg.l1, leg.l2, pole, LEG_EASE);
       const u = ik.mid.clone().sub(hip).normalize(), f = ik.end.clone().sub(ik.mid).normalize();
       const hinge = new V3().crossVectors(Y, ik.pole).normalize();
       const qThigh = frameQ(u, hinge).multiply(leg.uq), qShin = frameQ(f, hinge).multiply(leg.fq);
@@ -537,7 +567,7 @@ export class Human {
       this.put(`lowerleg02.${side}`, this.p(`lowerleg02.${side}`).clone().sub(leg.K).applyQuaternion(qShin).add(ik.mid), new Q4().setFromAxisAngle(f, tw * 0.5).multiply(qShin));
       this.put(`foot.${side}`, ik.end, qFoot);
       // Heel off the floor: the toes stay flat on it.
-      const bend = clamp(pitch, 0, 0.75) * 0.8;
+      const bend = clamp(pitch, 0, 0.75) * TOES;
       const toeBone = `toe1-1.${side}`;
       this.put(toeBone, this.carry(`foot.${side}`, this.p(toeBone)), qFoot.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -bend)));
     }

@@ -117,10 +117,11 @@ def vest():
     fz = front * ss(-np.abs(x), -.0118, -.0112); s.h += (.0007 * fz + .0009 * np.exp(-(x / .0021) ** 2) * front * (.6 + .4 * np.sign(np.sin(y / .0017 * np.pi)))).astype('f4'); s.stitch(np.abs(x) - .0095, y, front)
     im = Image.new('L', (2000, 1000), 0); ImageDraw.Draw(im).text((1000, 500), 'QUALITY', font=ImageFont.truetype('/usr/share/fonts/opentype/inter/Inter-Bold.otf', 420), fill=255, anchor='mm'); txt = np.asarray(im, 'f4') / 255
     def stamp(xc, yc, w, m, flip=1): u = ((x - xc) * flip / w + .5) * 2000; v = (.5 - (y - yc) / (w / 2)) * 1000; return cv2.remap(txt, u.astype('f4'), v.astype('f4'), cv2.INTER_LINEAR) * m
-    yb = (H['spine02'][1] if 'spine02' in H else H['neck01'][1] - .2); ink = np.maximum(stamp(0, yb + .055, .165, back, -1), stamp(.040, yb - .012, .040, front)); ink *= 1 - org
+    yb = (H['spine02'][1] if 'spine02' in H else H['neck01'][1] - .2); yt = H['neck01'][1] - .150; ink = np.maximum(stamp(0, yt, .136, back, -1), stamp(.040, yb - .012, .040, front)); ink *= 1 - org
+    patch = back * ss(-np.abs(x), -.0630, -.0626) * ss(-np.abs(y - yt), -.0215, -.0211); s.h += (.0003 * patch).astype('f4'); s.stitch(np.maximum(np.abs(x) - .0610, np.abs(y - yt) - .0195), x + y, back * (np.abs(x) < .066) * (np.abs(y - yt) < .024))     # a sewn label between the shoulder blades
     s.edge_box(x, hem, -.075, .150, .045, .028, .004, front * (1 - tape), .0006, False)
     def paint(col):
-        k = org[..., None]; col = col * (1 - k) + hexc('#d9480f') * k; k = tape[..., None]; g = (1 + .012 * s.no(.004, .004, 5, 1))[..., None]; col = col * (1 - k) + hexc('#aab0b3') * g * k; k = (bind + fz * .0)[..., None]; col = col * (1 - k) + hexc('#23272b') * k; k = fz[..., None] * .9; col = col * (1 - k) + hexc('#2b2f33') * k; k = ink[..., None] * .93; return col * (1 - k) + hexc('#1b2328') * k
+        k = org[..., None]; col = col * (1 - k) + hexc('#d9480f') * k; k = tape[..., None]; g = (1 + .012 * s.no(.004, .004, 5, 1))[..., None]; col = col * (1 - k) + hexc('#aab0b3') * g * k; k = (bind + fz * .0)[..., None]; col = col * (1 - k) + hexc('#23272b') * k; k = patch[..., None]; col = col * (1 - k) + hexc('#dfe2df') * k; k = fz[..., None] * .9; col = col * (1 - k) + hexc('#2b2f33') * k; k = ink[..., None] * .93; return col * (1 - k) + hexc('#1b2328') * k
     s.slope = s.slope * (1 - .5 * tape[..., None]) if s.slope is not None else None; s.done('vest', base, hexc('#d3e35a'), alpha=tape, extra=paint, mott=.025)
 
 def skin():

@@ -226,7 +226,7 @@ void main() {
 #endif
   }
 #ifdef SKIN
-  bc = mix(bc, lum(bc) * vec3(1.04, 1., .97), .14); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.)); sp = .42; bc = mix(bc, bc * vec3(1.12, .86, .86), clamp(vC.x, 0., 1.));
+  bc = mix(bc, lum(bc) * vec3(1.06, 1., .92), .34); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.)); sp = .5; bc = mix(bc, mix(bc, lum(bc) * vec3(1.10, .98, .92), .35), clamp(vC.x, 0., 1.));
 #endif
 #ifdef EYE
   if (b.a < .5) discard; bc *= vec3(.72, .70, .68); r = .5; sp = .2; n = nd = n0;
@@ -240,7 +240,7 @@ void main() {
   vec3 e0 = shIrr(bodySH, n0), e1 = shIrr(bodySH, nd); float open = clamp(lum(E) / max(lum(e0), .02), 0., 1.3);
 #ifdef SKIN
   // Light travels a little under skin: shadows soften, red the most.
-  { vec3 k = e1 / max(e0, vec3(.02)); E *= mix(k, vec3(1), vec3(.45, .2, .12)); vec3 back = shIrr(bodySH, v) * open; E = mix(E, back, vec3(.13, .07, .05)); }
+  { vec3 k = e1 / max(e0, vec3(.02)); E *= mix(k, vec3(1), vec3(.32, .18, .12)); vec3 back = shIrr(bodySH, v) * open; E = mix(E, back, vec3(.13, .07, .05)); }
 #else
   E *= e1 / max(e0, vec3(.02));
 #endif

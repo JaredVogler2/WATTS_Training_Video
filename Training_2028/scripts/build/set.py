@@ -108,8 +108,10 @@ def hall():
     K.zone = 'lights'
     for z in np.concatenate([np.arange(-42.5, -31, 5.2), np.arange(-28.6, 30, 5.2), np.arange(34, 92, 5.2)]): K.box('galv', ((HX0 + HX1) / 2, HY + .11, z), (HX1 - HX0, .041, .041), 0)
     for ix, x in enumerate(np.arange(HX0 + 3, HX1 - 1, 5.0)):
-        for z in np.concatenate([np.arange(-42.5, -31, 5.2), np.arange(-28.6, 30, 5.2), np.arange(34, 92, 5.2)]):
-            K.box('lamp_body', (x, HY - .62, z), (1.32, .09, .46), .012); K.plate('light', (x, HY - .667, z), (1, 0, 0), (0, 0, 1), 1.22, .38, ((0, 0), (1.22, .38)), .001); [K.pipe('galv', [(x + d, HY - .58, z), (x + d, HY + .1, z)], .006, 4, caps=False) for d in (-.5, .5)]
+        for iz, z in enumerate(np.concatenate([np.arange(-42.5, -31, 5.2), np.arange(-28.6, 30, 5.2), np.arange(34, 92, 5.2)])):
+            # Only the bay being worked in is fully lit; the rest of the hall runs on a quarter of its lamps.
+            on = (-37 < x < 4 and -4 < z < 19) or (ix % 2 == 0 and iz % 2 == 0)
+            K.box('lamp_body', (x, HY - .62, z), (1.32, .09, .46), .012); K.plate('light' if on else 'white_paint', (x, HY - .667, z), (1, 0, 0), (0, 0, 1), 1.22, .38, ((0, 0), (1.22, .38)), .001); [K.pipe('galv', [(x + d, HY - .58, z), (x + d, HY + .1, z)], .006, 4, caps=False) for d in (-.5, .5)]
     # End walls: rolling hangar doors with a translucent band, corrugated cladding above.
     K.zone = 'walls'
     for x, s in ((HX0, 1), (HX1, -1)):
