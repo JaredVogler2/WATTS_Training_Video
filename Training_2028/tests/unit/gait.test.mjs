@@ -125,8 +125,7 @@ test('everyone walks upright: a near-straight knee takes each landing and an emp
   for (const { id } of SCENARIOS) {
     const tl = getTimeline(id), stage = stageFor(tl);
     for (const [actor, track] of Object.entries(tl.actors)) {
-      const seg = track.segs.filter((g) => g.kind === 'walk' && !g.walk.points.some((p) => p.stairs)).sort((a, b) => b.walk.length - a.walk.length)[0];
-      if (!seg) continue;
+      const seg = track.segs.filter((g) => g.kind === 'walk').sort((a, b) => b.walk.length - a.walk.length)[0];
       const h = stage.humans[actor], at = (bone) => h.pos[h.index.get(bone)];
       const bend = (a, b, c) => at(b).clone().sub(at(a)).angleTo(at(c).clone().sub(at(b))) * 180 / Math.PI;
       const knees = [], elbows = [];
@@ -134,6 +133,7 @@ test('everyone walks upright: a near-straight knee takes each landing and an emp
       for (let t = seg.t0 + 1.6; t < seg.t1 - 1.6; t += 1 / 60) {
         stage.setTime(t);
         const s = stage.samples[actor], step = footfall(seg, t - seg.t0);
+        if ([-0.8, 0.8].some((d) => Math.abs(samplePose(tl, actor, t + d).y - s.y) > 1e-3)) { last = null; continue; } // on the stairs
         if (last !== null && step > last) {
           const lead = ['L', 'R'].sort((a, b) => ahead(s, at(`foot.${b}`)) - ahead(s, at(`foot.${a}`)))[0];
           knees.push(bend(`upperleg01.${lead}`, `lowerleg01.${lead}`, `foot.${lead}`));
@@ -141,9 +141,8 @@ test('everyone walks upright: a near-straight knee takes each landing and an emp
         last = step;
         for (const side of ['L', 'R']) if (hanging(s, side).w > 0.98) elbows.push(bend(`upperarm01.${side}`, `lowerarm01.${side}`, `wrist.${side}`));
       }
-      if (!knees.length) continue; // only a step or two to the next station
       checked.add(actor);
-      assert.ok(Math.max(...knees) < 28, `${id} ${actor} lands on a knee bent ${Math.max(...knees).toFixed(0)}°`);
+      assert.ok(knees.length > 3 && Math.max(...knees) < 28, `${id} ${actor} lands on a knee bent ${Math.max(...knees).toFixed(0)}°`);
       assert.ok(!elbows.length || Math.max(...elbows) < 45, `${id} ${actor} walks with an elbow bent ${Math.max(...elbows).toFixed(0)}°`);
     }
   }
