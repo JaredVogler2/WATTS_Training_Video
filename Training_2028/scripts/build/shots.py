@@ -14,6 +14,8 @@ CAM = dict(
     standw=(-9.3, 1.55, 9.9), stand=(-11.35, 2.75, 7.5), face=(-17.35, 3.12, 3.35), faceb=(-12.15, 3.10, 3.25), desk=(-8.75, 1.86, 12.0), deskf=(-5.35, 1.64, 12.65))
 # Stops of extra exposure for the shadier corners, held for the whole shot as a camera operator would.
 EV = dict(cribf=.7, crib=.3, desk=.3)
+# Lens opening in metres: what is nearer or farther than the person at work goes soft, most in the close shots.
+LENS = dict(wide=.010, nose=.010, aisle=.013, walk=.012, standw=.014, stand=.016, desk=.018, deskf=.018, kiosk=.018, kioskf=.020, crib=.018, cribf=.020, bench=.018, benchw=.016, benchf=.020, over=.018, side=.020, sidel=.020, face=.020, faceb=.020)
 WORK = (-14.6, 2.84, 2.75)
 F = lambda who, dy=-.35, dx=0: ('follow', who, dy, dx)
 SHOTS = {
@@ -67,7 +69,7 @@ def plan(work, levels):
     os.makedirs(f'{work}/plates', exist_ok=True); json.dump(P + Q, open(f'{work}/plates/plan.json', 'w')); have = {q['name'] for q in Q}
     for l, R in Rs.items():
         prev = -1; out = []
-        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} 0 5 {int(r[0] != prev)} {EV.get(r[1], 0)}'); prev = r[0]
+        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], 0)}'); prev = r[0]
         open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
 def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
