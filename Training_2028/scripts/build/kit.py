@@ -94,7 +94,7 @@ class Kit:
             for e, sg in ((a, -1), (b, 1)): W = e + q @ np.stack([x, y]); ff = f.copy(); k = np.cross(W[ff[0, 1]] - W[ff[0, 0]], W[ff[0, 2]] - W[ff[0, 0]]) @ z; self.add(mat, W, np.repeat((z * sg)[None], n, 0), ff if k * sg > 0 else ff[:, ::-1], q, tint)
     def grid(self, mat, P, uv=None, flip=False, tint=None, double=False):
         """Smooth quad patch P[i, j]."""
-        P = np.asarray(P, float); m, n = P.shape[:2]; N = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); i, j = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing='ij'); i, j = i.ravel(), j.ravel(); a, b, c, d = i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j; T = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]); V, N = P.reshape(-1, 3), N.reshape(-1, 3); N = -N if flip else N
+        P = np.asarray(P, float); m, n = P.shape[:2]; N = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); [N.__setitem__(e, unit(N[q].mean(0))) for e, q in ((0, 1), (-1, -2)) if m > 2 and np.ptp(P[e], axis=0).max() < 1e-5]; i, j = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing='ij'); i, j = i.ravel(), j.ravel(); a, b, c, d = i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j; T = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]); V, N = P.reshape(-1, 3), N.reshape(-1, 3); N = -N if flip else N
         e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * N[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]
         if uv is None: uv = np.stack(np.meshgrid(np.linspace(0, 1, m), np.linspace(0, 1, n), indexing='ij'), -1)
         self.add(mat, V, N, T, np.asarray(uv).reshape(-1, 2), tint)
@@ -131,3 +131,16 @@ class Kit:
 
 def boxuv(v, n):
     a = np.abs(n).argmax(1); return np.where((a == 0)[:, None], v[:, [2, 1]], np.where((a == 1)[:, None], v[:, [0, 2]], v[:, [0, 1]]))
+
+
+def refine(V, rounds=2, sharp=50):
+    """Loop subdivision of a triangle soup; borders and edges sharper than the given angle stay crisp."""
+    P, t = np.unique(np.round(np.asarray(V, float).reshape(-1, 3), 4), axis=0, return_inverse=True); t = t.reshape(-1, 3)
+    def edges(t): e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u, i, c = np.unique(e, axis=0, return_inverse=True, return_counts=True); return u, i.reshape(3, -1).T, c
+    u, te, c = edges(t); n = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; a = np.zeros((len(u), 3)); b = np.zeros((len(u), 3)); order = np.argsort(te.ravel(), kind='stable'); f = np.repeat(np.arange(len(t)), 3)[order]; k = te.ravel()[order]; first = np.r_[True, k[1:] != k[:-1]]; a[k[first]] = n[f[first]]; b[k] = n[f]; crease = (c < 2) | ((a * b).sum(1) < np.cos(np.radians(sharp)))
+    for _ in range(rounds):
+        opp = np.zeros((len(u), 3)); [np.add.at(opp, te[:, j], P[t[:, (j + 2) % 3]]) for j in range(3)]; mid = (P[u[:, 0]] + P[u[:, 1]]) / 2; E = np.where(crease[:, None], mid, .375 * (P[u[:, 0]] + P[u[:, 1]]) + .125 * opp)
+        nb = np.zeros((len(P), 3)); val = np.zeros(len(P)); [(np.add.at(nb, u[:, i], P[u[:, 1 - i]]), np.add.at(val, u[:, i], 1)) for i in (0, 1)]; w = np.where(val == 3, 3 / 16, 3 / (8 * np.maximum(val, 1)))[:, None]; Q = P * (1 - w * val[:, None]) + nb * w
+        cn = np.zeros((len(P), 3)); cv = np.zeros(len(P)); q = u[crease]; [(np.add.at(cn, q[:, i], P[q[:, 1 - i]]), np.add.at(cv, q[:, i], 1)) for i in (0, 1)]; Q = np.where((cv == 2)[:, None], .75 * P + .125 * cn, np.where((cv > 2)[:, None], P, Q)); N0 = len(P); m = te + N0
+        seg = u[crease]; ids = np.flatnonzero(crease) + N0; keep = np.sort(np.concatenate([np.stack([seg[:, 0], ids], 1), np.stack([seg[:, 1], ids], 1)]), 1); t = np.concatenate([np.stack([t[:, 0], m[:, 0], m[:, 2]], 1), np.stack([t[:, 1], m[:, 1], m[:, 0]], 1), np.stack([t[:, 2], m[:, 2], m[:, 1]], 1), m]); P = np.concatenate([Q, E]); u, te, c = edges(t); crease = np.isin(u[:, 0] * len(P) + u[:, 1], keep[:, 0] * len(P) + keep[:, 1])
+    return P[t].reshape(-1, 3)

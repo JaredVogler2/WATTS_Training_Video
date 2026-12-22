@@ -44,12 +44,15 @@ def material(D, name, relief=1.0):
             geo = node('ShaderNodeNewGeometry'); e = val(geo.outputs['Pointiness'], 'SUBTRACT', .515); e = val(e, 'MULTIPLY', 9.0); w = val(val(s2.outputs[2], 'MULTIPLY', .9), 'ADD', val(ch, 'MULTIPLY', .7)); k3 = val(val(val(e, 'ADD', 0.0), 'MULTIPLY', w), 'MULTIPLY', o.get('chip', 0) * 2.2) if o.get('chip') else val(w, 'MULTIPLY', o['wear'] * .55); cl = node('ShaderNodeClamp'); L.new(k3, cl.inputs[0]); mx = node('ShaderNodeMix', data_type='RGBA'); L.new(cl.outputs[0], mx.inputs[0]); L.new(mul.outputs[2], mx.inputs[6]); mx.inputs[7].default_value = (.23, .22, .2, 1) if o.get('chip') else (.42, .42, .4, 1); L.new(mx.outputs[2], bs.inputs['Base Color'])
     for i in range(3): L.new(shade, g.inputs[i])
     return m
+def single(v, t):
+    """Thin parts are two sheets back to back; a path tracer needs one, or each shadows the other to black."""
+    q = np.round(np.asarray(v, 'f8')[t] * 2e4).astype('i8'); k = (q[..., 0] * 73856093) ^ (q[..., 1] * 19349663) ^ (q[..., 2] * 83492791); return t[np.sort(np.unique(np.sort(k, 1), axis=0, return_index=True)[1])]
 def load(D, skip=()):
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     Z = np.load(f'{D}/set.npz'); mats = {}; out = []
     for i, (z, mname) in enumerate(Z['names']):
         if z in skip: continue
-        v, n, t, uv, c = (Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c')); me = bpy.data.meshes.new(f'{z}.{mname}'); k = len(t); me.vertices.add(len(v)); me.vertices.foreach_set('co', B2(v).astype('f4').ravel()); me.loops.add(3 * k); me.loops.foreach_set('vertex_index', t.ravel()); me.polygons.add(k); me.polygons.foreach_set('loop_start', np.arange(0, 3 * k, 3)); me.update(); u = me.uv_layers.new(name='uv'); u.data.foreach_set('uv', uv[t.ravel()].astype('f4').ravel()); a = me.attributes.new('tint', 'FLOAT', 'POINT'); a.data.foreach_set('value', c.astype('f4')); me.validate(); me.normals_split_custom_set_from_vertices(B2(n).astype('f4')) if len(me.vertices) == len(v) else None
+        v, n, t, uv, c = (Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c')); t = single(v, t); me = bpy.data.meshes.new(f'{z}.{mname}'); k = len(t); me.vertices.add(len(v)); me.vertices.foreach_set('co', B2(v).astype('f4').ravel()); me.loops.add(3 * k); me.loops.foreach_set('vertex_index', t.ravel()); me.polygons.add(k); me.polygons.foreach_set('loop_start', np.arange(0, 3 * k, 3)); me.update(); u = me.uv_layers.new(name='uv'); u.data.foreach_set('uv', uv[t.ravel()].astype('f4').ravel()); a = me.attributes.new('tint', 'FLOAT', 'POINT'); a.data.foreach_set('value', c.astype('f4')); me.validate(); me.normals_split_custom_set_from_vertices(B2(n).astype('f4')) if len(me.vertices) == len(v) else None
         if mname not in mats: mats[mname] = material(D, str(mname))
         me.materials.append(mats[mname]); ob = bpy.data.objects.new(me.name, me); bpy.context.scene.collection.objects.link(ob); out.append(ob)
     return out

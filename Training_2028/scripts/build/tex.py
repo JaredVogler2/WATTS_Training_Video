@@ -111,7 +111,7 @@ def signs():
     im, d = panel(480, 330, '#f3f3f1'); d.rectangle([0, 0, 480, 110], fill='#b5201c'); fit(d, (20, 10, 460, 100), 'DANGER', 'inter', '#fff', 'mm', 84); fit(d, (20, 130, 460, 220), '480 VOLTS', 'inter', '#16181a', 'mm', 76); fit(d, (20, 230, 460, 310), 'KEEP CLEAR 36 IN', 'interm', '#16181a', 'mm', 44); A.put('danger', im)
     # Information stands along the aisle.
     im, d = panel(744, 1008, '#f4f4f1'); d.rectangle([0, 0, 744, 150], fill='#0f5c4a'); fit(d, (40, 20, 700, 130), 'SAFETY FIRST', 'inter', '#fff', 'lm', 88); y = 190
-    for t, c in (('Safety glasses required', '#1d5ea8'), ('Gloves when drilling', '#1d5ea8'), ('Hearing protection zone', '#1d5ea8'), ('Keep walkway clear', '#d39b12'), ('Account for every tool', '#d39b12')): d.ellipse([44, y, 148, y + 104], fill=c); d.ellipse([72, y + 28, 120, y + 76], outline='#fff', width=9); fit(d, (180, y + 16, 720, y + 88), t, 'interm', '#23282b', 'lm', 46); y += 132
+    for k, (t, c) in enumerate((('Safety glasses required', '#1d5ea8'), ('Gloves when drilling', '#1d5ea8'), ('Hearing protection zone', '#1d5ea8'), ('Keep walkway clear', '#d39b12'), ('Account for every tool', '#d39b12'))): d.ellipse([44, y, 148, y + 104], fill=c); fit(d, (62, y + 18, 130, y + 86), str(k + 1), 'inter', '#fff', 'mm', 66); fit(d, (180, y + 16, 720, y + 88), t, 'interm', '#23282b', 'lm', 46); y += 132
     fit(d, (44, 870, 700, 970), 'Days since last injury   214', 'inter', '#0f5c4a', 'lm', 48); A.put('safety', im)
     im, d = panel(744, 1008, '#f4f4f1'); d.rectangle([0, 0, 744, 150], fill='#12324f'); fit(d, (40, 20, 700, 130), 'STAND 14 TODAY', 'inter', '#fff', 'lm', 80); r = np.random.default_rng(2)
     for i, t in enumerate(('Safety', 'Quality', 'Delivery', 'Cost')):

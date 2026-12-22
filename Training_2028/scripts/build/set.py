@@ -100,7 +100,7 @@ def hall():
         for i, z in enumerate(np.arange(HZ0 + 5.8, HZ1 - 4, 11.6)):
             dx = .28 * (i % 2); c = (x + s * (.25 + dx), 8.6, z); K.box('door_leaf', c, (.22, 17.0, 11.7), .01)
             for yy in (.3, 4.3, 8.4, 12.5, 16.9): K.box('gray', (x + s * (.42 + dx), yy, z), (.12, .22, 11.7), .006)
-            for zz in (-5.7, -1.95, 1.95, 5.7): K.box('gray', (x + s * (.42 + dx), 8.6, z + zz), (.12, 17, .2), .006)
+            for zz in (-5.7, -1.95, 1.95, 5.7): K.box('gray', (x + s * (.42 + dx), 8.6, z + zz), (.132, 17, .2), .006)
             for zz in (-3.8, 0, 3.8): K.plate('skylight', (x + s * (.365 + dx), 14.7, z + zz), (0, 0, -s), (0, 1, 0), 3.3, 3.6, ((0, 0), (3.3, 3.6)), .002)
         K.plate('wall', (x + s * .1, 21.4, (HZ0 + HZ1) / 2), (0, 0, -s), (0, 1, 0), HZ1 - HZ0, 8.6, ((0, 0), (HZ1 - HZ0, 8.6)))
         for y in (17.4, 21.0): K.ibeam('gray', (x + s * .5, y, HZ0), (x + s * .5, y, HZ1), .5, .3, .02, .012)
@@ -144,7 +144,7 @@ def aircraft():
     def rr(w, h, r, n=7):
         p = []
         for cx, cy, a0 in ((1, 1, 0), (-1, 1, .5), (-1, -1, 1), (1, -1, 1.5)): a = (a0 + np.linspace(0, .5, n)) * np.pi; p += [(cx * (w / 2 - r) + r * np.cos(k), cy * (h / 2 - r) + r * np.sin(k)) for k in a]
-        return np.array(p)
+        p = np.array(p + p[:1]); return np.concatenate([a + (b - a) * np.linspace(0, 1, max(1, int(np.hypot(*(b - a)) / .025)), endpoint=False)[:, None] for a, b in zip(p[:-1], p[1:])])   # straight sides follow the curved skin too
     A, Bq, Cq, D = rr(.335, .515, .15), rr(.315, .495, .142), rr(.285, .465, .13), rr(.28, .46, .128)
     for x in wins:
         for s in (1, -1):
@@ -157,10 +157,10 @@ def aircraft():
         for s in (1, -1):
             q = np.array([[hull(x + a, th_at(x + a, YC + .52 + b) * s, .004) for b in np.linspace(-1.005, 1.005, 24)] for a in np.linspace(-.56, .56, 10)]); u = np.stack(np.meshgrid(np.linspace(0, 1, 10) if s > 0 else np.linspace(1, 0, 10), np.linspace(0, 1, 24), indexing='ij'), -1); K.grid('door', q, u)
             K.box('steel', hull(x + .22 * s, th_at(x, YC + .45) * s, .012), (.15, .035, .016), .006)
-    cockpit(); old = json.load(open(f'{OUT}/old/aircraft.json')); mat = {'wing body fairing': 'wing', 'vertical fin': 'fin', 'raked wing': 'wing', 'horizontal stabilizer': 'wing', 'intake lip': 'lip', 'fan case': 'fan', 'swept fan blades': 'fan', 'spinner': 'fan', 'fan cowl chevrons': 'nacelle', 'bypass duct': 'fan', 'core chevrons': 'lip', 'exhaust cone': 'fan', 'engine pylon': 'wing', 'wing jack': 'steel_blue'}
+    cockpit(); old = json.load(open(f'{OUT}/old/aircraft.json')); mat = {'wing body fairing': 'wing', 'vertical fin': 'fin', 'raked wing': 'wing', 'horizontal stabilizer': 'wing', 'intake lip': 'lip', 'fan case': 'fan_liner', 'swept fan blades': 'fan_blade', 'spinner': 'fan_spinner', 'fan cowl chevrons': 'nacelle', 'bypass duct': 'fan', 'core chevrons': 'lip', 'exhaust cone': 'fan', 'engine pylon': 'wing', 'wing jack': 'steel_blue'}
     for o in old:
         if o['name'] in mat:
-            V = np.array(o['P']).reshape(-1, 3); m = mat[o['name']]; uv = np.stack([(V[:, 0] - 22.8) / 15.0, (V[:, 1] - 4.6) / 11.0], 1) if m == 'fin' else boxuv(V, np.repeat(unit(np.cross(V[1::3] - V[::3], V[2::3] - V[::3])), 3, 0)); K.soup(m, V, uv, 42)
+            V = np.array(o['P']).reshape(-1, 3); m = mat[o['name']]; V = refine(V) if o['name'] in ('wing body fairing', 'raked wing', 'horizontal stabilizer', 'engine pylon', 'vertical fin', 'swept fan blades') else V; uv = np.stack([(V[:, 0] - 22.8) / 15.0, (V[:, 1] - 4.6) / 11.0], 1) if m == 'fin' else boxuv(V, np.repeat(unit(np.cross(V[1::3] - V[::3], V[2::3] - V[::3])), 3, 0)); K.soup(m, V, uv, 42)
     # Control-surface gaps, flap-track fairings and access panels break up the wings.
     for s in (1, -1):
         for z, x in ((5.4, 8.9), (8.0, 9.0), (13.2, 10.4)): K.pipe('wing', [(x - 3.4, .22 + .182 * z + 2.35 - .62, s * z), (x - 1.8, .22 + .182 * z + 2.35 - .86, s * z), (x + .4, .22 + .182 * z + 2.35 - .62, s * z), (x + 1.9, .22 + .182 * z + 2.35 - .22, s * z)], .2, 12, bend=1.2)
