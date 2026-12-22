@@ -7,4 +7,4 @@ for l in 1 2 3; do for a in "red shirt" "red trousers" "orange trousers" "qa shi
 xargs -P 4 -L 1 sh -c './drape cloth/$0_$1.bin cloth/$0_body.bin take/level-$2_$0.f32 $4 $3 24 take/level-$2_$0_$1.f32 2>&1 | grep -v "frame .*/"' < take/jobs
 # What hangs over the trousers is draped last, on top of them.
 for l in 1 2 3; do for a in "orange shirt" "qa vest"; do set -- $a; [ -f take/level-${l}_$1.f32 ] && echo "$1 $2 $l $(node -p "const j=require('/opt/work/take/level-$l.json');j.frames+' '+j.bones")"; done; done > take/jobs
-xargs -P 4 -L 1 sh -c './drape cloth/$0_$1.bin cloth/$0_body.bin take/level-$2_$0.f32 $4 $3 24 take/level-$2_$0_$1.f32 2.5 cloth/$0_trousers.bin take/level-$2_$0_trousers.f32 2>&1 | grep -v "frame .*/"' < take/jobs
+xargs -P 4 -L 1 sh -c './drape cloth/$0_$1.bin cloth/$0_body.bin take/level-$2_$0.f32 $4 $3 24 take/level-$2_$0_$1.f32 2.5 $(for g in trousers $([ $1 = vest ] && echo shirt); do echo cloth/$0_$g.bin take/level-$2_$0_$g.f32; done) 2>&1 | grep -v "frame .*/"' < take/jobs

@@ -1,6 +1,6 @@
 // Drape one garment over one worker's whole performance (small-step XPBD).
-//   drape <garment.bin> <body.bin> <motion.f32> <bones> <frames> <fps> <out.f32> [settle seconds [<under.bin> <under.f32>]]
-// The last two are a garment worn beneath this one, already draped: a vest rides over the trousers.
+//   drape <garment.bin> <body.bin> <motion.f32> <bones> <frames> <fps> <out.f32> [settle seconds [<under.bin> <under.f32>]..]
+// Each last pair is a garment worn beneath this one, already draped: a vest rides over shirt and trousers.
 // The cloth is woven: it hardly stretches, folds easily, is flat at rest, and slides on the body with
 // friction. A leash keeps every point within reach of where the skeleton would carry it, so a
 // nine-minute take cannot tangle. Output: per frame, each point's offset from plain skinning, in the
@@ -53,15 +53,19 @@ int main(int argc, char** argv) {
   f = fopen(argv[3], "rb"); auto Mo = rd<M>(f, (size_t)nb * F); fclose(f);
 
   // What is worn underneath: every point of it, where its own drape put it.
-  int un = 0; std::vector<V> U0; std::vector<int> UT; Skin us; std::vector<V> UO, u0, u1, k0, k1; const float over = 0.0045f;
-  if (argc > 10) {
-    f = fopen(argv[9], "rb"); int uh[4]; if (!f || fread(uh, 4, 4, f) != 4) return 3; un = uh[0];
-    U0 = rd<V>(f, un); UT = rd<int>(f, uh[1] * 3); us.i = rd<int>(f, un * NW); us.w = rd<float>(f, un * NW); fclose(f);
-    f = fopen(argv[10], "rb"); if (!f) return 3; UO = rd<V>(f, (size_t)un * F); fclose(f); u1.resize(un); k1.resize(un);
+  int un = 0; std::vector<V> U0; std::vector<int> UT; Skin us; std::vector<V> u0, u1, k0, k1; const float over = 0.0045f;
+  std::vector<int> ufrom; std::vector<std::vector<V>> UOs;
+  for (int g = 9; g + 1 < argc; g += 2) {
+    f = fopen(argv[g], "rb"); int uh[4]; if (!f || fread(uh, 4, 4, f) != 4) return 3; int c = uh[0];
+    auto a = rd<V>(f, c); auto t = rd<int>(f, uh[1] * 3); auto si = rd<int>(f, c * NW); auto sw = rd<float>(f, c * NW); fclose(f);
+    for (int& q : t) q += un;
+    U0.insert(U0.end(), a.begin(), a.end()); UT.insert(UT.end(), t.begin(), t.end()); us.i.insert(us.i.end(), si.begin(), si.end()); us.w.insert(us.w.end(), sw.begin(), sw.end());
+    f = fopen(argv[g + 1], "rb"); if (!f) return 3; UOs.push_back(rd<V>(f, (size_t)c * F)); fclose(f); ufrom.push_back(un); un += c;
   }
+  ufrom.push_back(un); u1.resize(un); k1.resize(un);
   auto beneath = [&](int fr, std::vector<V>& Q, std::vector<V>& K) {
     const M* B = &Mo[(size_t)fr * nb]; M a; std::fill(K.begin(), K.end(), V{0, 0, 0});
-    for (int i = 0; i < un; i++) { blend(B, &us.i[i * NW], &us.w[i * NW], a); Q[i] = app(a, U0[i] + UO[(size_t)fr * un + i]); }
+    for (size_t g = 0; g < UOs.size(); g++) for (int c = ufrom[g + 1] - ufrom[g], i = ufrom[g]; i < ufrom[g + 1]; i++) { blend(B, &us.i[i * NW], &us.w[i * NW], a); Q[i] = app(a, U0[i] + UOs[g][(size_t)fr * c + i - ufrom[g]]); }
     for (size_t t = 0; t < UT.size(); t += 3) { V c = cross(Q[UT[t + 1]] - Q[UT[t]], Q[UT[t + 2]] - Q[UT[t]]); for (int k = 0; k < 3; k++) K[UT[t + k]] = K[UT[t + k]] + c; }
     for (int i = 0; i < un; i++) K[i] = K[i] * (1 / std::max(1e-12f, len(K[i])));
   };
