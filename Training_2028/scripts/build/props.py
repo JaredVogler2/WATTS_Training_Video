@@ -137,7 +137,7 @@ def case(name, col, lab): K.zone = name; K.box(col, (0, -.0125, 0), (.212, .023,
 def arc(u, v, r): f = v / RF; return np.stack(np.broadcast_arrays(u, r * np.sin(f), r * np.cos(f) - RF), -1)
 def patch(mat, w, h, out, nu=24, nv=18, uv=1.0, flip=False, ox=0, oy=0, rnd=0.0):
     u, v = np.meshgrid(np.linspace(-w / 2, w / 2, nu), np.linspace(-h / 2, h / 2, nv), indexing='ij')
-    if rnd: x, y = np.abs(u) - (w / 2 - rnd), np.abs(v) - (h / 2 - rnd); k = (x > 0) & (y > 0); s = np.maximum(x, y) / np.maximum(np.hypot(x, y), 1e-9); u = np.where(k, np.sign(u) * (w / 2 - rnd + x * s), u); v = np.where(k, np.sign(v) * (h / 2 - rnd + y * s), v)
+    if rnd: ax = lambda L, n: np.unique(np.concatenate([np.linspace(-L / 2 + rnd, L / 2 - rnd, n), *[k * (L / 2 - rnd * (1 - np.linspace(0, 1, 9))) for k in (-1, 1)]]).round(7)); u, v = np.meshgrid(ax(w, nu), ax(h, nv), indexing='ij'); x, y = np.abs(u) - (w / 2 - rnd), np.abs(v) - (h / 2 - rnd); k = (x > 0) & (y > 0); s = np.maximum(x, y) / np.maximum(np.hypot(x, y), 1e-9); u = np.where(k, np.sign(u) * (w / 2 - rnd + x * s), u); v = np.where(k, np.sign(v) * (h / 2 - rnd + y * s), v)
     P = arc(u + ox, v + oy, RF + out); K.grid(mat, P if not flip else P[::-1], np.stack([u, v], -1) * uv if not flip else np.stack([u, v], -1)[::-1] * uv); return P
 def border(mat, P, d):
     R = np.concatenate([P[:, 0], P[-1, 1:], P[-2::-1, -1], P[0, -2:0:-1]]); R = np.vstack([R, R[:1]]); n = unit(R * [0, 1, 1] + [0, 0, RF]); q = np.stack([R, R - n * d]); N = np.cross(np.gradient(R, axis=0), n); c = R - R.mean(0); N = unit(N) * np.sign((N * c).sum(1))[:, None]; m = len(R); i = np.arange(m - 1); T = np.concatenate([np.stack([i, i + 1, i + m], 1), np.stack([i + 1, i + m + 1, i + m], 1)]); V = q.reshape(-1, 3); W = np.r_[N, N]; e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * W[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]; K.add(mat, V, W, T)
@@ -166,8 +166,7 @@ def panel():
     for i in range(7): K.pipe(['cable_blue', 'line_white', 'cable_yellow', 'plastic_black', 'line_white', 'line_green', 'line_red'][i], [(x, -.165 + .006 * (i % 3) - .010 * np.sin(np.pi * (x + .7) / .47) ** 2, -.115 - .006 * (i // 3)) for x in np.linspace(-.7, .7, 26)], .0029, 8)
     [K.box('plastic_black', (x, -.166, -.115), (.012, .030, .026), .003) for x in (-.21, .21, .0)]
 def strap(name, L, holes, sp):
-    w = .14; K.zone = name; P = patch('strap_primer', L, w, .006, 44, 8, rnd=.012); border('steel', P, .0056)
-    for s in (-1, 1): v = s * (w / 2 + .0018); u = np.linspace(-L / 2 - .004, L / 2 + .004, 40); wob = .0011 * np.sin(u * 61 + s) + .0008 * np.sin(u * 143); K.grid('sealant_cured', np.stack([arc(u, v + s * (.0036 + wob * .6), RF + .0004), arc(u, v + s * .001, RF + .0036), arc(u, v - s * .0032, RF + .0061)], 1)) # squeezed-out fillet seal
+    w = .14; K.zone = name; P = patch('strap_primer', L, w, .006, 44, 8, rnd=.012); border('strap_primer', P, .0056)
     for i in range(holes):
         u = (i - (holes - 1) / 2) * sp
         for v in (-.046, .046): c, n = on_arc(u + sp / 2, v, .006); (i < holes - 1) and K.lathe('titanium', [(.0004, .0012), (.0048, .0012), (.0064, .0004), (.0066, -.0004)], c, n, 18)

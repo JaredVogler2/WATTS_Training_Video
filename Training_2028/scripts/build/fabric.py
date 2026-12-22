@@ -34,14 +34,19 @@ class Garment:
         m = np.pad(s.mask, 1); d, idx = ndi.distance_transform_edt(m, return_indices=True); s.edge = d[1:-1, 1:-1] * s.px; arc = np.zeros(m.shape, 'f4')
         for c in cv2.findContours(255 - m.astype('u1') * 255, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]:
             c = c[:, 0]; arc[c[:, 1], c[:, 0]] = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))] * s.px
+        # Panels are cut along mesh edges, which zig-zag by a few millimetres. Sewing follows the smoothed outline.
+        q = np.pad(ndi.gaussian_filter(m.astype('f4'), .011 / s.px) > .5, 8); din, ix = ndi.distance_transform_edt(q, return_indices=True); dout = ndi.distance_transform_edt(~q); c_ = slice(9, -9); s.line = ((din - dout) * s.px)[c_, c_].astype('f4'); a2 = np.zeros(q.shape, 'f4')
+        for c in cv2.findContours(255 - q.astype('u1') * 255, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]:
+            c = c[:, 0]; a2[c[:, 1], c[:, 0]] = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))] * s.px
+        s.run = ndi.gaussian_filter(a2[ix[0], ix[1]], 1.)[c_, c_]
         s.arc = arc[idx[0], idx[1]][1:-1, 1:-1]; s.no = lambda cx, cy, seed, o=3: noise(N, N, cx / s.px, cy / s.px, seed, o)
     def stitch(s, d, along, where=1.0, pitch=.0032, w=.00042):
         dash = np.clip((np.abs(((along / pitch) % 1) - .5) - .12) * -8 + 2.4, 0, 1); line = np.exp(-(d / w) ** 2) * where; groove = np.exp(-(d / (w * 2.6)) ** 2) * where; s.h += (line * dash * .00034 - groove * .00030).astype('f4'); s.thread = np.maximum(s.thread, line * dash); s.cav *= 1 - .34 * groove * (1 - .6 * dash)
     def seam(s, where, two=True, roll=.0011):
-        """A felled seam along the panel edges: ridge, crease, twin needle lines and pucker."""
-        e = s.edge; s.h += (roll * (1 - ss(e, .008, .0105)) * where - .0005 * np.exp(-(e / .0011) ** 2) * where).astype('f4'); s.cav *= 1 - .26 * np.exp(-(e / .0016) ** 2) * where; s.stitch(e - .0018, s.arc, where)
-        if two: s.stitch(e - .0072, s.arc + .0015, where)
-        n = s.no(.05, .05, 77, 2); s.h += (np.sin(s.arc / .0105 * 2 * np.pi * (1 + .12 * n) + 3 * n) * .00034 * np.exp(-e / .013) * where * (.6 + .5 * n)).astype('f4')
+        """A felled seam inside the panel's smoothed outline: ridge, crease, twin needle lines and pucker."""
+        e, r = s.line - .0052, s.run; k = where * ss(s.line, .0025, .0045); s.h += (roll * (1 - ss(e, .008, .0105)) * where - .0006 * np.exp(-(e / .0011) ** 2) * k).astype('f4'); s.cav *= 1 - .30 * np.exp(-(e / .0014) ** 2) * k; s.stitch(e - .0018, r, k)
+        if two: s.stitch(e - .0072, r + .0015, k)
+        n = s.no(.05, .05, 77, 2); s.h += (np.sin(r / .0105 * 2 * np.pi * (1 + .12 * n) + 3 * n) * .00034 * np.exp(-np.maximum(e, 0) / .013) * k * (.6 + .5 * n)).astype('f4')
     def edge_box(s, x, y, cx, cy, hx, hy, r, m, t=.0009, double=True, wear=.05):
         """A patch sewn on top (pocket, flap): x, y are bind-space metres."""
         qx, qy = np.abs(x - cx) - hx + r, np.abs(y - cy) - hy + r; d = np.minimum(np.maximum(qx, qy), 0) + np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - r; inside = ss(-d, -.0004, .0009) * m; s.h += inside * t; s.cav *= 1 - .55 * np.exp(-((d - .0006) / .0012) ** 2) * m; along = np.where(qx > qy, y, x); s.stitch(d + .0018, along, m)
@@ -49,14 +54,14 @@ class Garment:
         s.shade *= 1 + wear * np.exp(-((d + .0004) / .0012) ** 2) * m; return d
     def creases(s, w, seed, amp=1.0):
         """Set-in wrinkles, longer across the grain (around the limb) than along it."""
-        a = warp(s.no(.085, .030, seed, 3), 26, 130, seed + 3); b = warp(s.no(.05, .016, seed + 5, 2), 16, 80, seed + 8); r = ridged(a, .22) * .55 + ridged(b, .25) * .30; r -= r[s.mask].mean(); s.h += (r * .0021 * w * amp).astype('f4'); s.shade *= 1 + .05 * np.clip(r, -1, 1) * w * amp; s.cav *= np.clip(1 + .22 * np.clip(r, -1, .3) * w * amp, .5, 1); return r
+        a = warp(s.no(.085, .030, seed, 3), 26, 130, seed + 3); b = warp(s.no(.05, .016, seed + 5, 2), 16, 80, seed + 8); r = ridged(a, .22) * .55 + ridged(b, .25) * .30; r -= r[s.mask].mean(); r = r * (.12 + .88 * ss(s.edge, .001, .022)); s.h += (r * .0021 * w * amp).astype('f4'); s.shade *= 1 + .05 * np.clip(r, -1, 1) * w * amp; s.cav *= np.clip(1 + .22 * np.clip(r, -1, .3) * w * amp, .5, 1); return r
     def done(s, name, base, thread, alpha=None, extra=None, mott=.04):
         N = s.N; col = np.ones((N, N, 3), 'f4') * base; col *= (s.shade * (1 + mott * s.no(.16, .16, 41, 4) + .5 * mott * s.no(.012, .012, 42, 2)))[..., None]
         if extra is not None: col = extra(col)
         t = s.thread[..., None]; col = col * (1 - .8 * t) + np.asarray(thread, 'f4') * .8 * t; col *= (.72 + .28 * s.cav)[..., None]; h = ndi.gaussian_filter(s.h, .7); save(f'{who}_{name}', col, normal_map(h, s.px), s.cav, s.mask, alpha)
 
 def shirt():
-    s = Garment('shirt'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); side = F['side']; front = (s.lab == 0) * 1.0; body = (s.lab < 2) * 1.0; arm = 1 - body; st = F['station']; hem, neck = F['hem'], F['neck']; cuff = st[s.mask].max(); free = np.maximum(ss(-hem, -.012, -.004) * body, np.maximum(ss(-neck, -.012, -.004), ss(st, cuff - .012, cuff - .004) * arm)); s.seam(1 - free)
+    s = Garment('shirt'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); side = F['side']; front = (s.lab == 0) * 1.0; body = (s.lab < 2) * 1.0; arm = 1 - body; st = F['station']; hem, neck = F['hem'], F['neck']; cuff = st[s.mask].max(); free = np.maximum(ss(-hem, -.012, -.004) * body, np.maximum(ss(-neck, -.012, -.004), ss(st, cuff - .012, cuff - .004) * arm)); s.seam((1 - free) * (s.lab != 0))
     elbow = np.exp(-((np.abs(x) - abs(H['lowerarm01.L'][0])) / .075) ** 2) * arm; pit = np.exp(-(F['armhole'] / .07) ** 2) * .8; waist = np.exp(-((hem - .05) / .07) ** 2) * body; w = np.clip(.26 + .85 * elbow + .7 * pit + .55 * waist + .5 * ss(st, cuff - .16, cuff - .05) * arm, 0, 1.25) * (1 if s.kind != 'tee' else .72) * (.62 if who == 'qa' else 1); s.creases(w, 11)
     if s.kind == 'tee': s.stitch(hem - .021, x, body); s.stitch(hem - .0245, x, body); s.stitch(cuff - st - .021, s.arc, arm); s.stitch(cuff - st - .0245, s.arc, arm); s.h += (.0006 * (1 - ss(hem, .020, .022)) * body + .0006 * ss(st, cuff - .022, cuff - .020) * arm).astype('f4'); s.stitch(neck - .0205, x, body)
     top = H['neck01'][1]; sm = .5 * (s.no(.07, .05, 61) + s.no(.02, .02, 62))
@@ -73,7 +78,7 @@ def shirt():
     s.done('shirt', hexc(base), hexc(dict(red='#b2423a', orange='#e07a36', qa='#3a66a6')[who]), extra=dirt)
 
 def trousers():
-    s = Garment('trousers'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); hem, wd, side, outer, ce = F['hem'], F['waist'], F['side'], F['outer'], F['center']; front = (side > 0) * 1.0; back = 1 - front; free = np.maximum(ss(-hem, -.012, -.004), ss(-wd, -.012, -.004)); s.seam(1 - free)
+    s = Garment('trousers'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); hem, wd, side, outer, ce = F['hem'], F['waist'], F['side'], F['outer'], F['center']; front = (side > 0) * 1.0; back = 1 - front; free = np.maximum(ss(-hem, -.012, -.004), ss(-wd, -.012, -.004)); s.seam((1 - free) * back)
     kn = H['lowerleg01.L'][1]; hip = H['upperleg01.L'][1]; knee = np.exp(-((y - kn) / .085) ** 2); crot = np.exp(-((y - (hip - .05)) / .08) ** 2) * np.exp(-(np.abs(ce) / .13) ** 2); brk = np.exp(-(hem / .13) ** 2)
     r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23)
     for q in (.0205, .0175 + .0065): s.stitch(hem - q, s.arc if False else x + z, 1.0)

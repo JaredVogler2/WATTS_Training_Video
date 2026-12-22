@@ -4,7 +4,7 @@
 <body><canvas id="c"></canvas>
 <script type="module">
 import { getTimeline } from './js/scenarios/index.js';
-import { SceneRenderer } from './js/render/renderer.js';
+import { SceneRenderer } from './js/render/scene3d.js';
 const q = new URLSearchParams(location.search);
 const tl = getTimeline(q.get('scn') || 'level-1');
 const canvas = document.getElementById('c');

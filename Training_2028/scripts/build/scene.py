@@ -13,6 +13,7 @@ def image(path, data=False):
     k = (path, data)
     if k not in IMG: im = bpy.data.images.load(path, check_existing=False); im.colorspace_settings.name = 'Non-Color' if data else 'sRGB'; IMG[k] = im
     return IMG[k]
+MACRO = {'grating': 'metal'}   # the broad, uneven soiling must not repeat the hole pattern
 def material(D, name, relief=1.0):
     col, rough, metal, tex, size, o = M[name]; m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; bs = N['Principled BSDF']; T = f'{D}/tex/'
     def node(t, **k):
@@ -35,7 +36,7 @@ def material(D, name, relief=1.0):
         return m
     mul = node('ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY'); mul.inputs[0].default_value = 1; mul.inputs[6].default_value = c4; g = node('ShaderNodeCombineColor'); L.new(mul.outputs[2], bs.inputs['Base Color']); L.new(g.outputs[0], mul.inputs[7]); shade = att
     if tex:
-        mp = node('ShaderNodeMapping'); L.new(uvn, mp.inputs[0]); mp.inputs[3].default_value = (1 / size,) * 3; t = tx(T + f't_{tex}.jpg', True, mp.outputs[0]); sp = node('ShaderNodeSeparateColor'); L.new(t.outputs[0], sp.inputs[0]); r, ro, ch = sp.outputs; mp2 = node('ShaderNodeMapping'); L.new(uvn, mp2.inputs[0]); mp2.inputs[3].default_value = (1 / size / 5.3,) * 3; t2 = tx(T + f't_{tex}.jpg', True, mp2.outputs[0]); s2 = node('ShaderNodeSeparateColor'); L.new(t2.outputs[0], s2.inputs[0]); v = o.get('var', 1.0)
+        mp = node('ShaderNodeMapping'); L.new(uvn, mp.inputs[0]); mp.inputs[3].default_value = (1 / size,) * 3; t = tx(T + f't_{tex}.jpg', True, mp.outputs[0]); sp = node('ShaderNodeSeparateColor'); L.new(t.outputs[0], sp.inputs[0]); r, ro, ch = sp.outputs; mp2 = node('ShaderNodeMapping'); L.new(uvn, mp2.inputs[0]); mp2.inputs[3].default_value = (1 / size / 5.3,) * 3; t2 = tx(T + f't_{MACRO.get(tex, tex)}.jpg', True, mp2.outputs[0]); s2 = node('ShaderNodeSeparateColor'); L.new(t2.outputs[0], s2.inputs[0]); v = o.get('var', 1.0)
         k = val(val(r, 'MULTIPLY', 2.0 * .8 * v), 'ADD', 1 - .8 * v); k2 = val(val(s2.outputs[0], 'MULTIPLY', 1.1 * v), 'ADD', 1 - .55 * v); shade = val(val(k, 'MULTIPLY', k2), 'MULTIPLY', att); rr = val(val(val(ro, 'SUBTRACT', .5), 'MULTIPLY', .75), 'ADD', val(val(val(s2.outputs[1], 'SUBTRACT', .5), 'MULTIPLY', .5), 'ADD', rough)); L.new(rr, bs.inputs['Roughness'])
         b = node('ShaderNodeBump'); b.inputs['Distance'].default_value = .0016 * o.get('nor', .35) * relief * (4 if tex in ('corrugated',) else 1.6 if tex == 'grating' else 1); b.inputs['Strength'].default_value = 1.0 if tex != 'corrugated' else 1; L.new(tx(T + f't_{tex}_h.jpg', True, mp.outputs[0]).outputs[0], b.inputs['Height']); L.new(b.outputs[0], bs.inputs['Normal'])
         if o.get('chip') or o.get('wear'):

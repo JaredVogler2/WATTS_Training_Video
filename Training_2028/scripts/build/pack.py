@@ -42,7 +42,9 @@ def set_mat(n):
         if os.path.exists(p + '_h.jpg'): k['nh'] = height_normal(p + '_h.jpg', .0012 * .8, dict(skin=28.6, skin_work=10.6 / 8192 * cv2.imread(p + '_h.jpg', 0).shape[1], door=1.2).get(tx[1:], 5) / cv2.imread(p + '_h.jpg', 0).shape[1] if tx[1:] != 'skin' else 62 / cv2.imread(p + '_h.jpg', 0).shape[1])
         return mat(n, **k)
     if tx: h = cv2.imread(T + f't_{tx}_h.jpg', 0); k.update(tile=tex(T + f't_{tx}.jpg'), nh=height_normal(T + f't_{tx}_h.jpg', .0016 * o.get('nor', .35) * (4 if tx == 'corrugated' else 1.6 if tx == 'grating' else 1), size / h.shape[1]), scale=1 / size, var=o.get('var', 1.0), chip=o.get('chip', 0), wear=o.get('wear', 0))
-    return mat(n, **k)
+    i = mat(n, **k)
+    if tx == 'grating': MATS[i][28] = tex(T + 't_metal.jpg')   # broad soiling, not a second, larger hole pattern
+    return i
 # ------------------------------------------------------------------ clothing and skin
 def wear_mats(who):
     C = f'{W}/ctex/{who}_'; g = lambda n: dict(base=tex(C + n + '_c.webp'), nor=tex(C + n + '_n.webp')); sz = {n: float(np.load(f'{W}/cloth/{who}_{n}.npz')['size']) for n in ('shirt', 'trousers', 'vest') if os.path.exists(f'{W}/cloth/{who}_{n}.npz')}; m = {}
@@ -123,4 +125,5 @@ for f in glob.glob(f'{W}/take/*_props.json'): d = json.load(open(f)); open(f[:-4
 names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'strap6', 'strap4')]
 for z in names: mesh('p.' + z, f'{W}/set/props.npz', lambda q, _: q == z)
 mat('hose', col='#7e1a16', rough=.48, tile=tex(T + 't_rubber.jpg'), scale=6, spec=.5); put('mats', np.array(MATS)); put('head', np.array([[str(b) for b in np.load(f'{W}/people/red.npz')['bones']].index('head')], 'i4'))
+json.dump({str(i): str(k) for k, i in TEX.items()}, open(f'{W}/pack/tex.json', 'w'), indent=0)
 F.close(); open(f'{W}/pack/scene.txt', 'w').write('\n'.join(IDX) + '\nmatnames ' + ' '.join(MID) + '\nprops ' + ' '.join(names) + '\n'); print(len(MATS), 'materials', NT, 'textures', os.path.getsize(f'{W}/pack/scene.bin') // 2 ** 20, 'MB')
