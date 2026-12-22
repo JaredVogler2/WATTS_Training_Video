@@ -40,6 +40,10 @@ function turnPalm(along, normal, along2, normal2, w, via = null) {
   along.set(0, 1, 0).applyQuaternion(q); normal.set(0, 0, 1).applyQuaternion(q);
 }
 
+/** Holding a tablet by its edge: half its width, how far below its middle, palm below glass, wrist to edge, how the hand turns in, finger bends. */
+const TABLET = { half: 0.097, near: -0.025, under: 0.026, web: 0.062, turn: 0.75, fingers: [0.02, 0.1, 0.1], thumb: [0.1, 0.35, 0.3], roll: 0, open: 0 };
+/** Pointing at a tablet: from the middle of the palm to the fingertip (across, along, out of the palm), how steeply the hand comes down, how far it turns in. */
+const POINT = { tip: [0.0308, 0.0737, 0.0477], tilt: 0.35, turn: 0.35, glass: 0.0065 };
 const LEG_EASE = 0.003, TALL = 0.018, TOES = 0.8; // metres short of a straight leg; how far the hips rise to stand tall on it; how much of a heel lift the toes give back
 
 /** Analytic two-bone IK. Returns the middle joint and the reach-clamped end point. */
@@ -288,7 +292,9 @@ export class Human {
   solveArms(s, k, handles, qChest, spine, zT, right, t, change) {
     // Right first: a supporting left hand needs to know where the tool is.
     this.toolR = null;
-    for (const arm of [this.arms[1], this.arms[0]]) {
+    // Except when it points at what the left one holds.
+    this.tablet = null;
+    for (const arm of s.point ? this.arms : [this.arms[1], this.arms[0]]) {
       const { side } = arm;
       const out = side === 'L' ? -1 : 1;
       const target = V(s.hands[side]);
@@ -334,12 +340,15 @@ export class Human {
     }
   }
 
+  /** How far a hand has a flat tablet: all the way while it carries one, partly on the way to it or just after letting go. */
+  trayWeight(s, side) { return this.tray === side ? 1 : s.tray?.side === side ? s.tray.w : 0; }
+
   /** A hand with no tool in it: relaxed, bracing, typing, or closing on something. */
   freeHand(arm, s, shoulder, target, pole, zT, right, out, transition, handles) {
     const { side } = arm;
     // An arm with nothing to do hangs by its own weight: nearly straight behind the hip, a little bent in front.
     const { w, swing } = hanging(s, side);
-    const loose = this.tray === side ? 0 : w * (1 - (s.pose?.[side]?.w || 0)) * (1 - (s.brace?.[side] || 0)) * (1 - (side === 'L' ? s.cradle || 0 : 0)) * (1 - (transition?.weight || 0));
+    const loose = w * (1 - this.trayWeight(s, side)) * (1 - (s.pose?.[side]?.w || 0)) * (1 - (s.brace?.[side] || 0)) * (1 - (side === 'L' ? s.cradle || 0 : 0)) * (1 - (transition?.weight || 0));
     if (loose > 0) {
       const a = arm.l1, b = arm.l2 + arm.palmLen * 0.84, bend = 0.33 + 0.17 * swing + 0.05 * swing * swing;
       const away = target.clone().sub(shoulder), far = Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(bend));
@@ -370,17 +379,24 @@ export class Human {
       // Reach out palm down, then tip the fingers up onto the surface; and back the same way.
       turnPalm(along, normal, up, n, brace, [n, up.clone().negate()]);
     }
-    if (this.tray === side) {
-      // A tablet lies on the open palm and fingers, tilted toward the eyes.
-      const eyes = this.carry('spine01', this.eyeMid).addScaledVector(zT, 0.05);
-      const n = eyes.sub(target).normalize();
-      along.addScaledVector(inward, 0.5).addScaledVector(n, -along.dot(n)).normalize();
-      normal.copy(n).addScaledVector(along, -n.dot(along)).normalize();
-      this.trayN = normal.clone();
+    const tray = this.trayWeight(s, side);
+    let edge = null;
+    if (tray > 0) {
+      // The hand has the tablet by its outer edge: fingers spread under it, thumb over the frame. The glass faces the eyes,
+      // and turns flat on its way to the desk.
+      const flat = s.tray?.flat || 0, eyes = this.carry('spine01', this.eyeMid).addScaledVector(zT, 0.05);
+      const n = eyes.sub(target).normalize().lerp(Y, flat).normalize();
+      const z = zT.clone().lerp(s.tray?.along || zT, flat); z.addScaledVector(n, -z.dot(n)).normalize();
+      const x = new V3().crossVectors(n, z), in2 = x.clone().multiplyScalar(Math.sign(x.dot(inward)) || 1);
+      if (this.tray === side) this.tablet = { n, x, z, center: target.clone() };
+      const a = dir.clone().addScaledVector(n, -dir.dot(n)).normalize().addScaledVector(in2, TABLET.turn).normalize();
+      turnPalm(along, normal, a, n, tray);
+      edge = target.clone().addScaledVector(in2, -TABLET.half - 0.07 * flat).addScaledVector(z, TABLET.near).addScaledVector(n, -TABLET.under)
+        .addScaledVector(along, arm.palmLen * 0.84 - TABLET.web);
     }
     // A load hangs straight down from the fist, wherever the elbow is.
     if (this.bail?.[side]) turnPalm(along, normal, new V3(0, -1, 0).addScaledVector(dir, 0.25), inward, 0.9 * this.bail[side]);
-    let center = target.clone();
+    let center = edge ? target.clone().lerp(edge, tray) : target.clone();
     const cradle = side === 'L' && handles.R ? s.cradle || 0 : 0;
     if (cradle > 0 && this.toolR) {
       const { origin, rotation } = this.toolR;
@@ -393,6 +409,15 @@ export class Human {
       const c2 = new V3(-0.004, (s.cradleY ?? 0) - 0.047, (s.cradleZ ?? 0.018) + 0.05).applyQuaternion(roll).add(origin);
       center.lerp(c2, smoothstep(cradle, 0.35, 1));
       center.y -= 0.046 * Math.sin(Math.PI * cradle);
+    }
+    const point = this.tablet && s.point?.[side];
+    if (point) {
+      const { n, x, z, center: glass } = this.tablet, tip = glass.clone().addScaledVector(x, -point.x).addScaledVector(n, point.y + POINT.glass).addScaledVector(z, point.z);
+      const a = dir.clone().addScaledVector(n, -dir.dot(n)).normalize().addScaledVector(z, POINT.turn).normalize().addScaledVector(n, -POINT.tilt).normalize();
+      const down = n.clone().negate(); down.addScaledVector(a, -down.dot(a)).normalize();
+      turnPalm(along, normal, a, down, point.w);
+      const palm = tip.addScaledVector(new V3().crossVectors(a, down), -POINT.tip[0]).addScaledVector(a, -POINT.tip[1]).addScaledVector(down, -POINT.tip[2]);
+      center.lerp(palm, point.w);
     }
     let curlC = null;
     if (transition) {
@@ -452,7 +477,8 @@ export class Human {
     const g = clamp((s.fingers || s.grip)?.[side] || 0, 0, 1.14), hold = this.hold[side] || 0;
     const cradle = side === 'L' ? smoothstep(s.cradle || 0, 0, 1) : 0;
     const brace = s.brace?.[side] || 0;
-    const typing = s.typing?.[side];
+    const typing = s.typing?.[side], keys = typing ? s.typing.w : 0, tray = this.trayWeight(s, side);
+    const point = s.point?.[side]?.w || 0;
     for (const F of arm.fingers) {
       const thumb = F.i === 1;
       let bend;
@@ -462,10 +488,11 @@ export class Human {
         const closed = thumb ? [0.3, 0.5, 0.5] : [0.9, 1.12, 0.62];
         const w = smoothstep(g, 0.25, 1.1);
         bend = relax.map((r, n) => lerp(r, closed[n], w));
-        if (this.tray === side) bend = thumb ? [0.1, 0.5, 0.45] : [0.12, 0.22, 0.3];
+        if (tray) bend = bend.map((b, n) => lerp(b, (thumb ? TABLET.thumb : TABLET.fingers)[n], tray));
         if (cradle) { const c = thumb ? [0.15, 0.35, 0.3] : [0.5, 0.5, 0.3]; bend = bend.map((b, n) => lerp(b, c[n], cradle)); }
         if (brace) { const c = thumb ? [-0.12, 0, 0] : [-0.02, 0.05, 0.04]; bend = bend.map((b, n) => lerp(b, c[n], brace)); }
-        if (typing) bend = bend.map((b, n) => lerp(b, thumb ? 0.1 : [0.3 + typing[F.i - 2] * 0.16, 0.55, 0.35][n], 0.9));
+        if (point) bend = bend.map((b, n) => lerp(b, (thumb ? [0.3, 0.4, 0.35] : F.i === 2 ? [0.34, 0.24, 0.14] : [0.72 + 0.08 * (F.i - 3), 0.95, 0.5])[n], point));
+        if (keys) bend = bend.map((b, n) => lerp(b, (thumb ? [0.12, 0.16, 0.2] : [0.3 + typing[F.i - 2] * 0.12, 0.6, 0.42])[n], keys));
         // Nobody's hand is a mitten: tiny independent drift.
         if (!thumb) bend[0] += 0.025 * Math.sin(t * 0.61 + F.i * 1.9 + (side === 'L' ? 0 : 2.4));
         bend = bend.map((b, n) => lerp(b, fist[n], hold));
@@ -478,6 +505,7 @@ export class Human {
         const amount = thumb ? bend[n] : bend[n] - [0.1, 0.12, 0.08][n];
         q.multiply(new Q4().setFromAxisAngle(F.axes[n], thumb ? amount * 0.9 : amount));
         if (n === 0 && spread) q.multiply(new Q4().setFromAxisAngle(arm.normal, spread * (side === 'L' ? 1 : -1)));
+        if (n === 0 && thumb && tray) q.multiply(new Q4().setFromAxisAngle(F.dir, (side === 'L' ? -1 : 1) * TABLET.roll * tray)).multiply(new Q4().setFromAxisAngle(arm.normal, (side === 'L' ? -1 : 1) * TABLET.open * tray));
         if (n === 0 && thumb && hold) q.multiply(new Q4().setFromAxisAngle(F.dir, (side === 'L' ? -1 : 1) * 0.35 * hold));
         const i = F.j[n];
         this.pos[i].copy(pos); this.rot[i].copy(q); this.scale[i] = 1;

@@ -188,6 +188,29 @@ function breathe(s, tau, seed = 0) {
  * Nobody stands on both legs alike for long. The weight goes to one side, that hip rises and the shoulder over
  * it drops, the other knee gives; every ten seconds or so it changes over. Level again before the first step.
  */
+/** Where the fist hangs with a tote. */
+const toteAt = (k) => madd(madd(madd(k.shoulderR, UP, -0.555), k.rightT, 0.105), k.fwdT, 0.025);
+
+/** Where a tablet is held to be read. */
+const tabletAt = (s, k = skeleton(s)) => madd(madd(madd(k.shoulderC, UP, -0.3), k.fwdT, 0.26), k.rightT, -0.08);
+
+/** Which fingers are down on a key, 0..1 each: a few strokes a second, one finger at a time. */
+function keystrokes(tau, side, busy) {
+  const out = [0, 0, 0, 0];
+  if (!busy) return out;
+  for (let n = 0; n < 2; n++) {
+    const q = tau * 2.9 + side * 0.53 + n * 0.5, i = Math.floor(q), h = Math.abs(Math.sin(i * 12.9898 + side * 78.233 + n * 37.7) * 43758.5453) % 1;
+    if (h < 0.85) out[Math.floor(h / 0.85 * 4)] = Math.max(out[Math.floor(h / 0.85 * 4)], Math.sin(Math.PI * clamp((q - i) * 1.7, 0, 1)));
+  }
+  return out;
+}
+
+/** Hips back from a tray or a cart while the boots stay where they are, eased in and out over a stay. */
+function leanBack(s, by, tau, dur) {
+  const f = fwdOf(s.yaw), w = by * smooth(tau / 0.7) * smooth((dur - tau - 0.44) / 0.6);
+  s.x -= f.x * w; s.z -= f.z * w;
+}
+
 function atEase(s, tau, dur, seed = 0, amount = 1) {
   const cyc = 10.5 + 1.7 * Math.sin(seed * 2.7), q = (tau + 6.1 + seed * 3.7) / cyc, i = Math.floor(q), into = (q - i) * cyc;
   const size = (n) => (n % 2 ? 1 : -1) * (0.8 + 0.2 * Math.sin(n * 5.1 + seed));
@@ -276,8 +299,7 @@ function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
   }
   if (hold.R === 'tote') {
     // A small pendulum motion and a soft elbow keep the load close.
-    const low = madd(madd(k.shoulderR, UP, -0.555), k.rightT, 0.105);
-    s.hands.R = madd(low, k.fwdT, 0.025 + swingR * 0.05);
+    s.hands.R = madd(toteAt(k), k.fwdT, swingR * 0.05);
     s.grip.R = 1;
   } else if (hold.R) {
     // Leave room between the tool and the belt, especially during turns.
@@ -286,7 +308,7 @@ function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
     s.grip.R = 1;
   }
   if (hold.L === 'tablet') {
-    s.hands.L = madd(madd(madd(k.shoulderC, UP, -0.3), k.fwdT, 0.26 + 0.018 * swingL), k.rightT, -0.08);
+    s.hands.L = madd(tabletAt(s, k), k.fwdT, 0.018 * swingL);
     s.grip.L = 1;
     swingL = 0;
   } else if (hold.L) {
@@ -421,16 +443,18 @@ const POSES = {
   /** At the job kiosk: badge, type, read, use the mouse. */
   kiosk(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
-    s.lean = 0.12;
+    s.lean = 0.16;
     s.crouch = 0.01;
     breathe(s, tau, 0.4);
     const r = rightOf(s.yaw);
+    leanBack(s, 0.075, tau, seg.params.dur);
     const kb = FIX.keyboard;
     const keyL = v3(kb.x - r.x * 0.1, kb.y, kb.z - r.z * 0.1);
     const keyR = v3(kb.x + r.x * 0.1, kb.y, kb.z + r.z * 0.1);
     const { it, i, u } = itemAt(seg.params.items, tau);
     s.look = FIX.monitor;
-    const typing = (side) => 0.014 * Math.max(0, Math.sin(tau * 19 + side * 2.1)) + 0.008 * Math.max(0, Math.sin(tau * 13 + side));
+    const typing = (side) => 0.004 * Math.sin(tau * 4.3 + side * 2.1) + 0.003 * Math.sin(tau * 7.1 + side);
+    s.typing = { w: smooth(tau / 0.4) * smooth((seg.params.dur - tau - 0.5) / 0.4), L: keystrokes(tau, 0, it.a === 'type'), R: it.a === 'type' || it.a === 'badge' ? keystrokes(tau, 1, it.a === 'type') : null };
     if (it.a === 'badge') {
       const w = smooth(u / 0.3) * (1 - smooth((u - 0.7) / 0.3));
       s.hands.R = lerp(madd(keyR, UP, 0.02), FIX.badge, w);
@@ -446,6 +470,14 @@ const POSES = {
       s.hands.L = madd(keyL, UP, 0.005);
       s.hands.R = madd(FIX.mouse, UP, 0.0);
       s.look = add(FIX.monitor, v3(0, Math.sin(tau * 0.8) * 0.06, Math.sin(tau * 1.3) * 0.12));
+    }
+    if (seg.params.late && tau < seg.params.late + 1.2) {
+      // On the way down to the floor with the tote the free hand goes to the knee, clear of the tray.
+      const k = skeleton(s), w = 1 - smooth((tau - seg.params.late - 0.2) / 0.8);
+      s.hands.L = lerp(s.hands.L, madd(madd(k.shoulderL, UP, -0.52), k.fwdT, 0.06), w);
+      s.look = lerp(s.look, FIX.kioskFloor, w * smooth(tau / 1.1));
+      if (tau < seg.params.late) { s.hands.R = toteAt(k); s.grip.R = 1; }
+      s.typing.w *= 1 - w;
     }
     // Travel between keyboard and mouse within the current action.
     if (i && tau - it.t0 < 0.28) {
@@ -467,10 +499,16 @@ const POSES = {
     const r = rightOf(s.yaw);
     const kb = FIX.qaKeyboard;
     const t = tau % 9;
-    const typing = (side) => (t < 5 ? 0.012 * Math.max(0, Math.sin(tau * 17 + side * 2.3)) : 0);
+    const dur = seg.params?.dur ?? seg.t1 - seg.t0, busy = smooth(t / 0.4) * (1 - smooth((t - 5) / 0.4));
+    const typing = (side) => busy * (0.004 * Math.sin(tau * 4.1 + side * 2.3) + 0.003 * Math.sin(tau * 6.7 + side));
+    s.typing = { w: smooth(tau / 0.4) * smooth((dur - tau - 0.5) / 0.4), L: keystrokes(tau, 0, busy > 0.5), R: keystrokes(tau, 1, busy > 0.5) };
     s.hands.L = v3(kb.x - r.x * 0.1, kb.y + typing(0), kb.z - r.z * 0.1);
     s.hands.R = v3(kb.x + r.x * 0.1, kb.y + typing(1), kb.z + r.z * 0.1);
     s.look = FIX.qaMonitor;
+    if (seg.params?.tablet) {
+      const [put, take] = seg.params.tablet, holding = Math.max(1 - smooth((tau - put) / 0.4), smooth((tau - take) / 0.5));
+      if (holding) { s.hands.L = lerp(s.hands.L, tabletAt(s), holding); s.grip.L = holding; }
+    }
     return s;
   },
 
@@ -493,6 +531,7 @@ const POSES = {
     reachBody(s, lerp(s.hands.R, s.hands.L, 0.5), { maxLean: 0.35 });
     const P = seg.params;
     leanOnBench(s, seg, keys, tau);
+    if (Math.abs(seg.x - BENCH.x) < BENCH.w / 2) leanBack(s, 0.1, tau, P.dur);
     if (P.assemble && tau >= P.assemble[0]) {
       // Reach for the kit as the drill test winds down. The short stow beat
       // is for bringing it to the belt, not a second full out-and-back reach.
@@ -573,11 +612,16 @@ const POSES = {
     s.aimWeight = { R: smooth((tau - 0.4) / 0.65) * (P.sign ? 1 - smooth((tau - stow + 0.75) / 0.5) : 1) };
     if (P.sign && tau >= P.sign[0]) {
       const u = clamp((tau - P.sign[0]) / Math.max(0.5, P.sign[1] - P.sign[0]), 0, 1);
-      const pad = madd(madd(madd(k.shoulderC, UP, -0.25), k.fwdT, 0.3), k.rightT, -0.04);
+      const pad = madd(madd(madd(k.shoulderC, UP, -0.31), k.fwdT, 0.3), k.rightT, -0.04);
       s.hands.L = lerp(s.hands.L, pad, signWeight);
-      const scribble = v3(Math.sin(tau * 11) * 0.03, 0.02 + Math.abs(Math.sin(tau * 7)) * 0.01, Math.cos(tau * 9) * 0.02);
-      const lift = smooth((u - 0.85) / 0.15);
-      s.hands.R = lerp(s.hands.R, add(madd(pad, k.rightT, 0.1), lerp(scribble, v3(0, 0.08, 0), lift)), writing);
+      // Down the checklist with the fingertip, then a signature near the foot of the page.
+      // Metres on the glass: to the right of its middle, above it, up the page.
+      const q = (tau - P.sign[0]) / 0.62, n = Math.floor(q), sign = smooth((u - 0.5) / 0.08), lift = smooth((u - 0.86) / 0.14);
+      const tick = v3(0.045, 0.014 * (1 - smooth((q - n - 0.15) / 0.2)) + 0.014 * smooth((q - n - 0.6) / 0.25), 0.05 - 0.02 * (n + smooth((q - n) / 0.35)));
+      const write = v3(-0.03 + 0.075 * clamp((u - 0.55) / 0.3, 0, 1) + 0.005 * Math.sin(tau * 11), 0.001, -0.06 + 0.007 * Math.sin(tau * 14));
+      const tip = lerp(lerp(tick, write, sign), v3(0.09, 0.07, -0.05), lift);
+      s.point = { R: { ...tip, w: writing } };
+      s.hands.R = lerp(s.hands.R, madd(madd(pad, k.rightT, 0.13), UP, 0.05), writing);
       s.look = lerp(s.look, pad, signWeight);
     }
     s.grip.R = 1 - 0.65 * writing; s.grip.L = 1;
@@ -1032,6 +1076,7 @@ function cribPose(seg, tau, keys) {
   const side = engaged.L > engaged.R ? 'L' : 'R';
   s.look = keyLerp(keys.look, tau);
   const target = lerp(s.look, hands[side], engaged[side]);
+  leanBack(s, 0.055, tau, seg.params.dur);
   reachBody(s, target);
   s.crouch = Math.max(s.crouch, clamp(s.y + 1.04 - target.y, 0, 0.43) * engaged[side]);
   relaxHands(s);
@@ -1121,6 +1166,8 @@ function blendHold(a, b, w) {
       if (p || q) out.pose[side] = (p?.w || 0) > (q?.w || 0) ? p : q || p;
     }
   }
+  const point = faded(a.point?.R, 1 - w) || faded(b.point?.R, w);
+  if (point) out.point = { R: point };
   if (a.brace || b.brace) {
     const reach = (h, f) => Math.max(h?.L || 0, h?.R || 0) * f;
     const lead = reach(a.brace, 1 - w) > reach(b.brace, w) ? a.brace : b.brace || a.brace;

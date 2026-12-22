@@ -177,12 +177,10 @@ export class Stage {
           node.position.copy(hand.pos).y -= 0.01;
           node.rotation.set(0, s.toteYaw ?? s.yaw + Math.PI / 2, 0);
         } else if (node.userData.kind === 'tablet') {
-          // Screen (+Y) faces the holder's eyes; the long edge points up.
-          const n = human.trayN?.clone() || human.headPos.clone().sub(hand.pos).normalize();
-          const z = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
-          const x = new THREE.Vector3().crossVectors(n, z);
-          node.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, z));
-          node.position.copy(hand.pos).addScaledVector(n, 0.021).addScaledVector(z, 0.03);
+          // The screen (+Y) faces the holder's eyes; the head of the page is at -Z, away from them.
+          const { x, n, z, center } = human.tablet;
+          node.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x.clone().negate(), n, z.clone().negate()));
+          node.position.copy(center);
         } else {
           node.position.copy(hand.pos);
           node.quaternion.copy(hand.quat);

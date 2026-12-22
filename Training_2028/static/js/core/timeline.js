@@ -128,6 +128,7 @@ function buildTimeline(scn, times) {
   // Close every actor's track with an idle hold past the post-roll.
   const end = tl.duration + tl.postroll + 30;
   for (const id of Object.keys(tl.actors)) pushIdle(ctx, id, end);
+  restTablet(tl);
   for (const p of Object.values(tl.props)) p.keys.sort((a, b) => a.t - b.t);
   for (const a of Object.values(tl.actors)) unhurry(a.segs);
   for (const a of Object.values(tl.actors)) a.segs.forEach((s) => { if (s.kind === 'walk') s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); else if (!s.hold) s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); });
@@ -143,6 +144,21 @@ function buildTimeline(scn, times) {
   tl.mechanics = mechanicsSummary(tl, scn);
   tl.totals = leanTotals(tl.elements);
   return tl;
+}
+
+/** At the desk the inspector types with both hands: the tablet lies beside the keyboard until they leave again. */
+function restTablet(tl) {
+  const init = tl.props.tablet?.keys[0];
+  if (init?.mode !== 'hand') return;
+  const segs = tl.actors[init.actor].segs, last = segs[segs.length - 1];
+  for (const s of segs) {
+    if (s.pose !== 'desk' || s.t1 - s.t0 < 4) continue;
+    const put = s === segs[0] ? -Infinity : s.t0 + 1.35, take = s === last ? Infinity : s.t1 - 1.15;
+    const lie = { t: put, mode: 'at', pos: FIX.qaTablet, rotY: -Math.PI / 2 };
+    if (s === segs[0]) tl.props.tablet.keys[0] = lie; else tl.props.tablet.keys.push(lie);
+    if (s !== last) tl.props.tablet.keys.push({ ...init, t: take });
+    s.params.tablet = [put - s.t0, take - s.t0];
+  }
 }
 
 function makeCtx(tl) {
@@ -309,16 +325,22 @@ const ACTIVITIES = {
     if (p.look && typeof p.look === 'string') seg.params.look = { ...NODES[p.look], y: 1.6 };
   },
 
-  kiosk(ctx, { start, dur, p, seg }) {
+  kiosk(ctx, { actorId, start, dur, p, seg }) {
     const prog = KIOSK[p.program];
     if (!prog) throw new Error(`Unknown kiosk program ${p.program}`);
     let acc = 0;
-    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: acc * dur, t1: (acc + f) * dur }; acc += f; return it; });
-    for (const [f, state] of prog.screens) ctx.screen(start + f * dur, state, p.inspection);
+    // Nobody badges and types with a full tote in the hand: it goes on the floor first.
+    const tote = ctx.tl.props.tote?.keys.reduce((a, k) => (k.t <= start && k.t >= a.t ? k : a));
+    const late = tote?.mode === 'hand' && tote.actor === actorId ? 1.75 : 0, at = (f) => late + f * (dur - late);
+    if (late) ctx.prop('tote', start + late, { mode: 'at', pos: FIX.kioskFloor, rotY: 0 });
+    seg.params.late = late;
+    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: at(acc), t1: at(acc + f) }; acc += f; return it; });
+    for (const [f, state] of prog.screens) ctx.screen(start + (f && at(f)), state, p.inspection);
     acc = 0;
     for (const [label, f] of p.subs || prog.subs) { ctx.sub(label, start + acc * dur, start + (acc + f) * dur); acc += f; }
-    for (const [f, kind] of prog.sfx) ctx.sfx(start + f * dur, kind);
+    for (const [f, kind] of prog.sfx) ctx.sfx(start + at(f), kind);
     for (const it of seg.params.items) if (it.a === 'type') ctx.loop(start + it.t0 + 0.3, start + it.t1 - 0.2, 'typing');
+    seg.params.dur = dur;
     seg.params.program = p.program;
     seg.params.inspection = p.inspection;
   },

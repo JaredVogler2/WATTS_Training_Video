@@ -237,7 +237,23 @@ static void drawPlate(const string &file, const Cam &C, int W, int H, float lon,
 static Cam look(V3 p, V3 t, float vf, float asp) { Cam c; c.o = p; c.f = unit(t - p); c.r = unit(cross(c.f, V3(0, 1, 0))); c.u = cross(c.r, c.f); c.th = std::tan(vf * PI / 360); c.ta = c.th * asp; return c; }
 static V3 v3(const string &s) { V3 v; sscanf(s.c_str(), "%f,%f,%f", &v.x, &v.y, &v.z); return v; }
 #include "bake.h"
+// What moving things pass through the hall? One line per frame, thing and hall material: how many edges cross, how deep, and where.
+static void clashes(const string &out) {
+  FILE *q = fopen(out.c_str(), "w"); const int every = opt("every", 6), end = opt("until", FRAMES); struct Own { string n; int t0, t1, v0, v1; }; vector<Own> O; for (auto &A : AC) if (!A.crew) O.push_back({A.who, A.t0, A.t0 + A.nt, A.v0, A.v0 + A.nv}); for (auto &s : SL) if (s.prop >= 0) O.push_back({s.key, s.t0, s.t0 + PR[s.prop].m.nt(), s.v0, s.v0 + PR[s.prop].m.nv()});
+  for (int f = opt("from", 144); f < end; f += every) { setFrame(f, 0); for (auto &o : O) { std::map<std::pair<int, int>, vector<std::pair<V3, V3>>> C;
+#pragma omp parallel for schedule(dynamic, 512)
+      for (int t = o.t0; t < o.t1; t++) for (int k = 0; k < 3; k++) { const int a = D.t[t * 3 + k], b = D.t[t * 3 + (k + 1) % 3]; if (a > b) continue; const V3 p = D.P[a], d = D.P[b] - p; const float l = len(d); if (p.x < -400 || l < 1e-4f) continue; RT = 0; const Hit h = trace(SS, p, d / l, 1e-4f, l, 0, M_SOLID); if (!h.ok) continue; const int *z = &S.t[h.p * 3]; const V3 n = unit(cross(S.P[z[1]] - S.P[z[0]], S.P[z[2]] - S.P[z[0]]));
+#pragma omp critical
+        C[{D.m[t], S.m[h.p]}].push_back({p + d * (h.t / l), n}); }
+      for (auto &c : C) { float deep = 0; V3 at; const int N = c.second.size(), st = max(1, N / 8);   // near each crossing: how far the thing reaches past the surface, on its shorter side
+#pragma omp parallel for schedule(dynamic, 1)
+        for (int i = 0; i < N; i += st) { const V3 p = c.second[i].first, n = c.second[i].second; float hi = 0, lo = 0; for (int j = o.v0; j < o.v1; j += o.v1 - o.v0 > 9000 ? 3 : 1) { const V3 e = D.P[j] - p; if (dot(e, e) > .0025f) continue; const float x = dot(e, n); hi = max(hi, x); lo = min(lo, x); } const float w = min(hi, -lo);
+#pragma omp critical
+          if (w > deep) { deep = w; at = p; } }
+        fprintf(q, "%.3f %s %s %s %d %.4f %.3f %.3f %.3f\n", (f - 144) / 24.f, o.n.c_str(), PK.mats[c.first.first].c_str(), PK.mats[c.first.second].c_str(), N, deep, at.x, at.y, at.z); } } }
+  fclose(q); }
 static void render(const string &W_, const string &level) {
+  if (OPT.count("clash")) return clashes(opts("clash"));
   if (OPT.count("points")) return bakePoints(opts("points"), opts("to"), opt("lamps", 48), opt("rays", 256)); if (OPT.count("probes")) return bakeProbes(opts("probes"), opts("to"), opt("rays", 1024)); if (OPT.count("props")) return bakeProps(opts("to"));
   int W = opt("w", 1280), H = opt("h", 720), spp = opt("spp", 8); float ev = opt("ev", .3f); { size_t z; const float *p = (const float *)Pack::map(W_ + "/film/agx.f32", &z); LUT.assign(p, p + z / 4); } string out = opts("out", W_ + "/out/f_"); vector<uint8_t> px; float shut = opt("shutter", .5f);
   if (OPT.count("plates")) { std::ifstream f(opts("plates")); string l; while (std::getline(f, l)) { std::stringstream s(l); string n; float w, h, vf, lo, la; V3 p, t; s >> n >> w >> h >> p.x >> p.y >> p.z >> t.x >> t.y >> t.z >> vf >> lo >> la; string file = W_ + "/plates/" + n + ".bin"; if (!access(file.c_str(), R_OK) && !opt("again", 0)) continue; Cam C = look(p, t, vf, w / h); vector<V3> o; drawPlate(n, C, w, h, lo, la, opt("spp", 128), o); FILE *q = fopen((file + ".tmp").c_str(), "wb"); float hd[16] = {w, h, p.x, p.y, p.z, t.x, t.y, t.z, vf, lo, la}; fwrite(hd, 4, 16, q); fwrite(o.data(), 12, o.size(), q); fclose(q); rename((file + ".tmp").c_str(), file.c_str()); } return; }

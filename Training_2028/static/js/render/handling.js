@@ -68,11 +68,14 @@ function reach(s, hand, goal, weight) {
   s.side += right * 1.6;
   s.x += d.x * 0.27;
   s.z += d.z * 0.27;
-  s.crouch = clamp(s.crouch - d.y, 0, 0.42);
+  const down = s.crouch - d.y;
+  s.crouch = clamp(down, 0, 0.42);
+  // What the knees cannot give on the way to the floor, the back does.
+  if (down > 0.42) { s.lean += (down - 0.42) * 1.2; s.side += (hand === 'R' ? 1 : -1) * (down - 0.42) * 2.2; }
 }
 
 function transfer(s, t, event) {
-  const { side, a, b, t0, t1, start, end, handle, tote, prep } = event;
+  const { side, a, b, t0, t1, start, end, handle, tote, tablet, prep } = event;
   const u = clamp((t - t0) / (t1 - t0), 0, 1);
   const inHand = t >= t0 && t < t1;
   const weight = t < t0 ? ease(t, start, t0) : t >= t1 ? 1 - ease(t, t1, end) : 1;
@@ -86,16 +89,22 @@ function transfer(s, t, event) {
   const turn = (tail < edge ? tail * tail / (2 * edge) : tail - edge / 2) / (1 - edge);
   const rotation = a.rotation.clone().slerp(b.rotation, u < 0.5 ? turn : 1 - turn);
   // Clear the cart and tote rim before moving laterally.
-  const arc = ease(u, 0, 0.47) * (1 - ease(u, 0.53, 1));
+  const arc = event.down ? 0 : ease(u, 0, 0.47) * (1 - ease(u, 0.53, 1));
   const peak = Math.max(a.center.y, b.center.y, event.clearance);
   center.y = lerp(center.y, peak, arc);
-  const through = tote ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
+  const through = tote || tablet ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
   s.handling = Math.max(s.handling || 0, weight * through);
   reach(s, side, center, trunk * through);
+  if (event.down) {
+    // Going down to the floor the free hand comes along, over the thigh.
+    const other = side === 'R' ? 'L' : 'R', k = skeleton(s), knee = vec(k['shoulder' + other]).addScaledVector(up, -0.46).addScaledVector(vec(k.fwdT), 0.2);
+    s.hands[other] = vec(s.hands[other]).lerp(knee, trunk * through);
+  }
   if (!weight) return;
   if (inHand || !handle) {
     s.hands[side] = vec(s.hands[side]).lerp(center, weight);
     if (tote) s.toteYaw = lerp(a.yaw, b.yaw, move);
+    else if (tablet) s.tray = { side, w: weight, flat: a.rest ? 1 - move : move, along: new Vector3(0, 0, -1).applyQuaternion((a.rest ? a : b).rotation) };
     else (s.transport ??= {})[side] = rotation;
   } else {
     // Lift off the handle before sweeping across to the next item.
@@ -128,7 +137,7 @@ export function buildHandling(tl, tools, slots) {
     const s = samplePose(tl, actor, t);
     return { center: vec(s.hands[side]), rotation: new Quaternion().setFromAxisAngle(up, s.yaw), yaw: s.yaw + quarter };
   };
-  for (const [id, { keys }] of Object.entries(tl.props)) {
+  for (const [id, { keys, kind }] of Object.entries(tl.props)) {
     for (const [i, key] of keys.entries()) {
       if (key.mode !== 'hand' || !Number.isFinite(key.t)) continue;
       const { actor, hand: side, t: t0 } = key;
@@ -140,14 +149,15 @@ export function buildHandling(tl, tools, slots) {
       const stage = (from, to, start, end, peak, prep = false) => {
         events.push({ actor, side, a: from, b: to, t0: start, t1: end, handle, prep,
           start: start - (from.rest || !a ? 0.55 : 0), end: end + (to.rest ? 0.45 : 0),
-          clearance: peak, tote: id === 'tote' });
+          clearance: peak, down: to.floor, tote: id === 'tote', tablet: kind === 'tablet' });
       };
       if (a) a.rest = true;
       if (b) b.rest = true;
-      if (id === 'tote') {
+      if (b) b.floor = next.pos === FIX.kioskFloor;
+      if (id === 'tote' || kind === 'tablet') {
         // The carry bar meets the palm at both ends of a walk. Do not
         // interpolate across the intervening walking segment.
-        const hold = 0.72;
+        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 1.6 : 0.72;
         if (a) stage({ ...a, yaw: 0 }, base(actor, side, t0 + hold), t0, t0 + hold, a.center.y + 0.055);
         if (b) stage(base(actor, side, next.t - hold), { ...b, yaw: 0 }, next.t - hold, next.t, b.center.y + 0.055);
         continue;

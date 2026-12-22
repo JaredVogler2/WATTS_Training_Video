@@ -154,11 +154,14 @@ export { yawTo };
 // ── Fixture points the actors interact with ───────────────────────────────────
 
 export const FIX = {
-  keyboard: { x: -22.1, y: 1.04, z: 9.4 },
-  mouse: { x: -22.08, y: 1.045, z: 9.08 },
+  // Where the palm hovers: the fingertips reach down to the keys from there.
+  keyboard: { x: -22.07, y: 1.088, z: 9.4 },
+  mouse: { x: -22.05, y: 1.07, z: 9.08 },
+  kioskFloor: { x: -21.6, y: 0.016, z: 9.03 },
   badge: { x: -22.22, y: 1.2, z: 8.96 },
   monitor: { x: -22.4, y: 1.45, z: 9.4 },
-  qaKeyboard: { x: -6.68, y: 1.04, z: 10.4 },
+  qaKeyboard: { x: -6.71, y: 1.096, z: 10.4 },
+  qaTablet: { x: -6.65, y: 1.0235, z: 10.02 },
   qaMonitor: { x: -6.36, y: 1.42, z: 10.4 },
   // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95.
   cribTote: { x: -27.28, y: 0.95, z: 7.6 },
