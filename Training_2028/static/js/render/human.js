@@ -10,7 +10,7 @@
  * seek lands on exactly the frame that playback shows.
  */
 import * as THREE from '../../vendor/three.min.js';
-import { skeleton, BODY } from '../core/poses.js';
+import { hanging, skeleton, BODY } from '../core/poses.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4;
@@ -40,7 +40,7 @@ function turnPalm(along, normal, along2, normal2, w, via = null) {
   along.set(0, 1, 0).applyQuaternion(q); normal.set(0, 0, 1).applyQuaternion(q);
 }
 
-const LEG_EASE = 0.008, TOES = 0.8; // metres short of a straight leg; how much of a heel lift the toes give back
+const LEG_EASE = 0.003, TALL = 0.018, TOES = 0.8; // metres short of a straight leg; how far the hips rise to stand tall on it; how much of a heel lift the toes give back
 
 /** Analytic two-bone IK. Returns the middle joint and the reach-clamped end point. */
 export function solveIK(a, target, l1, l2, poleDir, soft = 0.03) {
@@ -217,7 +217,7 @@ export class Human {
     const k = skeleton(s);
     const ks = this.legScale;
     const pelvis = V(k.pelvis);
-    pelvis.y = s.y + (pelvis.y - s.y) * ks;
+    pelvis.y = s.y + (pelvis.y - s.y) * ks + TALL;
     // Torso frame: Y along the spine, Z toward the torso's facing, X to the actor's left.
     const spine = V(k.spineDir), fwdT = V(k.fwdT), right = V(k.rightT);
     const zT = fwdT.clone().addScaledVector(spine, -fwdT.dot(spine)).normalize();
@@ -337,6 +337,14 @@ export class Human {
   /** A hand with no tool in it: relaxed, bracing, typing, or closing on something. */
   freeHand(arm, s, shoulder, target, pole, zT, right, out, transition, handles) {
     const { side } = arm;
+    // An arm with nothing to do hangs by its own weight: nearly straight behind the hip, a little bent in front.
+    const { w, swing } = hanging(s, side);
+    const loose = this.tray === side ? 0 : w * (1 - (s.pose?.[side]?.w || 0)) * (1 - (s.brace?.[side] || 0)) * (1 - (side === 'L' ? s.cradle || 0 : 0)) * (1 - (transition?.weight || 0));
+    if (loose > 0) {
+      const a = arm.l1, b = arm.l2 + arm.palmLen * 0.84, bend = 0.33 + 0.17 * swing + 0.05 * swing * swing;
+      const away = target.clone().sub(shoulder), far = Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(bend));
+      target = target.clone().lerp(shoulder.clone().addScaledVector(away, far / away.length()), loose);
+    }
     let ik = solveIK(shoulder, target, arm.l1, arm.l2 + arm.palmLen * 0.84, pole);
     const dir = ik.end.clone().sub(ik.mid).normalize();
     // Palm frame: along the forearm, palm facing the thigh when hanging, facing down over a bench.
@@ -450,7 +458,7 @@ export class Human {
       let bend;
       const fist = thumb ? [0.42, 0.62, 0.5] : F.i === 2 ? [0.5, 0.95, 0.55] : [0.98 + 0.05 * (F.i - 3), 1.12, 0.62];
       {
-        const relax = thumb ? [0.05, 0.12, 0.16] : [0.18 + 0.05 * (F.i - 2), 0.34 + 0.05 * (F.i - 2), 0.2];
+        const relax = thumb ? [0.14, 0.2, 0.24] : [0.3 + 0.07 * (F.i - 2), 0.5 + 0.06 * (F.i - 2), 0.28];
         const closed = thumb ? [0.3, 0.5, 0.5] : [0.9, 1.12, 0.62];
         const w = smoothstep(g, 0.25, 1.1);
         bend = relax.map((r, n) => lerp(r, closed[n], w));

@@ -85,6 +85,16 @@ function stanceFeet(x, y, z, yaw, width = BODY.stance, toe = 0.02) {
   };
 }
 
+/** How far a hand hangs loose at the side (1) rather than being on its way somewhere (0), and where it is in its swing. */
+export function hanging(s, side, k = skeleton(s)) {
+  const p = sub(s.hands[side], k['shoulder' + side]), sign = side === 'L' ? -1 : 1;
+  const ahead = p.x * k.fwdT.x + p.z * k.fwdT.z, out = sign * (p.x * k.rightT.x + p.z * k.rightT.z);
+  const swing = clamp((ahead - 0.05) / 0.19, -1, 1);
+  const off = Math.hypot(ahead - 0.05 - 0.19 * swing, out - 0.035, p.y + 0.56 - swing * swing * 0.035 - swing * 0.019);
+  // A closed hand has business there: something in it, or in the pouch it is reaching into.
+  return { w: (1 - smooth((off - 0.02) / 0.12)) * (1 - smooth(((s.grip[side] || 0) - 0.3) / 0.35)), swing };
+}
+
 /** Fill unset hands with a relaxed hanging position (plus optional walk swing). */
 function relaxHands(s, swingL = 0, swingR = 0) {
   const k = skeleton(s);
