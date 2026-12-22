@@ -61,6 +61,8 @@ def static(pre, name, level, tag):
         for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)): q = np.maximum(0, (A['n'][t[:, a]] * A['n'][t[:, b]]).sum(1)); q = np.where(q > .9, q * q, 0) / (.05 + np.linalg.norm(A['v'][t[:, a]] - A['v'][t[:, b]], axis=1)); w += np.bincount(g[t[:, a]], q, ng); [s.__setitem__((slice(None), i), s[:, i] + np.bincount(g[t[:, a]], q * X[g[t[:, b]], i], ng)) for i in range(3)]
         E = np.where(w[g, None] > 0, .5 * X[g] + .5 * s[g] / np.maximum(w[g, None], 1e-9), X[g])
     print(name, len(t), 'tris', nv, 'verts, light p50/p99/max', np.round(np.percentile(E.max(1), (50, 99, 100)), 2)); EM = 12.
+    # Sheets drawn on both sides lie exactly on each other and would flicker between their two lights: part them a little.
+    ks = np.round(np.concatenate([A['v'] * 5000, A['n'] * 20], 1)).astype('i8'); ko = np.round(np.concatenate([A['v'] * 5000, -A['n'] * 20], 1)).astype('i8'); _, g2 = np.unique(np.concatenate([ks, ko]), axis=0, return_inverse=True); g2 = g2.ravel(); pair = np.isin(g2[nv:], g2[:nv]); A['v'][pair] += A['n'][pair] * .0015; print('two-sided corners', int(pair.sum()))
     near = np.linalg.norm(np.maximum(0, np.maximum(BOX[0] - A['v'][t].mean(1), A['v'][t].mean(1) - BOX[1])), axis=1) < 2; ch = []; R = {k: [] for k in ('p', 'n', 'uv', 'e', 'i')}; ov = oi = 0
     for mi in np.unique(m):
         for z in (1, 0):
