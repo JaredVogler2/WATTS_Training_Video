@@ -56,7 +56,9 @@ export class WorkState {
       const at = Object.fromEntries([...names, 'seal'].map((m) => [m, add(m, `${m}${i}`)]));
       return { at, base: new V3(p.x, p.y, p.z), n, q, s: tl.work.holes[i] || {}, roll: rand(i, 3) * TAU };
     });
-    this.tags = tl.tags.map((tag, k) => {
+    // The fault is logged twice (found, then recorded): one label goes on the part.
+    const first = (tag, k) => tag.kind !== 'reject' || !tl.tags.slice(0, k).some((x) => x.kind === 'reject' && x.hole === tag.hole);
+    this.tags = tl.tags.filter(first).map((tag, k) => {
       let p;
       if (tag.kind === 'reject' && tag.hole != null) p = fuselageArcPoint(this.wp.cx + this.wp.holes[tag.hole].u, this.wp.cy, this.wp.holes[tag.hole].v - 0.085, this.out + 0.002);
       else p = fuselageArcPoint(this.wp.cx + (this.panel ? this.wp.w : this.wp.len) / 2 + 0.12, this.wp.cy, (k % 2) * 0.075 - 0.03, 0.003);

@@ -181,7 +181,7 @@ void main() {
 #endif
   float coat = 0.;
 #ifdef GLOVE
-  coat = smoothstep(.35, .65, vC.x); bc = mix(bc, tint2, coat); r = mix(r, .46, coat); sh *= 1. - coat; sp = mix(.3, .5, coat);
+  coat = smoothstep(.4, .6, vC.x); bc = mix(vec3(.018, .035, .075), bc, smoothstep(.35, .65, vC.y)) * vC.z; bc = mix(bc, tint2, coat); r = mix(r, .46, coat); sh *= 1. - coat; sp = mix(.3, .5, coat);
 #endif
 #ifdef MICRO
   { vec3 q = texture(tMicro, FLIP(u * mscale)).rgb; float st = mstr * (1. - .72 * coat); d = (q.xy * 2. - 1.004) * st; bc *= mix(1., clamp(q.z * 2., .4, 1.7), .8 * (1. - coat)); }

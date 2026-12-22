@@ -26,6 +26,14 @@ def height_normal(path, dist, texel):
     h = cv2.imread(path, 0).astype('f4') / 255 * dist; gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * texel); gy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / (2 * texel); im = np.dstack([np.clip(-g * 127 + 127.5, 0, 255) for g in (gx, gy)] + [np.full(h.shape, 255, 'f4')] * 2); return tex(k, im.astype('u1'))
 def poly_nor(name):
     im = cv2.imread(f'{T}{name}/nor.jpg')[..., ::-1].astype('f4') / 127.5 - 1; d = cv2.imread(f'{T}{name}/diff.jpg', 0).astype('f4'); d /= cv2.GaussianBlur(d, (0, 0), 40); z = np.maximum(im[..., 2], .3); s = np.dstack([np.clip(im[..., 0] / z * 127 + 127.5, 0, 255), np.clip(im[..., 1] / z * 127 + 127.5, 0, 255), np.clip(d * 127, 0, 255), np.full(d.shape, 255, 'f4')]); return tex(name + '|n', s.astype('u1'))
+def knit_nor(nx=12, ny=16, w=1.7, h=1.25, px=512):
+    """Plain knit, 12 by 16 stitches: every stitch shows two slanted legs that meet in a V."""
+    y, x = np.meshgrid((np.arange(px) + .5) / px * ny, (np.arange(px) + .5) / px * nx, indexing='ij'); rng = np.random.default_rng(4); z = np.zeros((px, px), 'f4')
+    for dy in (-1, 0, 1):
+        cy = np.floor(y) + dy; fy = y - cy - .5; fx = x - np.floor(x) - .5; cell = (cy.astype(int) % ny, np.floor(x).astype(int) % nx); wob = rng.normal(size=(ny, nx)) * .03 if dy == -1 else wob; hi = 1 + 2.4 * wob[cell]
+        for q in (-1, 1): a = (fx - q * .235) * w; b = fy * h; c, k = np.cos(q * .42), np.sin(q * .42); u, v = a * c - b * k, a * k + b * c; e = 1 - (u / .37) ** 2 - (v / 1.05) ** 2; z = np.maximum(z, np.sqrt(np.clip(e, 0, 1)) * hi * (.86 + .14 * (v / 1.05)))
+    z = cv2.GaussianBlur(np.tile(z, (3, 3)), (0, 0), 1.6)[px:2 * px, px:2 * px]; tx, ty = nx * w / px, ny * h / px; H = .42; gx = (np.roll(z, -1, 1) - np.roll(z, 1, 1)) * H / (2 * tx); gy = (np.roll(z, 1, 0) - np.roll(z, -1, 0)) * H / (2 * ty); k = np.sqrt(1 + gx * gx + gy * gy)
+    return tex('knit|n', np.dstack([np.clip(-gx / k * 127 + 127.5, 0, 255), np.clip(-gy / k * 127 + 127.5, 0, 255), np.clip((.35 + .75 * z) * 127, 0, 255), np.full(z.shape, 255, 'f4')]).astype('u1'))
 MATS, MID = [], {}
 def mat(name, col='#ffffff', rough=.5, metal=0, clear=0, spec=.5, emit=0, kind=0, base=-1, tile=-1, nh=-1, trough=-1, nor=-1, micro=-1, mscale=1, scale=1, var=1, tri=0, chip=0, wear=0, sheen=0, mstr=1, nstr=1, tint2='#000000'):
     if name in MID: return MID[name]
@@ -58,7 +66,7 @@ def wear_mats(who):
     m['brow'] = hair('brow', find(MH + 'eyebrows/' + br), dict(red='#6b4a33', orange='#2a1d17', qa='#7a5a44')[who]); m['lash'] = hair('lash', find(MH + 'eyelashes/' + la), '#1a1412'); m['hair'] = hair('hair', find(MH + 'hair/' + ('rehmanpolanski_hair_bun_brown' if who == 'qa' else 'short02')), dict(red='#7a5a42', qa='#8a6446', orange='#201813')[who])
     lea = dict(micro=poly_nor('brown_leather'), tri=1); m['leather'] = mat('leather', col='#241d19', rough=.55, mscale=1 / .16, mstr=.7, **lea); m['boot'] = mat(who + '.boot', col=dict(red='#6d4a30', orange='#8a6a45', qa='#2b2826')[who], rough=.62, mscale=1 / .14, mstr=.9, **lea); m['rubber'] = mat('sole', col='#1d1c1b', rough=.8, tile=tex(T + 't_rubber.jpg'), nh=height_normal(T + 't_rubber_h.jpg', .0008, .12 / 2048), scale=1 / .12, tri=1)
     m['lace'] = mat(who + '.lace', col=dict(red='#3b2c20', orange='#c8b184', qa='#23201f')[who], kind=2, rough=.85, sheen=.2); m['steel'] = mat('trim_steel', col='#a9a79f', rough=.32, metal=1); m['button'] = mat(who + '.button', col=dict(red='#5b1412', orange='#777', qa='#1d3f70').get(who) if who != 'orange' else '#777777', rough=.32, clear=.3); m['plastic'] = mat('frames', col='#1a1c1e', rough=.28, clear=.4); m['glass'] = mat('lens', col='#dfe6e8', kind=5, rough=.03, spec=.6, clear=1)
-    m['glove'] = mat(who + '.glove', col=dict(red='#8f9496', orange='#8f9496', qa='#8f9496')[who], kind=8, rough=.82, sheen=.2, micro=poly_nor('cotton_jersey'), mscale=1 / .035, tri=1, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1); MATS[m['cap']][27] = 1
+    m['glove'] = mat(who + '.glove', col='#7b8082', kind=8, rough=.82, sheen=.2, micro=knit_nor(), mscale=1 / .0204, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1); MATS[m['cap']][27] = 1
     return m
 def weld(P, n):
     """Vertices that must share a shading normal: same cloth point, same side."""

@@ -6,7 +6,7 @@ All of it is built from this person's own body in the bind pose, so a glove is t
 millimetre of knit and the cap sits on that skull. Output is one npz of parts, each with six bone
 weights and, for trims sewn to a garment, the cloth point they ride on.
 """
-import sys, os, pickle, numpy as np, igl
+import sys, os, pickle, subprocess, numpy as np, igl
 sys.path.insert(0, os.path.dirname(__file__))
 from clothlib import *
 from scipy.spatial import cKDTree
@@ -269,14 +269,33 @@ def gloves():
     for _ in range(26): q = diffuse(tt, q, 1, 0.6)
     p = p * (1 - k_) + (q + nn * 0.0012) * k_
     vol = ((vv - p) * nn).sum(1); p = p + nn * (np.maximum(vol, 0) * (0.8 - 0.25 * k_[:, 0]) + 0.0014)[:, None]; nn = vnorm(p, tt)
-    col = np.zeros((len(p), 4)); 
+    c = np.zeros(len(p)); uv = np.zeros((len(p), 2))
     for s in 'LR':
         m = np.sign(p[:, 0]) == np.sign(H['wrist.' + s][0]); W = H['wrist.' + s]; idx, lit = H[f'finger2-1.{s}'], H[f'finger5-1.{s}']; d = unit((idx + lit) / 2 - W); th = H[f'finger1-2.{s}'] - W; pn = np.cross(d, idx - lit); pn = unit(pn) * (1 if np.cross(d, idx - lit) @ th > 0 or s == 'L' else -1)
         if s == 'L': PL = pn
         else: pn = PL * [-1, 1, 1]
         tipd = np.min([np.linalg.norm(p - B.tails[B.bi[f'finger{k}-3.{s}']], axis=1) for k in range(1, 6)], 0); fing = w[u][:, [i for i, b in enumerate(B.bones) if b.startswith('finger') and b.endswith(s)]].sum(1)
-        c = (nn @ pn) + 0.55 * smoothstep(-tipd, -0.030, -0.012) + 0.12 * fing; col[m, 0] = smoothstep(c, 0.02, 0.20)[m] * smoothstep(ss, 0.006, 0.014)[m]
-    col[:, 1] = smoothstep(-ss, -0.004, 0.004); col[:, 2] = ss; p += nn * (col[:, 0] * 0.0006)[:, None]; add('gloves', 'glove', p, tt, ww, n=vnorm(p, tt), col=col)
+        a = unit(np.cross(pn, d)); uv[m] = np.stack([(p[m] - W) @ a, (p[m] - W) @ d], 1)      # stitches run along the fingers
+        c[m] = ((nn @ pn) + 0.55 * smoothstep(-tipd, -0.030, -0.012) + 0.12 * fing - .5 * smoothstep(-ss, -.012, .002))[m]
+    c = diffuse(tt, c, 14, .6)          # the dip line runs smoothly
+    # Four times the triangles, then the knit is buckled over the closed hand, where a worn glove gets its folds.
+    e = np.sort(np.stack([tt[:, [0, 1]], tt[:, [1, 2]], tt[:, [2, 0]]], 1).reshape(-1, 2), 1); E, q = np.unique(e, axis=0, return_inverse=True); q = q.reshape(-1, 3) + len(p); a, b, g = tt.T; x, y, z = q.T; T = np.concatenate([np.stack(k, 1) for k in ((a, x, z), (x, b, y), (z, y, g), (x, y, z))]).astype('i4')
+    up = lambda k: np.concatenate([k, k[E].mean(1)]); P, ww, ss, c, uv = up(p), up(ww), up(ss), up(c), up(uv); R0 = P.copy()
+    for i in range(6): P = P + (.5 if i % 2 == 0 else -.52) * (diffuse(T, P, 1, 1.) - P)
+    P[np.unique(loops(T)[0])] = R0[np.unique(loops(T)[0])]
+    M = np.load(f'{people}/../wear/grip.npz')[who].astype('f8'); A = np.einsum('nb,bij->nij', ww / ww.sum(1, keepdims=True), M); X = np.einsum('nij,nj->ni', A[:, :, :3], P) + A[:, :, 3]; N = vnorm(X, T); n = len(P)
+    E = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); k = [i for i, b in enumerate(B.bones) if b.startswith('finger')]; joint = np.min([np.linalg.norm(P - H[b], axis=1) for b in B.bones if b.startswith('finger') and not b.endswith(('-1.L', '-1.R')) or b.startswith('finger1-1')], 0)
+    cuff = smoothstep(-ss, -.004, .010); full = .062 + .05 * np.exp(-(joint / .012) ** 2) + .05 * np.exp(-((ss - .004) / .012) ** 2); full = full * (1 - .35 * np.clip((c - .1) / .3, 0, 1)) * (1 - cuff * .8)
+    rng = np.random.default_rng(7); D = rng.normal(size=n); D = diffuse(T, D, 4, .8); D = N * (D / D.std() * .00025)[:, None]; L = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1) * (1 + full[E].mean(1)); f = lambda k: np.full(n, k, 'f4'); io = f'{out}/{who}_glove'; exe = f'{out}/../wrinkle/solve'
+    open(io + '.in', 'wb').write(b''.join(k.tobytes() for k in (np.array([n, len(E)], 'i4'), X.astype('f4'), N.astype('f4'), D.astype('f4'), E.astype('i4'), L.astype('f4'), f(.007), f(.36), f(.0026), f(.0009)))); subprocess.run([exe, io + '.in', io + '.out', '1500'], check=True); D = np.fromfile(io + '.out', 'f4').reshape(-1, 3).astype('f8'); os.remove(io + '.in'); os.remove(io + '.out')
+    h = (D * N).sum(1); print(f'  glove folds {np.percentile(h, 1) * 1000:.1f} to {np.percentile(h, 99) * 1000:.1f} mm'); D = np.linalg.solve(A[:, :, :3], D[:, :, None])[:, :, 0]; nb = vnorm(P, T)
+    # Ribbed cuff, with a bound edge.
+    ang = np.zeros(n)
+    for s in 'LR': m = np.sign(P[:, 0]) == np.sign(H['wrist.' + s][0]); ax = unit(H['wrist.' + s] - H['lowerarm01.' + s]); r = P[m] - H['wrist.' + s]; r = r - ax * (r @ ax)[:, None]; e1 = unit(np.cross(ax, [0, 0, 1.])); e2 = np.cross(ax, e1); ang[m] = np.arctan2(r @ e2, r @ e1)
+    lo = np.array([ss[P[:, 0] > 0].min(), ss[P[:, 0] < 0].min()])[(P[:, 0] < 0).astype(int)]; edge = ss - lo; band = 1 - smoothstep(edge, .0045, .0065); coat = np.clip(.5 + (c - .11) * 3.2, 0, 1)
+    P = P + D + nb * (np.cos(ang * 44) * .00042 * cuff * (1 - band) + .0007 * band + coat * .0004)[:, None]
+    cav = np.clip((diffuse(T, h, 14, .7) - h) / .0009, 0, 1); col = np.ones((n, 4)); col[:, 0] = coat; col[:, 1] = 1 - band; col[:, 2] = 1 - .30 * cav - .16 * (1 - np.cos(ang * 44)) * .5 * cuff * (1 - band)
+    add('gloves', 'glove', P, T, ww, uv, n=vnorm(P, T), col=col)
 
 # ---------------------------------------------------------------- cap and glasses
 def cap():
