@@ -90,6 +90,12 @@ export class SceneRenderer {
     return { envA: val(best.t), envB: val(best.t), envMix: val(0), envSH: val(best.sh), key: best };
   }
 
+  /** All reflections at once, for what is too big to have a nearest one. The shader fades from set to set by place. */
+  envSpread() {
+    const [a, b, c] = this.probes;
+    return this.spread ??= { envA: val(a.t), envB: val(b.t), envC: val(c.t), envMix: val(0), envAt: val(this.probes.map((p) => p.pos)), envSH: val(a.sh.map((q, i) => q.clone().add(b.sh[i]).add(c.sh[i]).divideScalar(3))), key: null };
+  }
+
   /** A material from its film record. where: HALL, PERSON or PROP. */
   material(i, where, env, extra = {}, defs = {}) {
     const a = this.mats[i], r = a.r, kind = extra.kind ?? r[8], U = this.u, e = { ...env };
@@ -133,9 +139,10 @@ export class SceneRenderer {
       g.setIndex(index); g.setDrawRange(c.i0, c.ni);
       const box = new THREE.Box3(), p = new V3(); for (let i = c.v0; i < c.v0 + c.nv; i++) box.expandByPoint(p.fromArray(pos, i * 3));
       g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      const mid = g.boundingSphere.center, a = this.mats[c.m], flat = box.max.y < 0.02, on = flat && box.max.x > rect.x && box.min.x < rect.x + rect.z && box.max.z > rect.y && box.min.z < rect.y + rect.w;
-      const env = this.envFor(mid), wet = flat && a.r[5] > 0.2 && this.q.mirror > 0, key = `${c.m}/${this.probes.indexOf(env.key)}/${on}/${wet}`;
-      if (!made.has(key)) { const m = this.material(c.m, 'HALL', env, {}, { ...(on ? { FLOORMAP: 1 } : {}), ...(wet ? { MIRROR: 1 } : {}) }); if (flat && a.name !== 'floor') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); made.set(key, m); }
+      // One set of reflections for the whole floor: neighbouring pieces must not differ.
+      const a = this.mats[c.m], flat = box.max.y < 0.02, on = flat && box.max.x > rect.x && box.min.x < rect.x + rect.z && box.max.z > rect.y && box.min.z < rect.y + rect.w;
+      const env = flat ? this.envFor(new V3(-17, 0.5, 9)) : this.envSpread(), wet = flat && a.r[5] > 0.2 && this.q.mirror > 0, key = `${c.m}/${this.probes.indexOf(env.key)}/${on}/${wet}`;
+      if (!made.has(key)) { const m = this.material(c.m, 'HALL', env, {}, { ...(flat ? {} : { SPREAD: 1 }), ...(on ? { FLOORMAP: 1 } : {}), ...(wet ? { MIRROR: 1 } : {}) }); if (flat && a.name !== 'floor') Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); made.set(key, m); }
       const mesh = new THREE.Mesh(g, made.get(key)); mesh.matrixAutoUpdate = false; mesh.renderOrder = flat ? 1 : part ? -1 : 0; mesh.userData.flat = flat; if (flat) mesh.layers.set(1);
       this.scene.add(mesh); this.disposers.push(g);
     }

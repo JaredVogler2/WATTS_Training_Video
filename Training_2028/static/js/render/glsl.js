@@ -15,7 +15,23 @@ vec3 shIrr(vec3 c[9], vec3 n) { return max(vec3(0), PI * .282095 * c[0] + 2.0943
 export const ENV = /* glsl */`
 uniform sampler2D envA, envB; uniform float envMix; uniform vec3 envSH[9];
 vec2 octUV(vec3 d) { d /= abs(d.x) + abs(d.y) + abs(d.z); vec2 e = d.xz; if (d.y < 0.) e = (1. - abs(d.zx)) * vec2(d.x >= 0. ? 1. : -1., d.z >= 0. ? 1. : -1.); return e * .5 + .5; }
+#ifdef SPREAD
+// The hall and the airplane pass from one set of reflections to the next without a seam.
+uniform sampler2D envC; uniform vec3 envAt[3];
+vec3 envP;
+vec3 env(vec3 d, float rough) {
+  float l = 5. * pow(clamp(rough, 0., 1.), .7), m = .5 * exp2(ceil(l)) / 512.; vec2 u = clamp(octUV(d), m, 1. - m);
+  vec3 f = vec3(dot(envP - envAt[0], envP - envAt[0]), dot(envP - envAt[1], envP - envAt[1]), dot(envP - envAt[2], envP - envAt[2]));
+  vec3 w = exp((min(f.x, min(f.y, f.z)) - f) / 14.); w = max(w - .02, 0.); w /= w.x + w.y + w.z;
+  vec3 c = vec3(0);
+  if (w.x > 0.) c += w.x * textureLod(envA, u, l).rgb;
+  if (w.y > 0.) c += w.y * textureLod(envB, u, l).rgb;
+  if (w.z > 0.) c += w.z * textureLod(envC, u, l).rgb;
+  return c;
+}
+#else
 vec3 env(vec3 d, float rough) { float l = 5. * pow(clamp(rough, 0., 1.), .7); vec2 u = octUV(d); float m = .5 * exp2(ceil(l)) / 512.; u = clamp(u, m, 1. - m); vec3 a = textureLod(envA, u, l).rgb; return envMix > 0. ? mix(a, textureLod(envB, u, l).rgb, envMix) : a; }
+#endif
 vec3 envBrdf(vec3 F0, float r, float nv) { vec4 q = vec4(-1, -.0275, -.572, .022) * r + vec4(1, .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return F0 * (-1.04 * a + q.z) + 1.04 * a + q.w; }
 float fres(float c, float f0) { float k = 1. - c; k = k * k * k * k * k; return f0 + (1. - f0) * k; }
 `;
@@ -113,7 +129,13 @@ uniform sampler2D tFloor; uniform vec4 floorRect; uniform float floorMax;
 #ifdef MIRROR
 uniform sampler2D tMirror; uniform vec2 screen; uniform float mirrorLod;
 // Sharp where a thing touches the floor, softer the higher it stands; five samples hide the texels of the blurred copies.
-vec3 mirror(vec2 u, float l) { l *= mix(.35, 1., smoothstep(0., .5, textureLod(tMirror, u, l).a)); vec2 e = exp2(l) * .75 / vec2(textureSize(tMirror, 0)); float k = max(0., l - .6); return (textureLod(tMirror, u, l).rgb * 2. + textureLod(tMirror, u + e, k).rgb + textureLod(tMirror, u - e, k).rgb + textureLod(tMirror, u + vec2(e.x, -e.y), k).rgb + textureLod(tMirror, u + vec2(-e.x, e.y), k).rgb) / 6.; }
+vec3 cubic(vec2 u, float l) {
+  vec2 s = vec2(textureSize(tMirror, int(l))), p = u * s - .5, f = fract(p), g = 1. - f; p += .5 - f;
+  vec2 w0 = g * g * g / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., a = w0 + w1, b = 1. - a, h = (p + w1 / a - 1.) / s, k = (p + w3 / b + 1.) / s;
+  return a.y * (a.x * textureLod(tMirror, vec2(h.x, h.y), l).rgb + b.x * textureLod(tMirror, vec2(k.x, h.y), l).rgb) + b.y * (a.x * textureLod(tMirror, vec2(h.x, k.y), l).rgb + b.x * textureLod(tMirror, vec2(k.x, k.y), l).rgb);
+}
+// A smooth blur: small bright lamps must stay round however soft the floor makes them.
+vec3 mirror(vec2 u, float l) { l = max(0., l * mix(.35, 1., smoothstep(0., .5, textureLod(tMirror, u, l).a)) - .3); float k = floor(l); return mix(cubic(u, k), cubic(u, k + 1.), l - k); }
 #endif
 #ifdef PERSON
 uniform vec3 bodySH[9];
@@ -131,6 +153,9 @@ vec4 base(vec2 u) {
 }
 #define FLIP(u) vec2((u).x, 1. - (u).y)
 void main() {
+#ifdef SPREAD
+  envP = vP;
+#endif
   vec3 v = normalize(cameraPosition - vP), n = normalize(vN + 1e-6); if (dot(n, v) < 0.) { vec3 g = cross(dFdx(vP), dFdy(vP)); if (dot(g, v) < 0.) g = -g; if (dot(n, g) < 0.) n = -n; }
   float nv0 = dot(n, v); if (nv0 < .04) n = normalize(n + v * (.04 - nv0)); vec3 n0 = n;
   vec2 u = vUV;
@@ -184,9 +209,9 @@ void main() {
   coat = smoothstep(.4, .6, vC.x); bc = mix(vec3(.018, .035, .075), bc, smoothstep(.35, .65, vC.y)) * vC.z; bc = mix(bc, tint2, coat); r = mix(r, .46, coat); sh *= 1. - coat; sp = mix(.3, .5, coat);
 #endif
 #ifdef MICRO
-  { vec3 q = texture(tMicro, FLIP(u * mscale)).rgb; float st = mstr * (1. - .72 * coat); d = (q.xy * 2. - 1.004) * st; bc *= mix(1., clamp(q.z * 2., .4, 1.7), .8 * (1. - coat)); }
+  { vec3 q = texture(tMicro, FLIP(u * mscale)).rgb; float cv = max(coat, fz), st = mstr * (1. - .72 * cv); d = (q.xy * 2. - 1.004) * st; bc *= mix(1., clamp(q.z * 2., .4, 1.7), .8 * (1. - cv)); }
 #endif
-  if (stitched > .5 && vC.y < 1.5) { float e = vC.x * .012, g = exp(-e * e / 1e-6), l = exp(-(e - .0036) * (e - .0036) / 1.6e-7); bc = bc * (1. - .45 * g) + vec3(.055, .07, .12) * (l * .6); }
+  if (stitched > .5 && vC.y < 1.5) { float e = vC.x * .012, g = exp(-e * e / 1e-6), l = exp(-(e - .0036) * (e - .0036) / 1.6e-7); bc = mix(bc * (1. - .45 * g), tint2, l * .75); }
 #if defined(HALL) || defined(PROP)
   bc *= vC.x;
 #endif
@@ -249,7 +274,7 @@ void main() {
 #ifdef EYE
     vec3 g = n0; vec3 c = env(reflect(-v, g), .02);
 #else
-    vec3 g = normalize(mix(n0, n, .3)); vec3 c = env(reflect(-v, g), .08) * so;
+    vec3 g = normalize(mix(n0, n, .3)); vec3 c = env(reflect(-v, g), clearc < .56 ? .2 : .08) * so;
 #endif
 #ifdef MIRROR
     c = mirror(gl_FragCoord.xy / screen + g.xz * vec2(.03, .06), mirrorLod * .35);
@@ -275,7 +300,11 @@ centroid in vec3 vP, vN, vE, vR, vRN; centroid in vec2 vUV; centroid in vec4 vC;
 #ifdef EYE
 uniform sampler2D tBase;
 #endif
-void main() { vec3 v = normalize(cameraPosition - vP), n = normalize(vN); if (dot(n, v) < 0.) n = -n;
+void main() {
+#ifdef SPREAD
+  envP = vP;
+#endif
+  vec3 v = normalize(cameraPosition - vP), n = normalize(vN); if (dot(n, v) < 0.) n = -n;
 #ifdef EYE
   if (texture(tBase, vec2(vUV.x, 1. - vUV.y)).a >= .5) discard;
 #endif
@@ -285,7 +314,11 @@ void main() { vec3 v = normalize(cameraPosition - vP), n = normalize(vN); if (do
 /** Monitors: they glow with the app's own screen. */
 export const FS_LIVE = COMMON + ENV + /* glsl */`
 centroid in vec3 vP, vN, vE, vR, vRN; centroid in vec2 vUV; centroid in vec4 vC; out vec4 o; uniform vec3 cameraPosition; uniform sampler2D tBase; uniform float haze;
-void main() { vec3 v = normalize(cameraPosition - vP), n = normalize(vN); float nv = max(0., dot(n, v)); vec3 c = texture(tBase, vUV).rgb * (.62 * (.55 + .45 * nv)); float F = fres(max(.02, nv), .04); c = c * (1. - F) + min(env(reflect(-v, n), .05), vec3(6)) * F; o = vec4(c, 1.);
+void main() {
+#ifdef SPREAD
+  envP = vP;
+#endif
+  vec3 v = normalize(cameraPosition - vP), n = normalize(vN); float nv = max(0., dot(n, v)); vec3 c = texture(tBase, vUV).rgb * (.62 * (.55 + .45 * nv)); float F = fres(max(.02, nv), .04); c = c * (1. - F) + min(env(reflect(-v, n), .05), vec3(6)) * F; o = vec4(c, 1.);
 #ifdef SQUASH
   o.rgb /= 1. + lum(o.rgb) * .25;
 #endif

@@ -315,8 +315,10 @@ export class Human {
     const along = dir.clone();
     const level = smoothstep(dir.y, -0.98, 0.05);
     const inward = right.clone().multiplyScalar(-out);
-    const normal = inward.clone().lerp(new V3(0, -1, 0).addScaledVector(inward, 0.35), level);
-    normal.addScaledVector(along, -normal.dot(along)).normalize();
+    // The elbow's hinge says which way an unturned palm looks; it is square to the forearm in every
+    // pose, so the hand never spins. Raising the forearm turns the palm down from there.
+    const normal = new V3().crossVectors(ik.dir, ik.pole).multiplyScalar(out);
+    normal.applyAxisAngle(along, -out * THREE.MathUtils.lerp(-0.18, 0.84, level)).normalize();
     // Over a keyboard or bench the wrist levels out.
     const flat = level * (1 - smoothstep(s.grip?.[side] || 0, 0.3, 0.7));
     if (flat > 0) {
@@ -344,11 +346,12 @@ export class Human {
     const cradle = side === 'L' && handles.R ? s.cradle || 0 : 0;
     if (cradle > 0 && this.toolR) {
       const { origin, rotation } = this.toolR;
-      const w = smoothstep(cradle, 0, 1);
       const roll = new Q4().setFromAxisAngle(Z, s.cradleRoll || 0).premultiply(rotation);
       const a2 = new V3(-0.817, -0.111, 0.565).normalize().applyQuaternion(roll);
       const n2 = new V3(-0.057, 0.992, 0.112).normalize().applyQuaternion(roll);
-      turnPalm(along, normal, a2, n2, w);
+      // From palm down to palm up a hand passes thumb up, never the other way round.
+      const mid = along.clone().add(a2).normalize();
+      turnPalm(along, normal, a2, n2, cradle, [mid, new V3().crossVectors(mid, new V3(0, 1, 0))]);
       const c2 = new V3(-0.004, -0.047, (s.cradleZ ?? 0.018) + 0.05).applyQuaternion(roll).add(origin);
       center.lerp(c2, smoothstep(cradle, 0.35, 1));
       center.y -= 0.046 * Math.sin(Math.PI * cradle);
@@ -408,7 +411,7 @@ export class Human {
   }
 
   solveFingers(arm, qHand, wrist, s, side, t) {
-    const g = clamp(s.grip?.[side] || 0, 0, 1.14), hold = this.hold[side] || 0;
+    const g = clamp((s.fingers || s.grip)?.[side] || 0, 0, 1.14), hold = this.hold[side] || 0;
     const cradle = side === 'L' ? smoothstep(s.cradle || 0, 0, 1) : 0;
     const brace = s.brace?.[side] || 0;
     const typing = s.typing?.[side];

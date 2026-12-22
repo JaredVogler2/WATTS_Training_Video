@@ -50,14 +50,19 @@ function restFrame(tl, tools, slots, id, st, t) {
   return { center: ref.position, rotation: ref.quaternion };
 }
 
+// How far the hand goes from the shoulder before the trunk has to follow.
+const REACH = 0.52;
+// The trunk starts down before the hand goes, and comes back up well after it has let go.
+const LEAD = 0.4, FOLLOW = 0.65;
+
 // Take up the reach through the trunk and knees. Keep each boot planted,
 // the elbow bent and both arm segments at their original lengths.
 function reach(s, hand, goal, weight) {
   const k = skeleton(s);
   const d = vec(goal).sub(k['shoulder' + hand]);
   const length = d.length();
-  if (length <= 0.475) return;
-  d.multiplyScalar(weight * (1 - 0.475 / length));
+  if (length <= REACH) return;
+  d.multiplyScalar(weight * (1 - REACH / length));
   const forward = d.dot(k.fwdT), right = d.dot(k.rightT);
   s.lean += forward * 1.56;
   s.side += right * 1.6;
@@ -71,6 +76,7 @@ function transfer(s, t, event) {
   const u = clamp((t - t0) / (t1 - t0), 0, 1);
   const inHand = t >= t0 && t < t1;
   const weight = t < t0 ? ease(t, start, t0) : t >= t1 ? 1 - ease(t, t1, end) : 1;
+  const trunk = t < t0 ? ease(t, start - (start < t0 ? LEAD : 0), t0) : t >= t1 ? 1 - ease(t, t1, end + (end > t1 ? FOLLOW : 0)) : 1;
   const move = ease(u, 0.1, 0.9);
   const center = a.center.clone().lerp(b.center, move);
   // A short acceleration and deceleration leave most of the transfer for
@@ -85,7 +91,8 @@ function transfer(s, t, event) {
   center.y = lerp(center.y, peak, arc);
   const through = tote ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
   s.handling = Math.max(s.handling || 0, weight * through);
-  reach(s, side, center, weight * through);
+  reach(s, side, center, trunk * through);
+  if (!weight) return;
   if (inHand || !handle) {
     s.hands[side] = vec(s.hands[side]).lerp(center, weight);
     if (tote) s.toteYaw = lerp(a.yaw, b.yaw, move);
@@ -161,7 +168,8 @@ export function buildHandling(tl, tools, slots) {
   }
   return (s, actor, t) => {
     for (const event of events) {
-      if (event.actor !== actor || t < event.start || t >= event.end) continue;
+      if (event.actor !== actor || t < event.start - LEAD || t >= event.end + FOLLOW) continue;
+      if (event.test && (t < event.start || t >= event.end)) continue;
       if (event.test) assemble(s, t, event);
       else transfer(s, t, event);
     }

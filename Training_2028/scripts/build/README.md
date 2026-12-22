@@ -10,7 +10,8 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Stage | Scripts | Result |
 |---|---|---|
 | People | `people.py` (Blender + MPFB), `extract.py`, `hair.py`, `scalp.py`, `wear.py` | bodies, hair, boots, gloves, caps |
-| Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave and seams |
+| Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear |
+| Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the finished cloth and baked into its fabric |
 | Hall and aircraft | `set.py`, `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
 | Cloth | `sim_prep.py`, `drape.cpp` | the clothes, simulated through each whole film |
@@ -21,6 +22,10 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Live view | `cloth_basis.py`, `web.py`, `raster.py` | `static/assets/live`: meshes, baked light, compressed cloth motion |
 | Checks | `pops.py`, `floating.py`, `sim_view.py` | sudden cloth movement, parts that touch nothing |
 
+Fingers can change without a new cloth simulation: run `poses.mjs` alone. Anything that moves the
+trunk or an arm needs the full order below. A unit test (`natural-motion.test.mjs`) keeps the
+motion free of jerks, so fix those first.
+
 Order after a change of motion:
 
 ```sh
@@ -28,6 +33,7 @@ W=/path/to/work; B=scripts/build
 sh $B/simall.sh                                  # joints, then cloth. About 25 minutes on 4 cores
 for l in 1 2 3; do node $B/propdump.mjs $W/people $W/take level-$l 24; done
 python $B/shots.py $W plan                       # cameras, tag tracks, list of backgrounds
+python $B/plates.py …                            # only backgrounds whose size or place changed (see its top)
 python $B/master.py $W render                    # can be stopped and started again, shot by shot
 python $B/master.py $W encode static/film
 python $B/web.py …                               # see the top of the file for its parts

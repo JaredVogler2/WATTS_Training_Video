@@ -53,13 +53,14 @@ class Garment:
         qx, qy = np.abs(x - cx) - hx + r, np.abs(y - cy) - hy + r; d = np.minimum(np.maximum(qx, qy), 0) + np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - r; inside = ss(-d, -.0004, .0009) * m; s.h += inside * t; s.cav *= 1 - .55 * np.exp(-((d - .0006) / .0012) ** 2) * m; along = np.where(qx > qy, y, x); s.stitch(d + .0018, along, m)
         if double: s.stitch(d + .0072, along, m)
         s.shade *= 1 + wear * np.exp(-((d + .0004) / .0012) ** 2) * m; return d
-    def folds(s, amp=1.0):
-        """The wrinkles wrinkle.py found by buckling this garment in a working pose."""
+    def folds(s, amp=1.0, calm=None):
+        """The wrinkles wrinkle.py found by buckling this garment in a working pose. calm: where they fade to occasional groups."""
         p = f'{os.path.dirname(os.path.abspath(cloth))}/wrinkle/{who}_{s.g}.npz'
         if not os.path.exists(p): return
         W = np.load(p)['s'].astype('f4'); k = s.N / W.shape[0]; W = W if k == 1 else cv2.resize(W, (s.N, s.N), interpolation=cv2.INTER_AREA); h = W[..., 2]; wide = ndi.gaussian_filter(h, .016 / s.px)
         # Where cloth was pinched against itself the relief is not a wrinkle. The hall's light is so even that true slopes hardly show: they are steepened.
-        ok = ndi.gaussian_filter((1 - ss(np.abs(wide), .0011, .0024)) * (1 - ndi.maximum_filter(ss(-h, .0026, .0034), int(.012 / s.px))), .006 / s.px); q = W[..., :2] * (1.75 * amp * ok)[..., None]; s.slope = q / np.sqrt(1 + (q ** 2).sum(-1, keepdims=True) / .95 ** 2); v = np.clip((ndi.gaussian_filter(h, .009 / s.px) - h) / .0018, -1, 1) * amp * ok; s.cav *= 1 - .42 * np.clip(v, 0, 1); s.shade *= 1 - .09 * v
+        ok = ndi.gaussian_filter((1 - ss(np.abs(wide), .0011, .0024)) * (1 - ndi.maximum_filter(ss(-h, .0026, .0034), int(.012 / s.px))), .006 / s.px); amp = amp if calm is None else amp * (1 - calm * (1 - .85 * ss(s.no(.075, .045, 77, 2), .15, 1.25)));  # buckling alone is too even, like fingerprints
+        q = W[..., :2] * (1.75 * amp * ok)[..., None]; s.slope = q / np.sqrt(1 + (q ** 2).sum(-1, keepdims=True) / .95 ** 2); v = np.clip((ndi.gaussian_filter(h, .009 / s.px) - h) / .0018, -1, 1) * amp * ok; s.cav *= 1 - .14 * np.clip(v, 0, 1); s.shade *= 1 - .03 * v
     def creases(s, w, seed, amp=1.0):
         """Set-in wrinkles, longer across the grain (around the limb) than along it."""
         a = warp(s.no(.085, .030, seed, 3), 26, 130, seed + 3); b = warp(s.no(.05, .016, seed + 5, 2), 16, 80, seed + 8); r = ridged(a, .30) * .55 + ridged(b, .34) * .14; r -= r[s.mask].mean(); r = r * (.12 + .88 * ss(s.edge, .001, .022)); s.h += (r * .0014 * w * amp).astype('f4'); s.shade *= 1 + .025 * np.clip(r, -1, 1) * w * amp; s.cav *= np.clip(1 + .22 * np.clip(r, -1, .3) * w * amp, .5, 1); return r
@@ -72,7 +73,7 @@ class Garment:
 
 def shirt():
     s = Garment('shirt'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); side = F['side']; front = (s.lab == 0) * 1.0; body = (s.lab < 2) * 1.0; arm = 1 - body; st = F['station']; hem, neck = F['hem'], F['neck']; cuff = st[s.mask].max(); free = np.maximum(ss(-hem, -.012, -.004) * body, np.maximum(ss(-neck, -.012, -.004), ss(st, cuff - .012, cuff - .004) * arm)); s.seam((1 - free) * (s.lab != 0))
-    elbow = np.exp(-((np.abs(x) - abs(H['lowerarm01.L'][0])) / .075) ** 2) * arm; pit = np.exp(-(F['armhole'] / .07) ** 2) * .8; waist = np.exp(-((hem - .05) / .07) ** 2) * body; w = np.clip(.26 + .85 * elbow + .7 * pit + .55 * waist + .5 * ss(st, cuff - .16, cuff - .05) * arm, 0, 1.25) * (1 if s.kind != 'tee' else .72) * (.62 if who == 'qa' else 1); s.creases(np.where(arm > 0, w * .3, w * 1.6 + .25), 11, dict(red=1, orange=.3, qa=.6)[who]); s.folds(dict(red=.9, orange=.72, qa=.7)[who])
+    elbow = np.exp(-((np.abs(x) - abs(H['lowerarm01.L'][0])) / .075) ** 2) * arm; pit = np.exp(-(F['armhole'] / .07) ** 2) * .8; waist = np.exp(-((hem - .05) / .07) ** 2) * body; w = np.clip(.26 + .85 * elbow + .7 * pit + .55 * waist + .5 * ss(st, cuff - .16, cuff - .05) * arm, 0, 1.25) * (1 if s.kind != 'tee' else .72) * (.62 if who == 'qa' else 1); s.creases(np.where(arm > 0, w * .3, w * 1.6 + .25), 11, dict(red=1, orange=.3, qa=.6)[who]); s.folds(dict(red=.9, orange=.72, qa=.7)[who], np.where(arm > 0, .72, .35))
     if s.kind == 'tee': s.stitch(hem - .021, x, body); s.stitch(hem - .0245, x, body); s.stitch(cuff - st - .021, s.arc, arm); s.stitch(cuff - st - .0245, s.arc, arm); s.h += (.0006 * (1 - ss(hem, .020, .022)) * body + .0006 * ss(st, cuff - .022, cuff - .020) * arm).astype('f4'); s.stitch(neck - .0205, x, body)
     top = H['neck01'][1]; sm = .5 * (s.no(.07, .05, 61) + s.no(.02, .02, 62))
     if s.kind == 'polo' or who == 'qa':
@@ -90,7 +91,7 @@ def shirt():
 def trousers():
     s = Garment('trousers'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); hem, wd, side, outer, ce = F['hem'], F['waist'], F['side'], F['outer'], F['center']; front = (side > 0) * 1.0; back = 1 - front; free = np.maximum(ss(-hem, -.012, -.004), ss(-wd, -.012, -.004)); s.seam((1 - free) * back)
     kn = H['lowerleg01.L'][1]; hip = H['upperleg01.L'][1]; knee = np.exp(-((y - kn) / .085) ** 2); crot = np.exp(-((y - (hip - .05)) / .08) ** 2) * np.exp(-(np.abs(ce) / .13) ** 2); brk = np.exp(-(hem / .13) ** 2)
-    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .35); s.folds()
+    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .35); s.folds(1.0, .4)
     for q in (.0205, .0175 + .0065): s.stitch(hem - q, s.arc if False else x + z, 1.0)
     s.h += (.0011 * (1 - ss(hem, .0225, .0255))).astype('f4'); s.h += (.0014 * (1 - ss(wd, .037, .0385))).astype('f4'); s.cav *= 1 - .45 * np.exp(-((wd - .0385) / .0013) ** 2); s.stitch(wd - .036, x + z, 1.0); s.stitch(wd - .0025, x + z, 1.0)
     # Fly, slant pockets in front, patch pockets behind, tool pocket low on the thigh.
@@ -119,8 +120,8 @@ def vest():
     yb = (H['spine02'][1] if 'spine02' in H else H['neck01'][1] - .2); ink = np.maximum(stamp(0, yb + .055, .165, back, -1), stamp(.040, yb - .012, .040, front)); ink *= 1 - org
     s.edge_box(x, hem, -.075, .150, .045, .028, .004, front * (1 - tape), .0006, False)
     def paint(col):
-        k = org[..., None]; col = col * (1 - k) + hexc('#d9480f') * k; k = tape[..., None]; g = (1 + .05 * s.no(.004, .004, 5, 1))[..., None]; col = col * (1 - k) + hexc('#aab0b3') * g * k; k = (bind + fz * .0)[..., None]; col = col * (1 - k) + hexc('#23272b') * k; k = fz[..., None] * .9; col = col * (1 - k) + hexc('#2b2f33') * k; k = ink[..., None] * .93; return col * (1 - k) + hexc('#1b2328') * k
-    s.shade *= 1; s.done('vest', base, hexc('#d3e35a'), alpha=tape, extra=paint, mott=.025)
+        k = org[..., None]; col = col * (1 - k) + hexc('#d9480f') * k; k = tape[..., None]; g = (1 + .012 * s.no(.004, .004, 5, 1))[..., None]; col = col * (1 - k) + hexc('#aab0b3') * g * k; k = (bind + fz * .0)[..., None]; col = col * (1 - k) + hexc('#23272b') * k; k = fz[..., None] * .9; col = col * (1 - k) + hexc('#2b2f33') * k; k = ink[..., None] * .93; return col * (1 - k) + hexc('#1b2328') * k
+    s.slope = s.slope * (1 - .5 * tape[..., None]) if s.slope is not None else None; s.done('vest', base, hexc('#d3e35a'), alpha=tape, extra=paint, mott=.025)
 
 def skin():
     N = 4096; D = glob.glob('/root/.config/blender/*/extensions/.user/user_default/mpfb/data')[0]; src = dict(red='middleage_caucasian_male/middleage_lightskinned_male_diffuse.png', orange='mindfront_skin_male_african_middleage/skin_male_african_middleage.png', qa='onlytheghosts_middle_aged_eurasian_female/middleage_eurasian_female_diffuse.png')[who]; im = np.asarray(Image.open(f'{D}/skins/{src}').convert('RGB'), 'f4'); im = cv2.resize(im, (N, N), interpolation=cv2.INTER_LANCZOS4)

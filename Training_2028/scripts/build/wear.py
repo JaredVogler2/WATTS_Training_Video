@@ -115,24 +115,45 @@ def loose(part, mat, cut=None):
 
 # ---------------------------------------------------------------- garments with real edges
 def garment(name, mat):
-    g = G[name]; v, src, t, uv = g['v'][g['src']].astype('f8'), g['src'], g['rt'], g['uv'].astype('f8'); n = vnorm(g['v'].astype('f8'), g['t'])[src]; w = g['w'][src].astype('f8')
+    g = G[name]; v, src, uv = g['v'][g['src']].astype('f8'), g['src'], g['uv'].astype('f8'); gt, t = clean_edges(g['v'].astype('f8'), g['t'], g['rt'], src, uv * float(g['size'])); n = vnorm(g['v'].astype('f8'), gt)[src]; w = g['w'][src].astype('f8')
     if name == 'shirt' and str(g['kind']) != 'tee':
         k = g['F_hem'][src] > 0.024; t = t[k[t].any(1)]     # tucked: the rest is inside the waistband
     if name == 'trousers' and str(G['shirt']['kind']) == 'tee':      # hidden under the untucked tee: drop the waist, tuck the rest in a little
         s_ = G['shirt']; yh = float(s_['v'][s_['F_hem'] < 0.006][:, 1].mean()); t = t[(v[t][:, :, 1] < yh + 0.085).any(1)]; pull = 0.009 * np.clip((v[:, 1] - (yh - 0.09)) / 0.07, 0, 1); v = v - n * pull[:, None]
     ci = src.copy(); size = float(g['size'])
     # Turn every free edge under: 2 mm of thickness and a hem allowance on the inside.
-    gn = vnorm(g['v'].astype('f8'), g['t']); s2r = {}
+    s2r = {}
     for r, s in enumerate(src): s2r.setdefault(int(s), r)
-    for L in loops(g['t']):
+    gn = vnorm(g['v'].astype('f8'), gt)
+    for L in loops(gt):
         if len(L) < 12: continue
         if name == 'shirt' and str(g['kind']) != 'tee' and g['F_hem'][L].mean() < 0.01: continue
         p = g['v'][L].astype('f8'); tan = unit(np.roll(p, -1, 0) - np.roll(p, 1, 0)); into = np.cross(gn[L], tan); into *= inward_sign(g['v'], g['t'], L, into); into, gl = even(into), even(gn[L])
-        c = np.array([s2r[int(x)] for x in L]); o = len(v); r1 = p - gl * 0.0022; r2 = r1 + into * 0.009 - gl * 0.0024
+        c = np.array([s2r[int(x)] for x in L]); o = len(v); r1 = p - gl * 0.0022 + into * 0.0006; r2 = r1 + into * 0.0065 - gl * 0.0042
         v = np.concatenate([v, p, r1, r2]); n = np.concatenate([n, unit(gn[L] - into), -unit(gn[L] * 0.3 + into), -gn[L]]); uv = np.concatenate([uv, uv[c], uv[c], uv[c]]); w = np.concatenate([w, w[c], w[c], w[c]]); ci = np.concatenate([ci, L, L, L])
         N = len(L); a = np.arange(N); b = (a + 1) % N
         for k in (0, 1): i, j = o + k * N, o + (k + 1) * N; t = np.concatenate([t, np.stack([i + b, i + a, j + a], 1), np.stack([i + b, j + a, j + b], 1)]).astype('i4')
     add(name, mat, v, t, w, uv, garment=name, ci=ci, n=n)
+
+def clean_edges(v, t, rt, src, uv, near=0.0045, flat=0.0032):
+    """Tidy a garment's cut edges for the hem: merge crowded points into the edge, then drop the flat triangles left on it.
+    Works on the drawn triangles only (rt over the panels' own points src); the simulated points stay as they are."""
+    m = len(v); t, rt = t.copy(), rt.copy()
+    where = {tuple(np.sort(a)): k for k, a in enumerate(t)}; rt = rt[np.argsort([where[tuple(np.sort(a))] for a in src[rt]])]; t = src[rt]
+    def free(t): e = np.stack([t, np.roll(t, -1, 1)], -1).astype('i8'); k = np.sort(e, -1); k = k[..., 0] * m + k[..., 1]; u, c = np.unique(k, return_counts=True); return e, c[np.searchsorted(u, k)] == 1
+    for _ in range(400):
+        e, f = free(t); rim = np.zeros(m, bool); rim[e[f].ravel()] = True; L = np.linalg.norm(v[e[..., 0]] - v[e[..., 1]], axis=-1); ok = (L < near) & rim[e].any(-1) & (f | ~rim[e].all(-1))
+        if not ok.any(): break
+        a, b = e[np.unravel_index(np.where(ok, L, 9).argmin(), L.shape)]; a, b = (a, b) if rim[b] else (b, a)      # a moves into b, which is on the edge
+        for r in np.nonzero(src == a)[0]:
+            c = np.nonzero(src == b)[0]; rt[rt == r] = c[np.linalg.norm(uv[c] - uv[r], axis=1).argmin()]
+        t = src[rt]; k = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0]); t, rt = t[k], rt[k]
+    for _ in range(8):
+        e, f = free(t); L = np.linalg.norm(v[e[..., 0]] - v[e[..., 1]], axis=-1); p = v[t]; h = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / L.max(1)
+        bad = (h < flat) & f[np.arange(len(t)), L.argmax(1)]
+        if not bad.any(): break
+        t, rt = t[~bad], rt[~bad]
+    return t, rt
 
 def even(a, n=14):
     for _ in range(n): a = 0.5 * a + 0.25 * (np.roll(a, 1, 0) + np.roll(a, -1, 0))
@@ -186,11 +207,11 @@ def collar(kind):
         R = []
         for a, b in prof: R.append(P + O * a - O * 0.42 * b + up * b)
         R = np.stack(R); v, t, uv = loft(R); v = clear(v, 0.0035, 0); t = outward(v[:len(v)], t, c); uv = uv * [per / 0.05, 0.4]; ci, w = cloth_bind('shirt', v); w = 0.5 * w + 0.5 * body_weights(v); w = diffuse(t, w, 6); add('neckband', 'trim_rib', v, t, w, uv, garment='shirt', ci=ci); return
-    st, lf = (0.030, 0.046) if kind == 'work' else (0.026, 0.040); pt = 0.024 if kind == 'work' else 0.012
+    st, lf = (0.033, 0.037) if kind == 'work' else (0.028, 0.034); pt = 0.022 if kind == 'work' else 0.012; lean = 0.013   # the stand leans in to the neck
     # Open the front a finger's width; the leaf ends in points.
     gap = 0.004; open_ = smoothstep(front, 0, 0.03); ends = 1 - smoothstep(front, 0.0, 0.075)
     rise = st * (0.62 + 0.38 * smoothstep(front, 0, 0.09)); rows = []
-    for s in np.linspace(0, 1, 6): rows.append(P + O * (0.0015 - 0.010 * s)[None] * 1.0 + up * (rise * s)[:, None] if False else P + O * (0.0015 - 0.0055 * s) + up * (rise * s)[:, None])
+    for s in np.linspace(0, 1, 6): rows.append(P + O * (0.0015 - lean * s) + up * (rise * s)[:, None])
     topr = rows[-1]; drop = lf + pt * ends
     for s in np.linspace(0, 1, 9)[1:]:
         roll = np.sin(np.clip(s * 4, 0, 1) * np.pi / 2); rows.append(topr + O * (0.0062 * roll + 0.021 * s) + up * (0.0022 * np.sin(np.clip(s * 4, 0, 1) * np.pi) - drop * (s ** 1.05))[:, None] + T * (np.sign(u - 0.5) * -1 * pt * 0.55 * ends * s)[:, None] * -1)
@@ -210,7 +231,7 @@ def collar(kind):
     t = np.concatenate([t, np.array(caps)]); s = np.concatenate([np.arange(K), np.arange(K)[::-1]]); uv = np.stack([np.tile(np.arange(M) / M * per, 2 * K), np.repeat(s / (K - 1) * (st + lf), M)], 1) * 8.0
     ci, w = cloth_bind('shirt', v); wb = body_weights(v); w = 0.45 * w + 0.55 * wb; w = diffuse(t, w, 10)
     # Collar edge coordinate for stitching: distance from the leaf edge.
-    col = np.ones((len(v), 4)); col[:, 0] = np.repeat(np.where(s > 5, (K - 1 - s) / (K - 6), 1), M); add('collar', 'trim_shirt', v, t, w, uv, garment='shirt', ci=ci, n=nn, col=col)
+    col = np.ones((len(v), 4)); x = np.arange(M) / M * per; side = np.minimum(x, x[-1] - x) + .0008; col[:, 0] = np.minimum(np.repeat(np.where(s > 5, (K - 1 - s) / (K - 6) * (lf + pt * .3), 1), M), np.tile(side, 2 * K)) / .012; col[:, 1] = 0; add('collar', 'trim_collar', v, t, w, uv, garment='shirt', ci=ci, n=nn, col=col)
 
 def buttons():
     g = G['shirt']; v0 = g['v'].astype('f8'); n0 = vnorm(v0, g['t']); vs, ts, off, cis = [], [], 0, []

@@ -8,6 +8,10 @@ import { buildHandling, placeTool } from './handling.js';
 import { TOOL_META, TOTE_POSES } from './toolmeta.js';
 import { samplePose, propState, panelFrame } from '../core/poses.js';
 
+const { lerp } = THREE.MathUtils;
+/** What the trunk does in a pose sample. */
+const TRUNK = ['lean', 'crouch', 'side', 'twist', 'bob'];
+
 export class Stage {
   /** rigs: { red, orange, qa } bind-pose skeletons. */
   constructor(tl, rigs) {
@@ -86,8 +90,10 @@ export class Stage {
     }
     for (const id of this.actors) {
       const s = samplePose(this.tl, id, t);
+      const root = { x: s.x, z: s.z };
       s.contact = contact[id];
       this.handling(s, id, t);
+      this.easeBody(s, id, t, root);
       this.easeLook(s, id, t);
       this.samples[id] = s;
       this.humans[id].update(s, held[id], t, tray[id], this.holds(id, t), this.bails(id, t), this.changing(id, t));
@@ -95,6 +101,30 @@ export class Stage {
     this.placeTools(t, props);
     this.props = props;
     return this.samples;
+  }
+
+  /**
+   * A body has weight. The trunk gathers speed and slows down over about half a second, and the fingers
+   * open and close over a few frames, even where a script changes from one instant to the next.
+   */
+  easeBody(s, id, t, root) {
+    const W = [1, 0.88, 0.58, 0.24], grip = { L: 0, R: 0 }, mean = Object.fromEntries(TRUNK.map((k) => [k, 0]));
+    let sum = 0, dx = 0, dz = 0;
+    for (let i = -3; i <= 3; i++) {
+      const at = t + i * 0.08, q = i ? samplePose(this.tl, id, at) : s, w = W[Math.abs(i)];
+      const x = i ? q.x : root.x, z = i ? q.z : root.z;
+      if (i) this.handling(q, id, at);
+      for (const side of ['L', 'R']) grip[side] += (q.grip?.[side] || 0) * w;
+      for (const k of TRUNK) mean[k] += (q[k] || 0) * w;
+      dx += (q.x - x) * w; dz += (q.z - z) * w; sum += w;
+    }
+    s.fingers = { L: grip.L / sum, R: grip.R / sum };
+    // Steps drive the trunk of someone who walks.
+    let near = Infinity;
+    for (const seg of this.tl.actors[id].segs) if (seg.kind === 'walk') near = Math.min(near, Math.max(seg.t0 - t, t - seg.t1, 0));
+    const still = THREE.MathUtils.smoothstep(near, 0, 0.5);
+    for (const k of TRUNK) s[k] = lerp(s[k] || 0, mean[k] / sum, still);
+    s.x = lerp(s.x, root.x + dx / sum, still); s.z = lerp(s.z, root.z + dz / sum, still);
   }
 
   /** Attention moves from one thing to the next over about half a second; it does not teleport. */

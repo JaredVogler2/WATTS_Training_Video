@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from '../../static/vendor/three.min.js';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
+import { stageFor } from './live-pack.mjs';
 import { BODY, samplePose, skeleton } from '../../static/js/core/poses.js';
 import { FIX, holePoint, NODES, WALK_SPEED, WORKPIECES } from '../../static/js/core/layout.js';
 import { angleLerp, clamp, dist, norm, sub, yawToward } from '../../static/js/core/vec.js';
@@ -101,3 +103,30 @@ for (const { id } of SCENARIOS) {
     }
   });
 }
+
+test('nobody jerks: the trunk gathers speed like a body with weight, and no finger snaps shut in one frame', () => {
+  const dt = 1 / 24, V = () => new THREE.Vector3();
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id), stage = stageFor(tl), past = {};
+    for (let f = 0; f <= tl.duration * 24; f++) {
+      const t = f * dt;
+      stage.setTime(t);
+      for (const [who, h] of Object.entries(stage.humans)) {
+        if (!stage.actors.includes(who)) continue;
+        const at = (n) => h.index.get(n), head = h.pos[at('head')].clone().sub(h.pos[at('spine05')]);
+        const fingers = ['L', 'R'].flatMap((s) => [2, 3, 4, 5].map((k) => h.rot[at(`metacarpal${k - 1}.${s}`) ?? at(`wrist.${s}`)].clone().invert().multiply(h.rot[at(`finger${k}-1.${s}`)])));
+        const p = (past[who] ??= []);
+        if (p.length === 2) {
+          const pull = V().copy(head).addScaledVector(p[1].head, -2).add(p[0].head).length() / dt / dt;
+          assert.ok(pull < 14, `${id} ${who} head jerks at ${t.toFixed(2)} s: ${pull.toFixed(1)} m/s²`);
+          fingers.forEach((q, i) => {
+            const turn = q.angleTo(p[1].fingers[i]) * 180 / Math.PI;
+            assert.ok(turn < 20, `${id} ${who} finger snaps at ${t.toFixed(2)} s: ${turn.toFixed(0)}° in a frame`);
+          });
+          p.shift();
+        }
+        p.push({ head, fingers });
+      }
+    }
+  }
+});

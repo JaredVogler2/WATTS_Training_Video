@@ -21,6 +21,28 @@ function blend(a, b, w) {
   return { pos: a.pos.clone().lerp(b.pos, w), target: a.target.clone().lerp(b.target, w) };
 }
 
+// Room for the viewer's camera: inside the walls, above the floor and outside the airplane.
+const ROOM = new THREE.Box3(v(-58, 0.25, -42), v(70, 15, 88)), CLEAR = 0.32, NEAREST = 1.1;
+
+/** Is this point inside the airplane's skin, or within a hand's width of it? */
+export function insideHull(p, clear = CLEAR) {
+  const { yc, r, xNose, xTail } = FUSELAGE;
+  if (p.x < xNose - clear || p.x > xTail + clear) return false;
+  const nose = Math.min(1, Math.max(0, 1 - (p.x - xNose) / 6.6)), tail = Math.min(1, Math.max(0, (p.x - 20) / (xTail - 20)));
+  const radius = r * Math.sqrt(1 - nose * nose) * (1 - 0.8 * tail) + clear;
+  return Math.hypot(p.y - yc - 0.9 * tail, p.z) < radius;
+}
+
+/** The farthest point toward pos that can be reached from target without passing through the airplane. */
+function clearTo(target, pos) {
+  const out = pos.clone(), n = 60;
+  for (let i = 1; i <= n; i++) {
+    out.lerpVectors(target, pos, i / n);
+    if (insideHull(out)) return out.lerpVectors(target, pos, (i - 1) / n);
+  }
+  return out;
+}
+
 const FIXED = {
   // Aim at the cockpit so the instructor can orbit the four panes in review.
   nose: frame(v(FUSELAGE.xNose + 2.55, FUSELAGE.yc + 0.25, 0), -6.8, 1.6, 7.35),
@@ -197,11 +219,34 @@ export class Director {
         // Frame the person from a little above, keeping the current view direction.
         const dir = this.camera.position.clone().sub(this.controls.target).normalize();
         this.controls.target.copy(p);
-        this.camera.position.copy(p).addScaledVector(dir, 6);
+        // Swing round to the open side if the airplane is in the way.
+        const flat = dir.clone().setY(Math.min(0.5, Math.max(0.12, dir.y))).normalize();
+        for (let k = 0; k <= 24; k++) {
+          const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12;
+          this.camera.position.copy(p).addScaledVector(k ? flat.clone().applyAxisAngle(v(0, 1, 0), turn) : dir, 6);
+          if (clearTo(p, this.camera.position).distanceTo(this.camera.position) < 0.01) break;
+        }
       }
       this._lastFollow = p;
     }
     this.controls.update();
+    this.stayOutside();
+  }
+
+  /** Nobody can put a camera inside the airplane, under the floor or behind a wall. */
+  stayOutside() {
+    const { position } = this.camera, { target } = this.controls;
+    ROOM.clampPoint(position, position);
+    if (insideHull(position)) {
+      const free = insideHull(target) ? target : clearTo(target, position);
+      if (free.distanceTo(target) >= NEAREST) position.copy(free);
+      else if (this._outside) { position.copy(this._outside.position); target.copy(this._outside.target); } else {
+        const { yc, r } = FUSELAGE, out = v(0, position.y - yc, position.z || 1).setLength(r + CLEAR + 0.02);
+        position.set(position.x, Math.max(ROOM.min.y, yc + out.y), out.z);
+      }
+    }
+    this.camera.lookAt(target);
+    this._outside = { position: position.clone(), target: target.clone() };
   }
 
   /** Jump the free camera to a preset framing. */

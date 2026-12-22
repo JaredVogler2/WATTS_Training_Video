@@ -459,8 +459,8 @@ export function renderPlayer(root, tl, opts = {}) {
     r.setTime(t);
     if (!r.video) {
       if (view === 'overview') {
-        r.camera.position.set(-16.8, 14.5, 23.4);
-        r.director.controls.target.set(-16.8, 1.2, 7.5);
+        r.camera.position.set(-29.5, 12.2, 23.6);
+        r.director.controls.target.set(-16.0, 1.0, 6.6);
         r.camera.lookAt(r.director.controls.target);
       }
       if (view === 'close') {

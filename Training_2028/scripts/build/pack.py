@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from mats import
 from scipy.spatial import cKDTree
 W = sys.argv[1]; T = f'{W}/set/tex/'; MH = '/root/.config/blender/5.2/extensions/.user/user_default/mpfb/data/'; os.makedirs(f'{W}/pack', exist_ok=True)
 lin = lambda h: (lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))(np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255)
-F = open(f'{W}/pack/scene.bin', 'wb'); IDX = []
+F = open(f'{W}/pack/scene.tmp', 'wb'); IDX = []   # renamed when complete: a render may be reading the last one
 def put(name, a): a = np.ascontiguousarray(a); pad = -F.tell() % 64; F.write(b'\0' * pad); IDX.append(f"{name} {a.dtype.str[1:]} {','.join(map(str, a.shape))} {F.tell()}"); F.write(a.tobytes())
 TEX = {}; NT = 0
 def tex(key, im=None):
@@ -59,14 +59,14 @@ def wear_mats(who):
     knit = {'red': ('stretch_poplin', .06), 'orange': ('cotton_jersey', .05), 'qa': ('waffle_pique_cotton', .06)}[who]
     m['skin'] = mat(who + '.skin', kind=1, rough=.5, spec=.5, base=tex(C + 'skin_h.webp'), nor=tex(C + 'skin_n.webp')); m['trousers'] = mat(who + '.trousers', kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=sz['trousers'] / .11, mstr=.55, **g('trousers')); m['shirt'] = mat(who + '.shirt', kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=sz['shirt'] / knit[1], mstr=.6, **g('shirt'))
     if 'vest' in sz: m['vest'] = mat(who + '.vest', kind=2, rough=.8, sheen=.15, spec=.4, micro=poly_nor('waffle_pique_cotton'), mscale=sz['vest'] / .055, mstr=.8, **g('vest'))
-    cs = dict(red='#8f1f1d', orange='#c25012', qa='#234f8d')[who]; ct = dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]
-    m['trim_shirt'] = m['trim_rib'] = mat(who + '.trim_shirt', col=cs, kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6); m['trim_trousers'] = mat(who + '.trim_trousers', col=ct, kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=1 / .11, tri=1, mstr=.55)
+    cs = dict(red='#84282a', orange='#b9582a', qa='#2a4f85')[who]; ct = dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]
+    m['trim_collar'] = mat(who + '.trim_collar', col=cs, kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6, tint2=dict(red='#b4585a', orange='#d98a5c', qa='#5f86bd')[who]); MATS[m['trim_collar']][27] = 1; m['trim_shirt'] = m['trim_rib'] = mat(who + '.trim_shirt', col=cs, kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6); m['trim_trousers'] = mat(who + '.trim_trousers', col=ct, kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=1 / .11, tri=1, mstr=.55)
     m['eye'] = mat(who + '.eye', kind=4, rough=.35, base=tex(MH + 'eyes/materials/' + dict(red='brownlight', orange='brown', qa='green')[who] + '_eye.png'), clear=1); br = dict(red='eyebrow001', orange='eyebrow006', qa='eyebrow010')[who]; la = 'eyelashes04' if who == 'qa' else 'eyelashes01'
     hair = lambda n, p, c, **k: mat(who + '.' + n, col=c, kind=3, rough=.42, base=tex(p), **k); find = lambda d: [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.png') and 'norm' not in f.lower() and 'thumb' not in f.lower()][0]
     m['brow'] = hair('brow', find(MH + 'eyebrows/' + br), dict(red='#6b4a33', orange='#2a1d17', qa='#7a5a44')[who]); m['lash'] = hair('lash', find(MH + 'eyelashes/' + la), '#1a1412'); m['hair'] = hair('hair', find(MH + 'hair/' + ('rehmanpolanski_hair_bun_brown' if who == 'qa' else 'short02')), dict(red='#7a5a42', qa='#8a6446', orange='#201813')[who])
     lea = dict(micro=poly_nor('brown_leather'), tri=1); m['leather'] = mat('leather', col='#241d19', rough=.55, mscale=1 / .16, mstr=.7, **lea); m['boot'] = mat(who + '.boot', col=dict(red='#6d4a30', orange='#8a6a45', qa='#2b2826')[who], rough=.62, mscale=1 / .14, mstr=.9, **lea); m['rubber'] = mat('sole', col='#1d1c1b', rough=.8, tile=tex(T + 't_rubber.jpg'), nh=height_normal(T + 't_rubber_h.jpg', .0008, .12 / 2048), scale=1 / .12, tri=1)
     m['lace'] = mat(who + '.lace', col=dict(red='#3b2c20', orange='#c8b184', qa='#23201f')[who], kind=2, rough=.85, sheen=.2); m['steel'] = mat('trim_steel', col='#a9a79f', rough=.32, metal=1); m['button'] = mat(who + '.button', col=dict(red='#5b1412', orange='#777', qa='#1d3f70').get(who) if who != 'orange' else '#777777', rough=.32, clear=.3); m['plastic'] = mat('frames', col='#1a1c1e', rough=.28, clear=.4); m['glass'] = mat('lens', col='#dfe6e8', kind=5, rough=.03, spec=.6, clear=1)
-    m['glove'] = mat(who + '.glove', col='#7b8082', kind=8, rough=.82, sheen=.2, micro=knit_nor(), mscale=1 / .0204, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1); MATS[m['cap']][27] = 1
+    m['glove'] = mat(who + '.glove', col='#7b8082', kind=8, rough=.82, sheen=.2, micro=knit_nor(), mscale=1 / .0204, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1, tint2='#424b61'); MATS[m['cap']][27] = 1
     return m
 def weld(P, n):
     """Vertices that must share a shading normal: same cloth point, same side."""
@@ -147,4 +147,4 @@ names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) 
 for z in names: mesh('p.' + z, f'{W}/set/props.npz', lambda q, _: q == z)
 mat('hose', col='#7e1a16', rough=.48, tile=tex(T + 't_rubber.jpg'), scale=6, spec=.5); put('mats', np.array(MATS)); put('head', np.array([[str(b) for b in np.load(f'{W}/people/red.npz')['bones']].index('head')], 'i4'))
 json.dump({str(i): str(k) for k, i in TEX.items()}, open(f'{W}/pack/tex.json', 'w'), indent=0)
-F.close(); open(f'{W}/pack/scene.txt', 'w').write('\n'.join(IDX) + '\nmatnames ' + ' '.join(MID) + '\nprops ' + ' '.join(names) + '\n'); print(len(MATS), 'materials', NT, 'textures', os.path.getsize(f'{W}/pack/scene.bin') // 2 ** 20, 'MB')
+F.close(); os.replace(f'{W}/pack/scene.tmp', f'{W}/pack/scene.bin'); open(f'{W}/pack/scene.txt', 'w').write('\n'.join(IDX) + '\nmatnames ' + ' '.join(MID) + '\nprops ' + ' '.join(names) + '\n'); print(len(MATS), 'materials', NT, 'textures', os.path.getsize(f'{W}/pack/scene.bin') // 2 ** 20, 'MB')

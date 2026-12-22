@@ -50,13 +50,13 @@ def plan(work, levels):
     for l, R in Rs.items():
         for r in R: G.setdefault(r[1], []).append(r); V.setdefault(r[1], set()).add(Ls[l].wp)
     for name, rs in sorted(G.items()):
-        o = np.array(CAM[name]); T = np.array([r[3] for r in rs]); th = np.tan(np.radians([r[4] for r in rs]) / 2); f = unit(T - o); d = H / (2 * th.min()); fr = unit(np.cross(f, [0, 1.0, 0])); fu = np.cross(fr, f); C = np.concatenate([f + fr * (sx * th * asp)[:, None] + fu * (sy * th)[:, None] for sx in (-1, 1) for sy in (-1, 0, 1)]); C = unit(C); az = np.unwrap(np.arctan2(C[:, 0], -C[:, 2])); az = az - 2 * np.pi * np.round((az - np.median(az)) / 2 / np.pi); el = np.arcsin(C[:, 1]); lon, lat, l0, a0 = (az.max() - az.min()) / 2 * 1.01, (el.max() - el.min()) / 2 * 1.03, (el.max() + el.min()) / 2, (az.max() + az.min()) / 2
+        o = np.array(CAM[name]); T = np.array([r[3] for r in rs]); th = np.tan(np.radians([r[4] for r in rs]) / 2); f = unit(T - o); d = H / (2 * th.min()); fr = unit(np.cross(f, [0, 1.0, 0])); fu = np.cross(fr, f); C = np.concatenate([f + fr * (sx * th * asp)[:, None] + fu * (sy * th)[:, None] for sx in (-1, -.6, -.3, 0, .3, .6, 1) for sy in (-1, 0, 1)]); C = unit(C); az = np.unwrap(np.arctan2(C[:, 0], -C[:, 2])); az = az - 2 * np.pi * np.round((az - np.median(az)) / 2 / np.pi); el = np.arcsin(C[:, 1]); lon, lat, l0, a0 = (az.max() - az.min()) / 2 * 1.01, (el.max() - el.min()) / 2 * 1.03, (el.max() + el.min()) / 2, (az.max() + az.min()) / 2
         if lon < np.radians(41):
             m = unit((f.min(0) + f.max(0)) / 2)
             for _ in range(8): r_ = unit(np.cross(m, [0, 1, 0])); u_ = np.cross(r_, m); z = C @ m; X, Y = C @ r_ / z, C @ u_ / z; m = unit(m + r_ * (X.max() + X.min()) / 2 + u_ * (Y.max() + Y.min()) / 2)
             tx, ty = np.abs(X).max() * 1.012, np.abs(Y).max() * 1.02; w, h = 2 * tx * d, 2 * ty * d; vf = float(np.degrees(2 * np.arctan(ty))); lon = lat = l0 = 0.0
         else: m = np.array([np.sin(a0), 0, -np.cos(a0)]); w, h, vf = 2 * lon * d, 2 * lat * d, 0.0
-        k = min(1, (4.6e6 / (w * h)) ** .5); w, h = int(round(w * k / 8) * 8), int(round(h * k / 8) * 8); q = dict(name=name, pos=o.tolist(), tgt=(o + m * 5).tolist(), vfov=vf, lon=float(lon), lat=float(lat), lat0=float(l0), W=w, H=h, wp='strap6', patch=None); P.append(q); print(name, w, h, 'pano' if lon else 'flat', 'sharp %.2f' % k, sorted(V[name]))
+        k = min(1, (7.5e6 / (w * h)) ** .5); w, h = int(round(w * k / 8) * 8), int(round(h * k / 8) * 8); q = dict(name=name, pos=o.tolist(), tgt=(o + m * 5).tolist(), vfov=vf, lon=float(lon), lat=float(lat), lat0=float(l0), W=w, H=h, wp='strap6', patch=None); P.append(q); print(name, w, h, 'pano' if lon else 'flat', 'sharp %.2f' % k, sorted(V[name]))
         for wp in sorted(V[name] - {'strap6'}):
             c = np.array([[x, y, z] for x in (-15.55, -13.65) for y in (2.42, 3.48) for z in (2.2, 2.95)]) - o; r_ = unit(np.cross(m, [0, 1, 0])); u_ = np.cross(r_, m)
             if not lon and (c @ m).min() < .3: continue

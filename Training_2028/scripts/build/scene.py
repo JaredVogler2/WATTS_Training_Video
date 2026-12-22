@@ -22,7 +22,7 @@ def material(D, name, relief=1.0):
         return n
     def tx(path, data=False, uv=None): n = node('ShaderNodeTexImage', image=image(path, data), interpolation='Smart' if data else 'Cubic'); uv and L.new(uv, n.inputs[0]); return n
     uvn = node('ShaderNodeUVMap', uv_map='uv').outputs[0]; c4 = (*srgb(col), 1); att = node('ShaderNodeAttribute', attribute_name='tint').outputs['Fac']; val = lambda a, op, b, c=None: (lambda n: ([L.new(q, n.inputs[i]) if hasattr(q, 'is_linked') else setattr(n.inputs[i], 'default_value', q) for i, q in enumerate((a, b, c)) if q is not None], n.outputs[0])[1])(node('ShaderNodeMath', operation=op))
-    bs.inputs['Metallic'].default_value = metal; bs.inputs['Roughness'].default_value = rough; bs.inputs['Coat Weight'].default_value = o.get('clear', 0); bs.inputs['Coat Roughness'].default_value = .08; bs.inputs['Specular IOR Level'].default_value = o.get('spec', .5)
+    bs.inputs['Metallic'].default_value = metal; bs.inputs['Roughness'].default_value = rough; bs.inputs['Coat Weight'].default_value = o.get('clear', 0); bs.inputs['Coat Roughness'].default_value = .2 if o.get('clear', 0) < .56 else .08; bs.inputs['Specular IOR Level'].default_value = o.get('spec', .5)
     if o.get('emit'):
         bs.inputs['Emission Strength'].default_value = o['emit']
         if tex: L.new(tx(T + tex[1:] + '.png', uv=uvn).outputs[0], bs.inputs['Emission Color'])

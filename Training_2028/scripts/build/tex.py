@@ -21,7 +21,7 @@ R, YC, X0, X1 = 2.9, 3.9, -25.1, 36.9; FR = .61; DOORS = [X0 + d for d in (6.30,
 def skin(name, x0, x1, th0, th1, W, H, work=False):
     """th: angle from crown, + is the left (camera) side. Rows run th0 → th1 from the top."""
     sx, sy = W / (x1 - x0), H / ((th1 - th0) * R); px = lambda x: (np.asarray(x) - x0) * sx; py = lambda th: (np.asarray(th) - th0) * R * sy; X = x0 + (np.arange(W) + .5) / sx; TH = th0 + (np.arange(H) + .5) / (R * sy)
-    base = np.array([240, 241, 240], 'f4'); col = np.ones((H, W, 3), 'f4') * base; rough = np.full((H, W), .22, 'f4'); hgt = np.zeros((H, W), 'f4')
+    base = np.array([240, 241, 240], 'f4'); col = np.ones((H, W, 3), 'f4') * base; rough = np.full((H, W), .30, 'f4'); hgt = np.zeros((H, W), 'f4')
     big = noise(H, W, 1.3 * sx, 4, 1); fine = noise(H, W, .09 * sx, 3, 2); rough += big * .003
     ss = np.random.default_rng(5); im = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(im); im2 = Image.new('L', (W, H), 0); d2 = ImageDraw.Draw(im2)
     # White base coat over the whole airframe, sprayed before the customer's livery goes on.
@@ -127,6 +127,13 @@ def signs():
     for z, y, w, h in ((8.9, 1.08, .3, .05), (8.55, 1.06, .2, .09), (9.08, 1.08, .1, .1), (8.5, 1.84, .16, .11)): slot(z, y, w, h)
     for z, y, t in ((9.1, 1.945, 'WRENCH SET'), (9.1, 1.165, 'DRIVERS'), (8.8, 1.525, 'TORQUE WRENCH  TW-14'), (8.55, 1.185, 'BIT CASE  B-07'), (8.9, 1.03, 'CALIPER'), (8.5, 1.765, 'MIRROR')): cx, cy = px2(z, y); f_ = F(25, 'inter'); w = f_.getlength(t); d.rectangle([cx - w / 2 - 9, cy - 17, cx + w / 2 + 9, cy + 17], fill='#eceae2'); d.text((cx, cy), t, font=f_, fill='#16181a', anchor='mm')
     a = np.asarray(im, 'f4') + noise(H, W, 6, 2, 3)[..., None] * 3; A.put('shadow', Image.fromarray(np.clip(a, 0, 255).astype('u1')))
+    # Keyboard legends, one cap each.
+    from keys import layout
+    L, w, h = layout(); q = 64; im, d = panel(int(w * q), int(h * q), '#17181a')
+    for t, x, y, kw, kh in L:
+        x0, y0 = x * q + 13, y * q + 11; two = '\n' in t; f = F(22 if two or len(t) == 1 else 13, 'interm')
+        for i, c in enumerate(t.split('\n')): d.text((x0, y0 + i * 20), c, font=F(17, 'interm') if two else f, fill='#c4c7c9', anchor='lt')
+    A.put('keys', im)
     A.im.save(f'{OUT}/tex/signs.png'); return A.map
 def screens():
     A = Atlas(2048, 1024)

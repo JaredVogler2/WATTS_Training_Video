@@ -37,9 +37,19 @@ def refine(A, t):
         t = np.concatenate(out); tag = np.concatenate(tag)
         refine.m = refine.m[tag]
     return A, t
+def needles(v, t):
+    """Triangles thinner than a hair but a hand long rasterize as sparkling dots. Their short side is welded shut."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    _, g = np.unique(np.round(v * 1e5).astype('i8'), axis=0, return_inverse=True); g = g.ravel(); ng = g.max() + 1; v = v.copy()
+    for _ in range(3):
+        e = np.stack([np.linalg.norm(v[t[:, i]] - v[t[:, (i + 1) % 3]], axis=1) for i in range(3)], 1); q = np.flatnonzero((e.min(1) < .0009) & (e.max(1) > .12) & (e.min(1) > 0)); k = e[q].argmin(1); a, b = g[t[q, k]], g[t[q, (k + 1) % 3]]
+        if not len(q): break
+        lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (ng, ng)), directed=False)[1]; n = np.bincount(lab[g]); c = np.stack([np.bincount(lab[g], v[:, i]) / n for i in range(3)], 1); many = np.bincount(lab) > 1; f = many[lab[g]]; v[f] = c[lab[g]][f]; _, g = np.unique(np.round(v * 1e5).astype('i8'), axis=0, return_inverse=True); g = g.ravel(); ng = g.max() + 1
+    A2 = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1); L = np.max([np.linalg.norm(v[t[:, i]] - v[t[:, (i + 1) % 3]], axis=1) for i in range(3)], 0); print('needles left', int(((A2 / np.maximum(L, 1e-9) < .0004) & (L > .12) & (A2 > 1e-9)).sum())); return v, A2 > 1e-9
 def static(pre, name, level, tag):
     m = G(pre + '.m').copy(); t = G(pre + '.t').astype('i8'); A = {k: G(pre + '.' + k).astype('f8') for k in ('v', 'n', 'uv')}; A['c'] = G(pre + '.c').astype('f8').reshape(-1, 1)
     keep = np.linalg.norm(np.cross(A['v'][t[:, 1]] - A['v'][t[:, 0]], A['v'][t[:, 2]] - A['v'][t[:, 0]]), axis=1) > 1e-9; t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
+    A['v'], keep = needles(A['v'], t); t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
     refine.m = m; A, t = refine(A, t); m = refine.m; vm = np.zeros(len(A['v']), 'i8'); vm[t.ravel()] = np.repeat(m, 3)
     # Join identical corners.
     key = np.concatenate([np.round(A['v'] * 4000), np.round(A['n'] * 60), np.round(A['uv'] * 4000), np.round(A['c'] * 60), vm[:, None]], 1).astype('i8'); used = np.zeros(len(key), bool); used[t.ravel()] = 1; _, first, inv = np.unique(key[used], axis=0, return_index=True, return_inverse=True); wh = np.flatnonzero(used); remap = np.full(len(key), -1); remap[wh] = inv.ravel(); t = remap[t]; A = {k: a[wh[first]] for k, a in A.items()}; vm = vm[wh[first]]; nv = len(vm)
