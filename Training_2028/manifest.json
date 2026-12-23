@@ -358,10 +358,10 @@
       "checksum": "646978b78ea0aa3d93867783480a7e8e"
     },
     "static/film/level-2.json": {
-      "checksum": "95886f86eb0e055edb0385a553ed76de"
+      "checksum": "e16bd9899c2fd4f9aa92638b220f7573"
     },
     "static/film/level-2.mp4": {
-      "checksum": "151feffbe74fc89d994dc579d60a69e8"
+      "checksum": "1db6c964086e18ee4f2e8a601238acc8"
     },
     "static/film/level-3.json": {
       "checksum": "75b8223e95e4794211c2503d596cb423"
@@ -508,7 +508,10 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "a849dedde3afcbc302ec6a9843d00beb"
+      "checksum": "bdfffea86915e516c7248d2bbd2a82f1"
+    },
+    "static/js/ui/tags.js": {
+      "checksum": "8a31bb538ec15ddafebe1432bebbf1cc"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"

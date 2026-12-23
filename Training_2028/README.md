@@ -40,7 +40,7 @@ python app.py
 
 Open http://localhost:5050/ and choose **Start test**. A direct link like
 `#/play/level-1?mode=test&autoplay=1` also starts the six-second countdown.
-Use `#/play/level-1?mode=review&t=94` to open the drilling insert or append
+Use `#/play/level-1?mode=review&t=94` to open the drilling close-up or append
 `&view=interactive` to start directly in 3D. The movie begins at study time
 zero. Preroll and postroll are part of the player.
 
@@ -74,8 +74,8 @@ time-study elements — in the app, without touching code.
 | **2 — Mechanic with Partial Assist** | Same start (log on, tools, work area, set-up), climb to the aircraft. A teammate in an **orange shirt** brings an access panel and holds it while the **red-shirt** mechanic installs 8 fasteners, then leaves. Red calls QA, waits, QA buys off; red does the final buy-off and log-off, packs up the tools and leaves the work area. | 4:01 | 19 |
 | **3 — Rework & Repair** *(extra)* | The drill bit is missing from the shadow board (search for it), QA rejects one fastener at the in-process inspection, the mechanic removes it, reams the hole and installs an oversize fastener, QA re-inspects and accepts. This level covers the NVAW "repair" buttons. | 4:43 | 23 |
 
-Each level shows the primary mechanic (red shirt), the QA inspector (blue shirt with a "QA"
-hi-vis vest) and, in Level 2, the partial assist (orange shirt). Name tags, speech bubbles
+Each level shows the primary mechanic (red shirt), the QA inspector (blue shirt with a
+"QUALITY" hi-vis vest) and, in Level 2, the partial assist (orange shirt). Name tags, speech bubbles
 ("Calling QA for the in-process inspection"), the kiosk screen, QA tags on the part and sound
 (drill, ratchet, footsteps, QA chime) help observers spot element boundaries. Element counts above
 are for the built-in mapping; splitting or merging elements in the configuration changes them.
