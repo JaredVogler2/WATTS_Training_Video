@@ -2,15 +2,20 @@
 
 ## What runs in the browser
 
-The default study opens one locally hosted H.264 movie. Live overlays, answer
-keys and the teaching controls share the original scenario timeline. WebGL 2
-loads on demand for the three alternate views. A separate WATTS device still
-records the student's study. An invalid run must be discarded on that device.
+The Cinematic view plays one locally hosted H.264 movie per scenario. Live
+overlays, answer keys and the teaching controls share the original scenario
+timeline. The three other views (Close-up, Overview and Interactive 3D) draw
+the same people, clothes and hall live with WebGL 2, and load only when they
+are chosen. Nothing is fetched from another site. A separate WATTS device
+still records the student's study. An invalid run must be discarded on that
+device.
 
-The movies have 15 frames per second at 960 × 540. The Level 1 drill close-up
-at 1:31.3–1:36.3 is the Blender Cycles shot. The rest uses the offline OpenGL
-renderer. Low-poly people and simplified materials remain visible. Frame times
-are about 67 ms apart even though the answer key retains its original precision.
+The movies are ray traced offline and stored at 1600 × 900 and 24 frames per
+second. Of the 70 shots in Levels 1 and 3, four were traced at the full size.
+The other 66 were traced smaller, at 1120 × 630 to 1440 × 810 and mostly at
+1280 × 720, and then scaled up. At 24 frames per second, frame times are about
+42 ms apart. The answer key keeps its original precision. Timelines, element
+times and answers are unchanged.
 
 ## Startup test
 
@@ -20,45 +25,66 @@ under a URL prefix of `/content/trainer/`. The first measurement is the
 player's first-frame mark. The second runs from navigation until video time
 exceeds 0.05 s and includes the full six-second classroom countdown.
 
-| Scenario | First frame | Motion | Study duration | Elements |
-|---|---:|---:|---:|---:|
-| Solo Mechanic | 1.941 s | 8.014 s | 409 s | 25 |
-| Partial Assist | 1.640 s | 7.715 s | 241 s | 19 |
-| Rework & Repair | 1.597 s | 7.672 s | 283 s | 23 |
+| Scenario | First frame | Motion | Study duration | Elements | Film size |
+|---|---:|---:|---:|---:|---:|
+| Solo Mechanic | 1.972 s | 8.056 s | 409 s | 25 | 88.7 MB |
+| Partial Assist | 1.890 s | 7.955 s | 241 s | 19 | 88.6 MB |
+| Rework & Repair | 1.913 s | 7.982 s | 283 s | 23 | 88.7 MB |
 
-Chromium 156.0.8078.79 returned HTTP 206 for each movie. Each row represents
-one observation in the final run. Authentication, reverse proxy behavior,
-cold Connect process startup and the actual classroom hardware remain untested.
+Chromium 159.0.8154.112 returned HTTP 206 for each movie. Each row represents
+one observation. All three films then played to the end in real time at the
+same simulated bandwidth and latency without a timing warning.
+Authentication, reverse proxy behavior, cold Connect process startup and the
+actual classroom hardware remain untested.
 
-## Aircraft, signs and camera
+## Picture checks
 
-- Compared the 787-9 nose from the front, side and three-quarter views.
-  Geometry tests cover all four panes, span, length, engine clearance and
-  the surface contact points for all three workpieces.
-- Checked both mechanics' belts and the tools used on the job. The pouches
-  are empty. The drill, Hi-Lok wrench and sealant gun remain in the study.
-- Checked the lettering and margins on seven signs, including both lines of
-  each wall sign. Checked the kiosk and tool crib framing at three aspect
-  ratios. Distant signs may require zooming in with the free camera.
-- Paused Level 2 in Review and switched from film to Interactive 3D. A mouse
-  drag in Free moved the camera around the scene. Selecting Auto restored
-  the original shot at the same study time.
+- Every shot of the three films was looked at as still frames. A script then
+  compared each frame of Levels 1 and 3 with the frames before and after it.
+  The strongest jumps were viewed as consecutive frames, along with a sample of
+  other shots, to look for flicker, popping, sliding feet, hands that miss
+  their tools and cloth that passes through the body.
+- The distance between people was measured through all three films, for the
+  mechanics and the inspector as well as for the background crew. Nobody
+  touches or passes through anybody else.
+- The aircraft was compared with 787-9 photographs and published dimensions.
+  Geometry tests cover the windscreen panes, span, length, engine clearance
+  and the contact points on all three workpieces.
+- Name tags move apart when people stand close together.
+
+Known limits of the picture:
+
+- The interactive views have simpler lighting than the movies: baked light for
+  the hall, a few live shadows and no ray traced reflections.
+- Level 2 was rendered before the last fixes to the background. Its wire mesh
+  shimmers faintly, and tiny white specks show near the aircraft door.
+- Fast movements and falling drill chips look slightly grainy, and small chrome
+  parts such as the ratchet glint unevenly.
+- Fine print on far signs and screens is softened by the movie's depth of field.
+- In places a glove or a shirt hem touches the surface it rests on by a few
+  millimeters.
 
 ## Functional checks
 
-- 91 JavaScript unit tests, 11 Python tests and 22 browser tests passed. ESLint and
-  the 79-file Posit manifest check passed.
+- 102 JavaScript unit tests, 11 Python tests and 22 browser tests passed.
+  ESLint and the 169-file Posit manifest check passed.
 - Browser seeks checked all 67 element starts against the current answer label
   and highlighted row. Paused view changes retained the study time. A simulated
   stall produced a timing warning and allowed restart. Other checks covered a
   missing camera track, playback without WebGL, grading and teacher configuration.
-- The films contain 6,135, 3,615 and 4,245 frames respectively. Each camera
+- The films contain 9,816, 5,784 and 6,792 frames respectively. Each camera
   track contains one row per frame. The Flask tests checked the first and final
   byte ranges and an invalid range.
-- FFmpeg decoded all three movies without errors. A separate, uninterrupted
-  Level 2 run at 1× reached 241 seconds without a timing warning at the
-  same simulated bandwidth and latency. Levels 1 and 3 were checked at
-  their boundaries and for startup, without full real-time endurance runs.
+- FFmpeg decoded all three movies without errors.
+
+Not checked here:
+
+- **Interactive 3D on a real graphics card.** The test machine draws WebGL in
+  software, so pictures were checked but not the frame rate. The player lowers
+  the resolution by itself when frames come too slowly.
+- **A real Posit Connect server.** The app ran under Flask with a Connect-style
+  URL prefix.
+- **Safari, Firefox and phones.** Only Chromium was used.
 
 ## Before classroom use
 
