@@ -2,7 +2,7 @@
  * Walk routing over the layout graph and constant-speed sampling of the resulting polylines.
  * Pure functions of their inputs, so a walk can be evaluated at any time (scrubbing, seeking).
  */
-import { NODES, EDGES, WALK_SPEED, STAIR_SPEED, STAIRS, groundHeight } from './layout.js';
+import { NODES, EDGES, BENCH, PANEL_RACK, WALK_SPEED, STAIR_SPEED, STAIRS, groundHeight } from './layout.js';
 
 /** Full gait cycle (two steps) on the flat, and on stairs (two treads). */
 export const STRIDE = 1.36;
@@ -58,28 +58,19 @@ function isStairs(a, b) {
  */
 export function buildWalk(from, to) {
   const names = route(from, to);
-  const pts = names.map((n) => ({ x: NODES[n].x, z: NODES[n].z }));
-  const legs = [];
-  for (let i = 0; i < names.length - 1; i++) legs.push(isStairs(names[i], names[i + 1]));
-  // At the kiosk, step back from the keyboard before rounding its end.
-  // Map the curved floor path to the original edge's study distance so
-  // travel time, step count and the sound of each landing stay synchronized.
-  const pastKiosk = (from === 'kiosk' && to === 'crib') || (from === 'crib' && to === 'kiosk');
-  if (pastKiosk) {
-    const { x, z } = NODES.kiosk;
-    const around = [{ x: x + 0.23, z: z - 0.83 }, { x: x - 0.66, z: z - 1.09 }];
-    pts.splice(1, 0, ...(from === 'kiosk' ? around : around.reverse()));
-    legs.push(false, false);
-  }
-  const poly = filletCorners(pts, legs, 0.55);
-  const scale = pastKiosk ? Math.hypot(NODES.crib.x - NODES.kiosk.x, NODES.crib.z - NODES.kiosk.z) /
-    poly.slice(1).reduce((d, p, i) => d + Math.hypot(p.x - poly[i].x, p.z - poly[i].z), 0) : 1;
+  const poly = filletCorners(floorPath(names), 0.55);
+  // Going round something takes no longer than the straight line of the study: every stretch of
+  // floor between stairs is mapped to its original distance, so travel time, step count and the
+  // sound of each landing stay as they were.
+  const drawn = stretches(poly), studied = stretches(filletCorners(names.map((n, i) => ({ x: NODES[n].x, z: NODES[n].z, stairs: i > 0 && isStairs(names[i - 1], n) })), 0.55));
   let length = 0;
   let natural = 0;
   let phase = 0;
+  let part = 0;
   const cum = [{ s: 0, tn: 0, ph: 0 }];
   for (let i = 1; i < poly.length; i++) {
-    const seg = scale * Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z);
+    if (i > 1 && poly[i].stairs !== poly[i - 1].stairs) part++;
+    const seg = Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z) * studied[part] / drawn[part];
     length += seg;
     natural += seg / (poly[i].stairs ? STAIR_SPEED : WALK_SPEED);
     phase += seg / (poly[i].stairs ? STAIR_STRIDE : STRIDE);
@@ -88,8 +79,44 @@ export function buildWalk(from, to) {
   return { from, to, nodes: names, points: poly, cum, length, natural, phase };
 }
 
-function filletCorners(pts, legStairs, radius) {
-  if (pts.length < 3) return pts.map((p, i) => ({ ...p, stairs: i > 0 && legStairs[i - 1] }));
+/** Lengths of the alternating floor and stair parts of a path. */
+function stretches(poly) {
+  const out = [0];
+  for (let i = 1; i < poly.length; i++) {
+    if (i > 1 && poly[i].stairs !== poly[i - 1].stairs) out.push(0);
+    out[out.length - 1] += Math.hypot(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z);
+  }
+  return out;
+}
+
+/** Where a route really runs on the floor: round the furniture and cones that stand on the graph's straight lines. */
+function floorPath(names) {
+  const { x: kx, z: kz } = NODES.kiosk, { x: rx, z: rz } = PANEL_RACK, out = [];
+  // The near corner of the tool cart, with room for a tote on that side; the corner of the panel rack.
+  const cart = [{ x: BENCH.x - 1.55, z: BENCH.z - 0.5 }, { x: BENCH.x - 0.88, z: BENCH.z - 0.88 }], rack = { x: rx + 1.1, z: rz - 0.95 };
+  names.forEach((name, i) => {
+    const prev = names[i - 1], next = names[i + 1], beside = (n) => prev === n || next === n, node = NODES[name];
+    let way = [node];
+    if (name === 'wa_n' && beside('bench')) way = [...(beside('kiosk') ? [] : [node]), ...cart];
+    else if (name === 'wa_ne') way = [beside('aisle_e') ? { x: node.x - 0.7, z: node.z - 0.5 } : { x: node.x - 0.2, z: node.z - 1.4 }];
+    else if (name === 'rack' && prev && next) way = [rack];
+    else if (name === 'rack' && beside('wa_ne')) way = [rack, node];
+    // Come up to the cart square on, so a tote at the side does not graze the drawers.
+    else if (name === 'stairs_appr' && prev === 'crib' && next === 'bench') way = [node, { x: BENCH.x - 0.6, z: BENCH.z - 1.15 }];
+    // Step back from the keyboard before rounding its end.
+    else if (name === 'kiosk' && beside('crib')) way = [node, { x: kx + 0.23, z: kz - 0.83 }, { x: kx - 0.66, z: kz - 1.09 }];
+    // Written for one direction of travel; the other way round they are passed in reverse.
+    const reversed = name === 'wa_n' ? prev === 'bench' : name === 'rack' ? !prev : name === 'kiosk' && prev === 'crib';
+    if (reversed) way.reverse();
+    way.forEach((p, k) => out.push({ x: p.x, z: p.z, stairs: !k && i > 0 && isStairs(prev, name) }));
+  });
+  return out;
+}
+
+/** Round the corners of a path; each point says whether the leg that leads to it is a stair flight. */
+function filletCorners(pts, radius) {
+  const legStairs = pts.slice(1).map((p) => p.stairs);
+  if (pts.length < 3) return pts.map((p) => ({ ...p }));
   const out = [{ ...pts[0], stairs: false }];
   for (let i = 1; i < pts.length - 1; i++) {
     const a = pts[i - 1], b = pts[i], c = pts[i + 1];

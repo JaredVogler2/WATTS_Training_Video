@@ -28,79 +28,358 @@
       "checksum": "69ab924ad16406113876634e8c2be819"
     },
     "static/assets/LICENSES.txt": {
-      "checksum": "64013b168de4f1171b958e0f04745216"
+      "checksum": "53a59d10b0dc7a954075d1c5cba40722"
     },
-    "static/assets/actors/orange.glb": {
-      "checksum": "63b70a742046c977b2925100e37e08e5"
+    "static/assets/live/env.pack": {
+      "checksum": "33a436592a18d3237211369af3c4068a"
     },
-    "static/assets/actors/qa.glb": {
-      "checksum": "8187e8277f089bdb97448a97cdc10206"
+    "static/assets/live/floor.pack": {
+      "checksum": "0156bdc9b5712773b4fde47f4b00cad4"
     },
-    "static/assets/actors/red.glb": {
-      "checksum": "464e364e3a965b6fd80d16e17cd539e1"
+    "static/assets/live/hall.pack": {
+      "checksum": "54e5c0993695b4c6e8ca481d85b555ed"
     },
-    "static/assets/fixtures/bench-cart.glb": {
-      "checksum": "3e57adb9a360017abc17c492b29bc250"
+    "static/assets/live/level-1.pack": {
+      "checksum": "ee0a76bcc604ba496b0925e0c1c57a64"
     },
-    "static/assets/fixtures/crib-cabinet.glb": {
-      "checksum": "1740306a11d263f23ba4a90228d6f2db"
+    "static/assets/live/level-2.pack": {
+      "checksum": "58155bd98865fea50167c9ce8e59ef4e"
     },
-    "static/assets/hangar/concrete-color.webp": {
-      "checksum": "65f69fc63f1cb72683f01dedb32ae72e"
+    "static/assets/live/level-3.pack": {
+      "checksum": "fe146414f2eb4218d589701ee8983fc7"
     },
-    "static/assets/hangar/concrete-normal.webp": {
-      "checksum": "8d315fdd8462d1f4dc4d7a4d743f62d1"
+    "static/assets/live/light.pack": {
+      "checksum": "6a4b6a8f803c96a57941fdbc490de424"
     },
-    "static/assets/hangar/concrete-roughness.webp": {
-      "checksum": "1fe304ac145ab9ebf14c2b0eb5f7f60c"
+    "static/assets/live/materials.json": {
+      "checksum": "2ccef4183ded83c61795bad689edcfbb"
     },
-    "static/assets/hangar/slab-visibility.webp": {
-      "checksum": "b2fae95b6ef7880da5509e001e44f099"
+    "static/assets/live/orange.pack": {
+      "checksum": "eadc0b0ae41b8cfcbf2d16a9077360cc"
     },
-    "static/assets/hangar/wall-color.webp": {
-      "checksum": "ef2398a8860dc7e34b252560f8ebfd9c"
+    "static/assets/live/panel8.pack": {
+      "checksum": "177bb0520c4a452d2008278326441181"
     },
-    "static/assets/hangar/wall-normal.webp": {
-      "checksum": "cde69b5299978d3e1eb059cb321b00ed"
+    "static/assets/live/props.pack": {
+      "checksum": "b49d2680b779f2a44f08d2b0ca018843"
     },
-    "static/assets/hangar/workshop-light.hdr": {
-      "checksum": "d1e48387ba8fdc4611cfbd8e3212d83b"
+    "static/assets/live/qa.pack": {
+      "checksum": "ceaf774bce53d0080629fdf6131aca1e"
     },
-    "static/assets/tools/air-drill.glb": {
-      "checksum": "145e43622fcd6073c223df17348f8bf2"
+    "static/assets/live/red.pack": {
+      "checksum": "85173f17a69f9263145ebeb875a30f97"
+    },
+    "static/assets/live/rigs.json": {
+      "checksum": "2f4844d52bd98a726dcbd4b202da9dd6"
+    },
+    "static/assets/live/strap4.pack": {
+      "checksum": "18f3eac2fbd6f53c9b9f825188e0e692"
+    },
+    "static/assets/live/strap6.pack": {
+      "checksum": "1b4c5a019ad8910d6e66892d1d8542a2"
+    },
+    "static/assets/live/tex/Hair_bun_brown.webp": {
+      "checksum": "1ff362f961bfa36f7744748f49b394e5"
+    },
+    "static/assets/live/tex/brown_eye.webp": {
+      "checksum": "fa015959927b488ed618b8beab081935"
+    },
+    "static/assets/live/tex/brown_leather_d.webp": {
+      "checksum": "76e66dc67cd1d81ba9274e0fd41d242b"
+    },
+    "static/assets/live/tex/brownlight_eye.webp": {
+      "checksum": "88df2e880a38b48f05bd2d04ab6fb109"
+    },
+    "static/assets/live/tex/concrete_d.webp": {
+      "checksum": "f9567f9d661d2eb472de0b3e689cc3f4"
+    },
+    "static/assets/live/tex/concrete_d_512.webp": {
+      "checksum": "2377353a2d156bf4610cfbaa29b3be38"
+    },
+    "static/assets/live/tex/concrete_h.webp": {
+      "checksum": "c0df73f06f535af5f9c93d4e025174ab"
+    },
+    "static/assets/live/tex/concrete_h_512.webp": {
+      "checksum": "c0df73f06f535af5f9c93d4e025174ab"
+    },
+    "static/assets/live/tex/corrugated_d.webp": {
+      "checksum": "09fd7c5b289346bbbd7844c2158ce36e"
+    },
+    "static/assets/live/tex/corrugated_h.webp": {
+      "checksum": "be3538eca769e168a0f71bb33f99f30b"
+    },
+    "static/assets/live/tex/corrugated_h_512.webp": {
+      "checksum": "be3538eca769e168a0f71bb33f99f30b"
+    },
+    "static/assets/live/tex/cotton_jersey_d.webp": {
+      "checksum": "e9559e7808c4896fd7ddfb76be8ffe67"
+    },
+    "static/assets/live/tex/denim_fabric_03_d.webp": {
+      "checksum": "812732673366ba18c9175b3695882fa6"
+    },
+    "static/assets/live/tex/denim_fabric_d.webp": {
+      "checksum": "e5947557f6bb279e5fa56b3f2484e0e3"
+    },
+    "static/assets/live/tex/door.webp": {
+      "checksum": "b29756bd8dc23379d98f0144c3b12656"
+    },
+    "static/assets/live/tex/door_h.webp": {
+      "checksum": "1fe3ad6d28fa3799a21f8bf02b3b7e9a"
+    },
+    "static/assets/live/tex/eyebrow001.webp": {
+      "checksum": "b3eca60f62532d086b29ab1407c03df3"
+    },
+    "static/assets/live/tex/eyebrow006.webp": {
+      "checksum": "b6ed412b247a92ada53cc8437ff86dc5"
+    },
+    "static/assets/live/tex/eyebrow010.webp": {
+      "checksum": "a080081f5865c95f881f2979978c7d6d"
+    },
+    "static/assets/live/tex/eyelashes01.webp": {
+      "checksum": "f2e9c995dbbfe902a31a529093a360ea"
+    },
+    "static/assets/live/tex/eyelashes04.webp": {
+      "checksum": "fa48606b962e4637f00fe366b4d31920"
+    },
+    "static/assets/live/tex/fin.webp": {
+      "checksum": "43b6248be22eef61fcf6c4dc1efe6cb8"
+    },
+    "static/assets/live/tex/flag.webp": {
+      "checksum": "50a1e08e552c077f56c769d11ecd8913"
+    },
+    "static/assets/live/tex/fold_d.webp": {
+      "checksum": "3688071b1ea3c9fd623e4bdf20bdcfc8"
+    },
+    "static/assets/live/tex/fold_h.webp": {
+      "checksum": "f37b2e258d57360bf55a435cd2cc4594"
+    },
+    "static/assets/live/tex/fold_h_512.webp": {
+      "checksum": "f37b2e258d57360bf55a435cd2cc4594"
+    },
+    "static/assets/live/tex/grating_d.webp": {
+      "checksum": "a2617224f7e7138280b9e601160dd2d0"
+    },
+    "static/assets/live/tex/grating_h.webp": {
+      "checksum": "ec6a7f34a3e88b4598908d645996c5cb"
+    },
+    "static/assets/live/tex/green_eye.webp": {
+      "checksum": "430be1ee08196beb0575148f38c49cc9"
+    },
+    "static/assets/live/tex/knit_d.webp": {
+      "checksum": "a90509fde886371ba764771e3689a526"
+    },
+    "static/assets/live/tex/labels.webp": {
+      "checksum": "fa45e0fc57801d2dbc4418af8f21334d"
+    },
+    "static/assets/live/tex/metal_d.webp": {
+      "checksum": "f0a49f3ea702e44148b6bfcca9cfb816"
+    },
+    "static/assets/live/tex/metal_h.webp": {
+      "checksum": "947db3ba45ec25a33f7db3752616b8db"
+    },
+    "static/assets/live/tex/metal_h_512.webp": {
+      "checksum": "947db3ba45ec25a33f7db3752616b8db"
+    },
+    "static/assets/live/tex/orange_shirt_c.webp": {
+      "checksum": "b2c3bf3521345905c80a275c0e2ad404"
+    },
+    "static/assets/live/tex/orange_shirt_c_512.webp": {
+      "checksum": "df8cbfe2ae21de42a0290a97a3221094"
+    },
+    "static/assets/live/tex/orange_shirt_n_d.webp": {
+      "checksum": "b8d33194ba9b4369e5b2015782d29589"
+    },
+    "static/assets/live/tex/orange_skin_h.webp": {
+      "checksum": "e65d4f79c3a4eff1d693ad840499530c"
+    },
+    "static/assets/live/tex/orange_skin_n_d.webp": {
+      "checksum": "fb2b18cab3c9d57394b6ccfc3a554ce6"
+    },
+    "static/assets/live/tex/orange_trousers_c.webp": {
+      "checksum": "da0fc78dccf4cbcb35ac6006e93a7ad4"
+    },
+    "static/assets/live/tex/orange_trousers_c_512.webp": {
+      "checksum": "0e917a80eff3973ac94012e8b69d019a"
+    },
+    "static/assets/live/tex/orange_trousers_n_d.webp": {
+      "checksum": "7e8c21d3455d5b3bd9a0ef7490b94ad4"
+    },
+    "static/assets/live/tex/paint_d.webp": {
+      "checksum": "0dbdb3c9bcec83013fee7dac01fdfdc2"
+    },
+    "static/assets/live/tex/paint_h.webp": {
+      "checksum": "e7182fb1c9c3e236498a12da2ad0ab34"
+    },
+    "static/assets/live/tex/paint_h_512.webp": {
+      "checksum": "e7182fb1c9c3e236498a12da2ad0ab34"
+    },
+    "static/assets/live/tex/panel_text.webp": {
+      "checksum": "5954963853a5b6031a5b8e364d4be130"
+    },
+    "static/assets/live/tex/plastic_d.webp": {
+      "checksum": "095f1095346ab41ec093398860929aab"
+    },
+    "static/assets/live/tex/plastic_h.webp": {
+      "checksum": "fa229374796c891154481a12cd87dc0a"
+    },
+    "static/assets/live/tex/plastic_h_512.webp": {
+      "checksum": "fa229374796c891154481a12cd87dc0a"
+    },
+    "static/assets/live/tex/qa_shirt_c.webp": {
+      "checksum": "d4d434719f3a2aad0465e804a6981946"
+    },
+    "static/assets/live/tex/qa_shirt_c_512.webp": {
+      "checksum": "ed2f0d10cf80825cea930554880c3b4c"
+    },
+    "static/assets/live/tex/qa_shirt_n_d.webp": {
+      "checksum": "e6eabbd1bd55004ce06ed9e14cac278e"
+    },
+    "static/assets/live/tex/qa_skin_h.webp": {
+      "checksum": "05076e36faf7328e90db85a7e799acf8"
+    },
+    "static/assets/live/tex/qa_skin_n_d.webp": {
+      "checksum": "156cd647285c11ff15cb9a4534e60bf6"
+    },
+    "static/assets/live/tex/qa_trousers_c.webp": {
+      "checksum": "8e799f012f29cd074a33b6e40c2eb96d"
+    },
+    "static/assets/live/tex/qa_trousers_c_512.webp": {
+      "checksum": "1f1fa1c30c47ff45d201a35ea8bea1d0"
+    },
+    "static/assets/live/tex/qa_trousers_n_d.webp": {
+      "checksum": "024283f062e39732e50679db15e6587b"
+    },
+    "static/assets/live/tex/qa_vest_c.webp": {
+      "checksum": "86f31916bdcae512bb806448d06f2f94"
+    },
+    "static/assets/live/tex/qa_vest_n_d.webp": {
+      "checksum": "7554657554af838405add93c3bbc2db6"
+    },
+    "static/assets/live/tex/red_shirt_c.webp": {
+      "checksum": "a45fd8bff7442102978be9c17b298517"
+    },
+    "static/assets/live/tex/red_shirt_c_512.webp": {
+      "checksum": "1ab44443e2bba66843f7c5fd21f163c8"
+    },
+    "static/assets/live/tex/red_shirt_n_d.webp": {
+      "checksum": "d2bd4ae9146b351e6ce5d6de704bbbac"
+    },
+    "static/assets/live/tex/red_skin_h.webp": {
+      "checksum": "815b72b9c83c7fccca064a3244b5f6cc"
+    },
+    "static/assets/live/tex/red_skin_n_d.webp": {
+      "checksum": "0b7ad5eb8a0be8719f17fd905eac57d3"
+    },
+    "static/assets/live/tex/red_trousers_c.webp": {
+      "checksum": "d1e589df52233aa60d55525dc428ce0f"
+    },
+    "static/assets/live/tex/red_trousers_c_512.webp": {
+      "checksum": "29b3dc20c0cebc1e7dd640937db1f7a5"
+    },
+    "static/assets/live/tex/red_trousers_n_d.webp": {
+      "checksum": "1a7b862f4f318e6a33f5a8aab1a410f7"
+    },
+    "static/assets/live/tex/ribs_d.webp": {
+      "checksum": "e0bdca5dbf4919f76c9e2d80c601ff6f"
+    },
+    "static/assets/live/tex/ribs_h.webp": {
+      "checksum": "4e4bcd8ff1fe61f38035a67d32012950"
+    },
+    "static/assets/live/tex/rubber_d.webp": {
+      "checksum": "9fca6df84a6a47815c797c4ce2b1b65a"
+    },
+    "static/assets/live/tex/rubber_h.webp": {
+      "checksum": "204cf5fafde85abf3826813130ca0a2a"
+    },
+    "static/assets/live/tex/rubber_h_512.webp": {
+      "checksum": "204cf5fafde85abf3826813130ca0a2a"
+    },
+    "static/assets/live/tex/screens.webp": {
+      "checksum": "afebd0d17f7eb4e05741277afac8dce9"
+    },
+    "static/assets/live/tex/short02_diffuse.webp": {
+      "checksum": "40a226cbdfba68323e5c7570e2b2b4f6"
+    },
+    "static/assets/live/tex/signs.webp": {
+      "checksum": "ccea945cd8f14ef3981d348eb9733843"
+    },
+    "static/assets/live/tex/skin.webp": {
+      "checksum": "7388b04d368fe16b1db102b61ff0cc23"
+    },
+    "static/assets/live/tex/skin_h.webp": {
+      "checksum": "f140a52de41e4fb472a2c48842270bbd"
+    },
+    "static/assets/live/tex/skin_r_d.webp": {
+      "checksum": "dcebff096a0ca5e0dc6ab963283faf0d"
+    },
+    "static/assets/live/tex/skin_work.webp": {
+      "checksum": "d043d65fc3f6effe687f5951ac412fa7"
+    },
+    "static/assets/live/tex/skin_work_h.webp": {
+      "checksum": "25b2180a3773057f479a86f008d36bf1"
+    },
+    "static/assets/live/tex/skin_work_r_d.webp": {
+      "checksum": "935ce68ba4aa968e3070812d1e9930e8"
+    },
+    "static/assets/live/tex/strap_text.webp": {
+      "checksum": "0e4af8951d0e6535ea9390a25477a085"
+    },
+    "static/assets/live/tex/stretch_poplin_d.webp": {
+      "checksum": "218205c8b43757f0de29d59aeca26ab0"
+    },
+    "static/assets/live/tex/waffle_pique_cotton_d.webp": {
+      "checksum": "9ab94c34f22ed8987e9e92d96245f5a8"
+    },
+    "static/assets/live/tex/wood_d.webp": {
+      "checksum": "2b3108bc7d3f8a6e49f47357b2f1a5f0"
+    },
+    "static/assets/live/tex/wood_h.webp": {
+      "checksum": "413918b945f2bb7f5242e7b5a5103fd4"
+    },
+    "static/assets/live/tex/wood_h_512.webp": {
+      "checksum": "413918b945f2bb7f5242e7b5a5103fd4"
+    },
+    "static/assets/live/tex/wrap_d.webp": {
+      "checksum": "9ee289a73aa71f1a8e285efd111d2e2d"
+    },
+    "static/assets/live/tex/wrap_h.webp": {
+      "checksum": "e32b8337f6d7d37f588ae3bfe90902f5"
+    },
+    "static/assets/live/tex/wrap_h_512.webp": {
+      "checksum": "e32b8337f6d7d37f588ae3bfe90902f5"
     },
     "static/css/app.css": {
       "checksum": "3277c8e4e2f19465c96c9364e925a19c"
     },
     "static/film/level-1.json": {
-      "checksum": "f3bcf7d92316b14eb1fc243e11924850"
+      "checksum": "879b26e08bfe823df56f5db5be069bb0"
     },
     "static/film/level-1.mp4": {
-      "checksum": "646978b78ea0aa3d93867783480a7e8e"
+      "checksum": "b6f7cdb32ab4bafcc568ca8b6669b23b"
     },
     "static/film/level-2.json": {
-      "checksum": "95886f86eb0e055edb0385a553ed76de"
+      "checksum": "e16bd9899c2fd4f9aa92638b220f7573"
     },
     "static/film/level-2.mp4": {
-      "checksum": "151feffbe74fc89d994dc579d60a69e8"
+      "checksum": "2043fae0282e26ea2dc2b6bb36914e1f"
     },
     "static/film/level-3.json": {
-      "checksum": "75b8223e95e4794211c2503d596cb423"
+      "checksum": "ea444e8be0891d0bf147dbd6debc6bad"
     },
     "static/film/level-3.mp4": {
-      "checksum": "fd327972490690ebe194cab3974ddd0b"
+      "checksum": "4b9ad151e47978838d54850ea88d6d41"
     },
     "static/img/icon.svg": {
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "dc7be704ef4588571d8e860621b192cc"
+      "checksum": "dfacf67399e8eb22f9a31d149fda05d5"
     },
     "static/img/level-2.jpg": {
-      "checksum": "018e7f663eb2e327ded5708576c18203"
+      "checksum": "fcbc371f7c7b2838064d4140b5f2ec4d"
     },
     "static/img/level-3.jpg": {
-      "checksum": "28f545555a29ad95bba9faf5840fecdd"
+      "checksum": "e7872b2966b97d9de971b16301c61de4"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
@@ -118,79 +397,67 @@
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
     },
     "static/js/core/gait.js": {
-      "checksum": "dec1660380a4590a67df072d69ad2a47"
+      "checksum": "2177560179c6b236899099fa9404f431"
     },
     "static/js/core/grade.js": {
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "7f0e98024a575ccd82fef7a9deb492dc"
+      "checksum": "0fb2cb5eac8d240eeba6a94ac730f880"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
     },
     "static/js/core/path.js": {
-      "checksum": "e8a2d70916cc94683e4856a4d4d7e8d4"
+      "checksum": "1cdcc418e17e106793b34e2ce8cdac3c"
     },
     "static/js/core/poses.js": {
-      "checksum": "21dac7ecc6105dc85fa3a1f3e3b5749d"
+      "checksum": "a67a513df317977dbf1c4f107b8ae832"
     },
     "static/js/core/timeline.js": {
-      "checksum": "7fb2cb98b81bc9509a6040368758ab47"
+      "checksum": "ea1f6dba305211334fabb63450dd2f0b"
     },
     "static/js/core/vec.js": {
-      "checksum": "fc464b3c02791c2ad814ef1c9c01fc30"
+      "checksum": "0a62a709dcebe07fe5901d98908dccfa"
     },
-    "static/js/render/airLine.js": {
-      "checksum": "1cddcfceb90938e322ff8a98ab73d133"
-    },
-    "static/js/render/aircraft.js": {
-      "checksum": "42b46b168420f9cc00e8fa28b429bd2b"
+    "static/js/render/assets.js": {
+      "checksum": "e6ef0021edbcbbe53e06c7aacb4cd35f"
     },
     "static/js/render/camera.js": {
-      "checksum": "bd4a89a159c45fd3966d7b393866bcc0"
+      "checksum": "daadb203bea82c7e05844f056c4610ba"
     },
-    "static/js/render/character.js": {
-      "checksum": "97af13bd2f1af4d2780285f63d608d11"
+    "static/js/render/crew.js": {
+      "checksum": "aae82f778f1d317046a4a7e50e936ecc"
     },
-    "static/js/render/decals.js": {
-      "checksum": "f6e33bb87aca28d8b83a3f527baa57e8"
+    "static/js/render/glsl.js": {
+      "checksum": "62ef8f9e5d7507829c265213bcf654a8"
     },
-    "static/js/render/dreamlinerWings.js": {
-      "checksum": "3f6612897f666e0247eb0937f4bffe89"
-    },
-    "static/js/render/factory.js": {
-      "checksum": "cf41edf435ea9017f1ee745cca23186a"
-    },
-    "static/js/render/fixtures.js": {
-      "checksum": "88f6c1dea1ee5c25f261c5ccbe9ac8f8"
+    "static/js/render/hand.js": {
+      "checksum": "36855174d8e326662f510ec04ee34699"
     },
     "static/js/render/handling.js": {
-      "checksum": "65027163895ea0138d39eef16804ca77"
+      "checksum": "d37dda54319912266e0c1853314cc99d"
     },
-    "static/js/render/lighting.js": {
-      "checksum": "5bb819e41df1a1b95b05e84509a52f00"
+    "static/js/render/human.js": {
+      "checksum": "70df588636969effe83a15557d537cee"
     },
-    "static/js/render/materials.js": {
-      "checksum": "2c201eecb14994ae7282e53d2acc1f16"
-    },
-    "static/js/render/renderer.js": {
-      "checksum": "3c646113e79a2c85bf52bae8d698d40c"
-    },
-    "static/js/render/riggedActor.js": {
-      "checksum": "4ec2cc95611e9d1c648d886f6f19fecc"
-    },
-    "static/js/render/sceneAssets.js": {
-      "checksum": "1b3240d0af2227334feca63be855bb62"
+    "static/js/render/scene3d.js": {
+      "checksum": "537a0319360507aaacbdf0405c85564b"
     },
     "static/js/render/screens.js": {
-      "checksum": "8df7828fa379ecb10f08fa943ae6b73d"
+      "checksum": "49014676a789a9a1d309c1b75eb4d04f"
     },
-    "static/js/render/tools.js": {
-      "checksum": "14f82bce2cabee9380232d14cc7d6551"
+    "static/js/render/signature.js": {
+      "checksum": "aa5a88ed22a36cf3ac5a65cac61c81b6"
     },
-    "static/js/render/workpiece.js": {
-      "checksum": "54439076f328099c29989fc625cfe48f"
+    "static/js/render/stage.js": {
+      "checksum": "f80928ae64933a459d43c0b1b31d439c"
+    },
+    "static/js/render/toolmeta.js": {
+      "checksum": "7e960ed785511e197972b230a6e5af1b"
+    },
+    "static/js/render/workstate.js": {
+      "checksum": "e8d28b0b0cc9c22373d0a08884a81d59"
     },
     "static/js/scenarios/common.js": {
       "checksum": "4b111c0ba76b80f49b56f025da113305"
@@ -202,10 +469,10 @@
       "checksum": "601e5ed7182bbf33278243739167b5b0"
     },
     "static/js/scenarios/level2.js": {
-      "checksum": "b10175489aefee0f830a126d54b362c4"
+      "checksum": "95fe52851bdf218108efeee81969e1f4"
     },
     "static/js/scenarios/level3.js": {
-      "checksum": "dd46d7c8e7614cd92e44ce8d09655531"
+      "checksum": "d13a9d2867136b09f74f1e8121c692aa"
     },
     "static/js/ui/answerKey.js": {
       "checksum": "9a6ce841b03ba5682b9296da4af38e8f"
@@ -241,7 +508,10 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "8bef59cd1b730449b2c5f6bcda290149"
+      "checksum": "bdfffea86915e516c7248d2bbd2a82f1"
+    },
+    "static/js/ui/tags.js": {
+      "checksum": "8a31bb538ec15ddafebe1432bebbf1cc"
     },
     "static/vendor/LICENSE-sheetjs.txt": {
       "checksum": "7c69b1572be9cb62ed3c29722d422430"
@@ -250,7 +520,7 @@
       "checksum": "b3fc5f5e1fb66bb4c7e45d1a905627e5"
     },
     "static/vendor/three.min.js": {
-      "checksum": "87b4bbb49108872ef375b7e778229833"
+      "checksum": "3bf5b07b606d62f22ad961138c681d09"
     },
     "static/vendor/xlsx.mini.min.js": {
       "checksum": "8fceb25ea7e4effe0c2b378e11d9a1f5"

@@ -10,6 +10,8 @@ const plans = new WeakMap();
 const RISER = PLATFORM.h / STAIRS.risers;
 const DOWN_SETBACK = 0.114;
 const TOE = 0.204;
+// The hip joints lie ahead of the point that travels along the path. On the move they belong midway between the boots.
+const HIPS_AHEAD = 0.07;
 
 function heading(w, distance, turn) {
   const yaw = yawToward(pointAt(w, distance - 0.24), pointAt(w, distance + 0.38));
@@ -109,7 +111,7 @@ function roll(pos, yaw, pitch, ankle, toe) {
   const sin = Math.sin(pitch), oneMinusCos = 1 - Math.cos(pitch);
   const foot = madd(pos, fwdOf(yaw), pivot * oneMinusCos + ankle * sin);
   foot.y += pivot * sin - ankle * oneMinusCos;
-  return { ...foot, pitch, yaw };
+  return { ...foot, pitch, yaw, pivot: toe };
 }
 
 function sampleFoot(plan, sign, body) {
@@ -173,7 +175,7 @@ export function sampleGait(seg, tau, body, lead = 0) {
   plan.pivotYaw = angleLerp(plan.startYaw, steps[0].yaw, smooth((tau + lead) / (0.5 + lead)));
   const stance = support * Math.cos(Math.PI * phase) * strength;
   const swing = support * Math.sin(Math.PI * phase) * strength;
-  const p = madd(pointAt(seg.walk, d), rightOf(yaw), 0.031 * stance);
+  const p = madd(madd(pointAt(seg.walk, d), rightOf(yaw), 0.031 * stance), fwdOf(yaw), -HIPS_AHEAD * strength);
   // Transfer weight onto the higher leg before straightening it. Sample the
   // support surface, independent of the height of the swinging boot.
   const height = (q) => {

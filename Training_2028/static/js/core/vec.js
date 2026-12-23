@@ -46,6 +46,29 @@ export function keyLerp(keys, t) {
   return keys[keys.length - 1].p;
 }
 
+/**
+ * From a to b around the shoulder c. A hand taken from the hip to overhead swings around the joint;
+ * on a straight line it would graze the shoulder and the forearm would whip over. Short moves stay straight.
+ */
+export function arcLerp(a, b, w, c) {
+  const p = lerp(a, b, w), u = sub(a, c), v = sub(b, c), ra = len(u), rb = len(v);
+  if (ra < 0.15 || rb < 0.15) return p;
+  const angle = Math.acos(Math.min(1, Math.max(-1, dot(u, v) / ra / rb)));
+  const round = smooth((angle - 0.6) / 0.6) * (1 - smooth((angle - 2.6) / 0.4));
+  if (round <= 0) return p;
+  const k = Math.sin(angle), q = add(mul(u, Math.sin((1 - w) * angle) / k / ra), mul(v, Math.sin(w * angle) / k / rb));
+  return lerp(p, madd(c, q, lerpN(ra, rb, w)), round);
+}
+
+/** keyLerp for a hand, around the shoulder c. */
+export function keyArc(keys, t, c) {
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1], b = keys[i];
+    if (t > a.t && t <= b.t && b.t - a.t > 1e-6) return arcLerp(a.p, b.p, smooth((t - a.t) / (b.t - a.t)), c);
+  }
+  return keyLerp(keys, t);
+}
+
 /** Scalar version of keyLerp. */
 export function keyLerpN(keys, t) {
   if (!keys.length) return 0;

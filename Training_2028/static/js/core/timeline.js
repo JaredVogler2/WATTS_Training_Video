@@ -128,7 +128,9 @@ function buildTimeline(scn, times) {
   // Close every actor's track with an idle hold past the post-roll.
   const end = tl.duration + tl.postroll + 30;
   for (const id of Object.keys(tl.actors)) pushIdle(ctx, id, end);
+  restTablet(tl);
   for (const p of Object.values(tl.props)) p.keys.sort((a, b) => a.t - b.t);
+  for (const a of Object.values(tl.actors)) unhurry(a.segs);
   for (const a of Object.values(tl.actors)) a.segs.forEach((s) => { if (s.kind === 'walk') s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); else if (!s.hold) s.hold = holdAt(tl, a.id, (s.t0 + s.t1) / 2); });
   tl.shots.sort((a, b) => a.t - b.t);
   if (!tl.shots.length || tl.shots[0].t > -tl.preroll) tl.shots.unshift({ t: -tl.preroll - 1, shot: 'overview' });
@@ -142,6 +144,21 @@ function buildTimeline(scn, times) {
   tl.mechanics = mechanicsSummary(tl, scn);
   tl.totals = leanTotals(tl.elements);
   return tl;
+}
+
+/** At the desk the inspector types with both hands: the tablet lies beside the keyboard until they leave again. */
+function restTablet(tl) {
+  const init = tl.props.tablet?.keys[0];
+  if (init?.mode !== 'hand') return;
+  const segs = tl.actors[init.actor].segs, last = segs[segs.length - 1];
+  for (const s of segs) {
+    if (s.pose !== 'desk' || s.t1 - s.t0 < 4) continue;
+    const put = s === segs[0] ? -Infinity : s.t0 + 1.35, take = s === last ? Infinity : s.t1 - 1.15;
+    const lie = { t: put, mode: 'at', pos: FIX.qaTablet, rotY: -Math.PI / 2 };
+    if (s === segs[0]) tl.props.tablet.keys[0] = lie; else tl.props.tablet.keys.push(lie);
+    if (s !== last) tl.props.tablet.keys.push({ ...init, t: take });
+    s.params.tablet = [put - s.t0, take - s.t0];
+  }
 }
 
 function makeCtx(tl) {
@@ -179,6 +196,20 @@ function pushIdle(ctx, actorId, until) {
   const idle = a.idle === 'desk' && a.node !== 'qa_desk' ? 'stand' : a.idle || 'stand';
   a.segs.push({ kind: 'pose', pose: idle, t0: a.cursor, t1: until, x: n.x, z: n.z, yaw: a.yaw, params: { dur: until - a.cursor }, actor: a.id, seed: a.segs.length, blend: last ? true : false });
   a.cursor = until;
+}
+
+/**
+ * The study gives a short hop across the platform one second. Whoever makes it sets off a little
+ * before the element starts, or is still settling just after it ends, if he is only standing there.
+ */
+function unhurry(segs) {
+  segs.forEach((s, i) => {
+    if (s.kind !== 'walk' || s.t1 - s.t0 > 1.5) return;
+    const prev = segs[i - 1], next = segs[i + 1], idle = (o) => o?.pose === 'stand' && o.t1 - o.t0 > 4;
+    s.at = s.t0;
+    if (idle(prev)) { s.t0 -= 1.1; prev.t1 = s.t0; prev.params.dur = prev.t1 - prev.t0; }
+    if (idle(next)) { s.t1 += 1.3; next.t0 = s.t1; next.params.dur = next.t1 - next.t0; }
+  });
 }
 
 /** Time of an anchor: { step (id) | current step, edge 'start'|'end', offset }. */
@@ -287,6 +318,9 @@ const toteSlots = [
   { x: 0.12, y: 0.06, z: 0.08 }, { x: 0, y: 0.1, z: 0 }, { x: 0, y: 0.12, z: 0.02 },
 ];
 
+/** Where along the crib to stand for a reach: to one side of the pull-out shelf in the middle, never against it. */
+const besideShelf = (z) => Math.abs(z) < 0.5 ? 0.5 * (Math.sign(z) || 1) : z;
+
 const ACTIVITIES = {
   stand() {},
   desk() {},
@@ -294,16 +328,22 @@ const ACTIVITIES = {
     if (p.look && typeof p.look === 'string') seg.params.look = { ...NODES[p.look], y: 1.6 };
   },
 
-  kiosk(ctx, { start, dur, p, seg }) {
+  kiosk(ctx, { actorId, start, dur, p, seg }) {
     const prog = KIOSK[p.program];
     if (!prog) throw new Error(`Unknown kiosk program ${p.program}`);
     let acc = 0;
-    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: acc * dur, t1: (acc + f) * dur }; acc += f; return it; });
-    for (const [f, state] of prog.screens) ctx.screen(start + f * dur, state, p.inspection);
+    // Nobody badges and types with a full tote in the hand: it goes on the floor first.
+    const tote = ctx.tl.props.tote?.keys.reduce((a, k) => (k.t <= start && k.t >= a.t ? k : a));
+    const late = tote?.mode === 'hand' && tote.actor === actorId ? 1.75 : 0, at = (f) => late + f * (dur - late);
+    if (late) ctx.prop('tote', start + late, { mode: 'at', pos: FIX.kioskFloor, rotY: 0 });
+    seg.params.late = late;
+    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: at(acc), t1: at(acc + f) }; acc += f; return it; });
+    for (const [f, state] of prog.screens) ctx.screen(start + (f && at(f)), state, p.inspection);
     acc = 0;
     for (const [label, f] of p.subs || prog.subs) { ctx.sub(label, start + acc * dur, start + (acc + f) * dur); acc += f; }
-    for (const [f, kind] of prog.sfx) ctx.sfx(start + f * dur, kind);
+    for (const [f, kind] of prog.sfx) ctx.sfx(start + at(f), kind);
     for (const it of seg.params.items) if (it.a === 'type') ctx.loop(start + it.t0 + 0.3, start + it.t1 - 0.2, 'typing');
+    seg.params.dur = dur;
     seg.params.program = p.program;
     seg.params.inspection = p.inspection;
   },
@@ -325,8 +365,8 @@ const ACTIVITIES = {
       ctx.sub(`Pick ${LABEL[id] || id}`, start + t0, start + t1);
       ctx.sfx(start + t0 + per * 0.9, 'clink');
       const dz = from.z - NODES.crib.z;
-      const dx = clamp(from.x - seg.x + 0.6, -0.28, 0);
-      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75) } };
+      const dx = from.y < 1.2 ? -0.33 : clamp(from.x - seg.x + 0.57, -0.26, 0);
+      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75)) } };
     });
     if (p.lift === false) return;
     seg.params.liftAt = dur - lift;
@@ -336,12 +376,12 @@ const ACTIVITIES = {
 
   /** Searching for a tool that is not on the shadow board (Level 3). */
   search(ctx, { start, dur, p, seg, actorId }) {
-    const spots = [FIX.shadow.bitmissing, { ...FIX.cribShelf.drill, y: 1.5 }, { ...FIX.cribShelf.hikit, z: 7.4 }, FIX.shadow.drawer];
+    const spots = [FIX.shadow.bitmissing, { ...FIX.cribShelf.drill, y: 1.5 }, { ...FIX.cribShelf.hikit, y: 1, z: 7 }, { ...FIX.shadow.drawer, y: 0.8 }];
     const per = dur / (spots.length + 2);
     seg.params.moves = spots.map((sp, i) => {
       const dz = sp.z - seg.z;
       return { hand: dz > 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per,
-        shift: { x: -0.2, y: 0, z: clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85) } };
+        shift: { x: sp.y < 0.9 ? -0.03 : sp.y < 1.2 ? -0.33 : Math.max(-0.25, sp.x - seg.x + 0.6), y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85)) } };
     });
     ctx.sub('Look for drill bit on shadow board', start, start + per * 1.6);
     ctx.sub('Search shelves and drawers', start + per * 1.6, start + dur - per);
@@ -349,7 +389,7 @@ const ACTIVITIES = {
     if (p.found) {
       ctx.prop(p.found, start + dur - per * 1.2, { mode: 'hand', actor: actorId, hand: 'L' });
       ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4 });
-      seg.params.moves.push({ hand: 'L', from: FIX.shadow.drawer, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.2, y: 0, z: 0.85 } });
+      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.03, y: 0, z: 0.85 } });
     }
     // Lift the tote and go.
     seg.params.toteLiftAt = dur - 0.25;
@@ -573,8 +613,6 @@ function workRun(ctx, { start, p, seg, actorId }, kind) {
   const stow = kind === 'fasten' || kind === 'seal' || (kind === 'rework' && p.tool === 'wrench');
   if (stow && (p.tool || p.swapTo)) ctx.prop(p.tool || p.swapTo, start + dur, { mode: 'pouch', actor: actorId });
   if (seg.params.items.length && p.tail && p.tailLabel) ctx.sub(p.tailLabel, start + dur - tail, start + dur);
-  seg.params.startShift = p.startShift;
-  seg.params.endShift = p.endShift;
   seg.params.reach = p.reach;
   seg.params.minShift = p.minShift;
   seg.params.maxShift = p.maxShift;

@@ -7,14 +7,14 @@
  * any speed and always show exactly the same frame for a given time.
  */
 import {
-  v3, add, sub, mul, madd, lerp, norm, cross, dot, UP, clamp, smooth, lerpN, fwdOf, rightOf,
-  angleLerp, keyLerp, keyLerpN, wobble,
+  v3, add, sub, mul, madd, lerp, norm, cross, dot, dist, UP, clamp, smooth, lerpN, fwdOf, rightOf,
+  angleLerp, arcLerp, keyArc, keyLerp, keyLerpN, wobble,
 } from './vec.js';
-import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, FIX } from './layout.js';
+import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, PART_FACE, FIX, BENCH } from './layout.js';
 import { sampleGait } from './gait.js';
 
 export const BODY = {
-  hip: 0.97, // pelvis center above the ground when standing tall
+  hip: 0.992, // pelvis center above the ground when standing tall, in work boots
   spine: 0.5, // pelvis → shoulder line
   neck: 0.58,
   head: 0.71, // pelvis → head center
@@ -25,12 +25,12 @@ export const BODY = {
   elbowToWrist: 0.27, // elbow → wrist joint for a closed grip
   thigh: 0.45,
   shin: 0.44,
-  ankle: 0.075,
+  ankle: 0.098, // includes the boot sole
   stance: 0.11, // half distance between the feet
 };
 
 const BLEND = 0.4; // seconds to blend from the previous segment's final pose
-// Grip-to-tip lengths of the (1.25× oversize) tool meshes in render/tools.js.
+// Grip-to-tip lengths of the tools as modelled (scripts/build/props.py).
 const TOOL = { drill: 0.3, wrench: 0.15, sealgun: 0.37, flashlight: 0.4, driver: 0.27, cutter: 0.2 };
 
 // ── Skeleton forward kinematics (shared with the renderer) ───────────────────
@@ -85,6 +85,16 @@ function stanceFeet(x, y, z, yaw, width = BODY.stance, toe = 0.02) {
   };
 }
 
+/** How far a hand hangs loose at the side (1) rather than being on its way somewhere (0), and where it is in its swing. */
+export function hanging(s, side, k = skeleton(s)) {
+  const p = sub(s.hands[side], k['shoulder' + side]), sign = side === 'L' ? -1 : 1;
+  const ahead = p.x * k.fwdT.x + p.z * k.fwdT.z, out = sign * (p.x * k.rightT.x + p.z * k.rightT.z);
+  const swing = clamp((ahead - 0.05) / 0.19, -1, 1);
+  const off = Math.hypot(ahead - 0.05 - 0.19 * swing, out - 0.035, p.y + 0.56 - swing * swing * 0.035 - swing * 0.019);
+  // A closed hand has business there: something in it, or in the pouch it is reaching into.
+  return { w: (1 - smooth((off - 0.02) / 0.12)) * (1 - smooth(((s.grip[side] || 0) - 0.3) / 0.35)), swing };
+}
+
 /** Fill unset hands with a relaxed hanging position (plus optional walk swing). */
 function relaxHands(s, swingL = 0, swingR = 0) {
   const k = skeleton(s);
@@ -113,17 +123,17 @@ function bodyPoint(s, rx, uy, fz, useTwist = false) {
   return v3(s.x + r.x * rx + f.x * fz, s.y + uy, s.z + r.z * rx + f.z * fz);
 }
 
-function lookAhead(s, dist = 3, h = 1.5) {
-  return bodyPoint(s, 0, h, dist);
+function lookAhead(s, far = 3, h = 1.5) {
+  return bodyPoint(s, 0, h, far);
 }
 
 /** Lean and crouch so the torso approaches a hand target that is low or far in front. */
-function reachBody(s, target, { maxLean = 0.5 } = {}) {
+function reachBody(s, target, { maxLean = 0.5, easy = 0.35 } = {}) {
   const k = skeleton(s);
   const d = sub(target, k.shoulderC);
   const fwdDist = dot(d, k.fwd);
   const below = -d.y;
-  s.lean = clamp(0.06 + Math.max(0, fwdDist - 0.35) * 0.9 + Math.max(0, below - 0.45) * 0.55, 0, maxLean);
+  s.lean = clamp(0.06 + Math.max(0, fwdDist - easy) * 0.9 + Math.max(0, below - 0.45) * 0.55, 0, maxLean);
   s.crouch = clamp(Math.max(0, below - 0.75) * 0.6, 0, 0.32);
   const lateral = dot(d, k.right);
   s.twist = clamp(-Math.atan2(lateral, Math.max(0.25, fwdDist)) * 0.45, -0.5, 0.5);
@@ -146,7 +156,7 @@ function shuffle(s, keys, tau) {
   const delta = sub(b.p, a.p);
   const distance = Math.hypot(delta.x, delta.z);
   if (distance < 1e-6) return;
-  const pairs = Math.ceil(distance / 0.52);
+  const pairs = Math.ceil(distance / 0.56);
   const progress = (tau - a.t) / (b.t - a.t) * pairs;
   const step = Math.floor(progress);
   const u = progress - step;
@@ -174,6 +184,80 @@ function breathe(s, tau, seed = 0) {
   s.twist += wobble(tau * 0.25, seed) * 0.03;
 }
 
+/**
+ * Nobody stands on both legs alike for long. The weight goes to one side, that hip rises and the shoulder over
+ * it drops, the other knee gives; every ten seconds or so it changes over. Level again before the first step.
+ */
+/** Where the fist hangs with a tote: a box this wide only clears the thigh with the arm held out. */
+const toteAt = (k) => madd(madd(madd(k.shoulderR, UP, -0.52), k.rightT, 0.21), k.fwdT, 0.025);
+
+/** Where a tablet is held to be read. */
+const tabletAt = (s, k = skeleton(s)) => madd(madd(madd(k.shoulderC, UP, -0.3), k.fwdT, 0.26), k.rightT, -0.08);
+
+/** Which fingers are down on a key, 0..1 each: a few strokes a second, one finger at a time. */
+function keystrokes(tau, side, busy) {
+  const out = [0, 0, 0, 0];
+  if (!busy) return out;
+  for (let n = 0; n < 2; n++) {
+    const q = tau * 2.9 + side * 0.53 + n * 0.5, i = Math.floor(q), h = Math.abs(Math.sin(i * 12.9898 + side * 78.233 + n * 37.7) * 43758.5453) % 1;
+    if (h < 0.85) out[Math.floor(h / 0.85 * 4)] = Math.max(out[Math.floor(h / 0.85 * 4)], Math.sin(Math.PI * clamp((q - i) * 1.7, 0, 1)));
+  }
+  return out;
+}
+
+/** Hips back from a tray or a cart while the boots stay where they are, eased in and out over a stay. */
+function leanBack(s, by, tau, dur) {
+  const f = fwdOf(s.yaw), w = by * smooth(tau / 0.7) * smooth((dur - tau - 0.44) / 0.6);
+  s.x -= f.x * w; s.z -= f.z * w;
+}
+
+function atEase(s, tau, dur, seed = 0, amount = 1) {
+  const cyc = 10.5 + 1.7 * Math.sin(seed * 2.7), q = (tau + 6.1 + seed * 3.7) / cyc, i = Math.floor(q), into = (q - i) * cyc;
+  const size = (n) => (n % 2 ? 1 : -1) * (0.8 + 0.2 * Math.sin(n * 5.1 + seed));
+  const shift = lerpN(size(i - 1), size(i), smooth(into / 1.5)) * amount * smooth(tau / 1.8) * smooth((dur - tau - 0.5) / 1.1);
+  const r = rightOf(s.yaw), sway = 0.0035 * Math.sin(tau * 0.83 + seed) + 0.0022 * Math.sin(tau * 1.71 + 2 * seed);
+  s.x += r.x * (0.046 * shift + sway); s.z += r.z * (0.046 * shift + sway);
+  s.hipRoll = 0.082 * shift;
+  s.hipYaw = -0.05 * shift;
+  s.side += 0.04 * shift;
+  s.twist += 0.03 * shift;
+  s.bob -= 0.004 * Math.abs(shift);
+}
+
+/**
+ * What a waiting person does with empty hands: folds the arms, looks at the watch, rests the hands on the belt.
+ * Each gesture gives a place for the hand, the way fingers and palm face, and where the elbow points.
+ */
+function passTime(s, tau, phase, look, left, slow = 1) {
+  const k = skeleton(s), cyc = (tau + phase) % (13 * slow), take = 0.7 * slow ** 0.4;
+  // No two rounds alike: every other one has no look at the watch, and sometimes only one hand goes to the belt.
+  const round = Math.floor((tau + phase) / (13 * slow)), often = (n, of) => (round % of === n ? 0 : 1);
+  const gate = smooth(tau / 0.8) * smooth((left - 0.1) / 0.8);
+  const span = (a, b, late = 0, early = 0) => smooth((cyc - a * slow - late) / take) * (1 - smooth((cyc - b * slow + take + early) / take)) * gate;
+  const at = (x, y, z) => madd(madd(madd(k.shoulderC, k.spineDir, y), k.rightT, x), k.fwdT, z);
+  const dir = (x, y, z) => norm(madd(madd(mul(k.rightT, x), k.spineDir, y), k.fwdT, z));
+  const watch = span(6, 8.4) * often(1, 2);
+  // The left arm lies against the chest and the right one over it, so the left goes in first and comes out last.
+  const pose = {
+    L: [[span(1.2, 6), at(0.135, -0.255, 0.165), dir(0.94, 0.12, -0.2), dir(0.2, 0, -1), dir(-0.9, -0.62, 0.06), 0.13],
+      [watch, at(0.02, -0.17, 0.31), dir(0.86, 0.3, 0.12), dir(0, -0.9, -0.42), dir(-0.75, -0.7, 0), 0.05],
+      [span(8.4, 10.6) * often(1, 3), madd(madd(k.pelvis, k.rightT, -0.205), k.fwdT, 0.045), dir(0.2, -0.55, 0.8), dir(1, 0, 0), dir(-0.85, 0, -0.55), 0]],
+    R: [[span(1.2, 6, 0.28, 0.25), at(-0.165, -0.2, 0.205), dir(-0.9, 0.2, -0.36), dir(-0.35, -0.1, -0.93), dir(0.86, -0.66, 0.1), 0.15],
+      [span(8.4, 10.6, 0.12, 0.1) * often(2, 3), madd(madd(k.pelvis, k.rightT, 0.205), k.fwdT, 0.045), dir(-0.2, -0.55, 0.8), dir(-1, 0, 0), dir(0.85, 0, -0.55), 0]],
+  };
+  s.pose = {};
+  for (const side of ['L', 'R']) {
+    for (const [w, p, along, normal, elbow, bow] of pose[side]) {
+      if (w <= 0) continue;
+      // Hands come up in front of the belly, not through it.
+      s.hands[side] = madd(lerp(s.hands[side], p, w), k.fwdT, bow * Math.sin(Math.PI * w));
+      const had = s.pose[side], mix = had && had.w > w ? had : null;
+      s.pose[side] = mix || { along, normal, elbow, w };
+    }
+  }
+  s.look = lerp(look, madd(s.hands.L, k.rightT, -0.08), watch);
+}
+
 // ── Walking ───────────────────────────────────────────────────────────────────
 
 function sampleWalk(seg, tau, ctx, lead) {
@@ -182,7 +266,10 @@ function sampleWalk(seg, tau, ctx, lead) {
 
   supportLegs(s);
   s.look = madd(v3(s.x, s.y + 1.45 - gait.lookDown, s.z), fwdOf(gait.lookYaw), 4);
-  holdStyle(s, seg.hold || {}, ctx, { swingL: -gait.swing, swingR: gait.swing });
+  // The arms join in over the first two steps.
+  const free = smooth(tau / 0.95);
+  holdStyle(s, seg.hold || {}, ctx, { swingL: -gait.swing * free, swingR: gait.swing * free });
+  for (const hand of ['L', 'R']) if (!seg.hold?.[hand]) s.hands[hand] = clearShelf(s.hands[hand], 1);
   return s;
 }
 
@@ -204,7 +291,7 @@ function supportLegs(s) {
 
 /** Arm positions for whatever the actor is holding while walking or standing. */
 function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
-  if (hold.R === 'tote') s.side -= 0.055; // balance the weight on the right
+  if (hold.R === 'tote') s.side -= 0.065; // balance the weight on the right
   const k = skeleton(s);
   if (hold.carry === 'panel') {
     carryPanelGrip(s, carryFrame(s));
@@ -213,8 +300,7 @@ function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
   }
   if (hold.R === 'tote') {
     // A small pendulum motion and a soft elbow keep the load close.
-    const low = madd(madd(k.shoulderR, UP, -0.555), k.rightT, 0.105);
-    s.hands.R = madd(low, k.fwdT, 0.025 + swingR * 0.05);
+    s.hands.R = madd(toteAt(k), k.fwdT, swingR * 0.05);
     s.grip.R = 1;
   } else if (hold.R) {
     // Leave room between the tool and the belt, especially during turns.
@@ -223,7 +309,7 @@ function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
     s.grip.R = 1;
   }
   if (hold.L === 'tablet') {
-    s.hands.L = madd(madd(madd(k.shoulderC, UP, -0.3), k.fwdT, 0.26 + 0.018 * swingL), k.rightT, -0.08);
+    s.hands.L = madd(tabletAt(s, k), k.fwdT, 0.018 * swingL);
     s.grip.L = 1;
     swingL = 0;
   } else if (hold.L) {
@@ -243,19 +329,26 @@ function carryPanelGrip(s, frame) {
   s.grip.L = s.grip.R = 0.8;
 }
 
-/** Transfer weight into the panel stance with one foot planted throughout each step. */
-function stepIntoPanelStance(s, progress) {
-  const offset = v3(0.28, 0, -0.25);
-  const rightStep = smooth(progress * 2);
-  const leftStep = smooth(progress * 2 - 1);
-  for (const [side, amount] of [['R', rightStep], ['L', leftStep]]) {
-    const foot = madd(s.feet[side], offset, amount);
+/** When red starts the nth screw on the panel's left edge, seconds into orange's hold. */
+function leftEdgeTime(seg, tl, n) {
+  const work = tl.actors[tl.primary].segs.find((o) => o.pose === 'fasten');
+  const item = work?.params.items.filter(({ i }) => WORKPIECES[work.params.wp].holes[i].u < -0.3)[n];
+  return item ? work.t0 + item.t0 - seg.t0 - 0.35 : Infinity;
+}
+
+/** Step from one offset to another, one foot planted throughout; the foot nearest the goal leads. */
+function stepOver(s, from, to, progress) {
+  const lead = dot(sub(to, from), rightOf(s.yaw)) > 0 ? 'R' : 'L';
+  const first = smooth(progress * 2), second = smooth(progress * 2 - 1);
+  for (const side of ['R', 'L']) {
+    const amount = side === lead ? first : second;
+    const foot = add(s.feet[side], lerp(from, to, amount));
     foot.y = groundHeight(foot.x, foot.z) + 0.07 * Math.sin(Math.PI * amount);
     s.feet[side] = foot;
   }
-  const weight = (rightStep + leftStep) / 2;
-  s.x += offset.x * weight;
-  s.z += offset.z * weight;
+  const at = lerp(from, to, (first + second) / 2);
+  s.x += at.x;
+  s.z += at.z;
 }
 
 /** Frame of the access panel while carried in front of an actor (outer face toward the carrier). */
@@ -268,7 +361,7 @@ export function carryFrame(s) {
   return { o: v3(s.x + f.x * 0.38, s.y + 1.12 + 0.8 * (s.bob || 0), s.z + f.z * 0.38), right: r, up: UP, n: mul(f, -1) };
 }
 
-export function installedPanelFrame(out = 0.014) {
+export function installedPanelFrame(out = PART_FACE.panel) {
   const wp = WORKPIECES.panel8;
   const c = fuselageArcPoint(wp.cx, wp.cy, 0, out);
   const n = c.n;
@@ -328,8 +421,11 @@ const POSES = {
   stand(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
     breathe(s, tau, seg.seed || 0);
+    const dur = seg.params?.dur ?? seg.t1 - seg.t0;
     s.look = seg.params?.look || lookAhead(s);
+    atEase(s, tau, dur, seg.seed || 0);
     holdStyle(s, seg.hold || {}, null);
+    if (dur > 40 && !seg.hold?.R && !seg.hold?.L) passTime(s, tau, 9 + (seg.seed || 0), s.look, dur - tau, 2.4);
     return s;
   },
 
@@ -337,39 +433,31 @@ const POSES = {
   wait(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
     breathe(s, tau, 1.3);
-    const k = skeleton(s);
-    const cyc = (tau + (seg.params?.phase || 0)) % 13;
     const look = seg.params?.look || lookAhead(s, 5, 1.4);
     s.look = look;
+    atEase(s, tau, seg.params?.dur ?? seg.t1 - seg.t0, 1.3);
     relaxHands(s);
-    const weight = (a, b) => smooth((cyc - a) / 0.54) * (1 - smooth((cyc - b + 0.54) / 0.54));
-    const folded = weight(1.2, 6), watch = weight(6, 8.4), hips = weight(8.4, 10.6);
-    for (const side of ['L', 'R']) {
-      const sign = side === 'L' ? -1 : 1;
-      const cross = bodyPoint(s, -sign * 0.12, side === 'L' ? 1.14 : 1.19, 0.25);
-      const belt = madd(madd(k.pelvis, k.rightT, sign * 0.2), k.fwdT, 0.02);
-      s.hands[side] = lerp(lerp(s.hands[side], cross, folded), belt, hips);
-    }
-    const wrist = bodyPoint(s, -0.02, 1.25, 0.32);
-    s.hands.L = lerp(s.hands.L, wrist, watch);
-    s.look = lerp(look, wrist, watch);
-    s.side = hips * Math.sin(tau * 0.7) * 0.03;
+    passTime(s, tau, seg.params?.phase || 0, look, (seg.params?.dur ?? seg.t1 - seg.t0) - tau, seg.params?.dur > 40 ? 1.7 : 1);
     return s;
   },
 
   /** At the job kiosk: badge, type, read, use the mouse. */
   kiosk(seg, tau) {
     const s = base(seg.x, seg.z, seg.yaw);
-    s.lean = 0.12;
+    s.lean = 0.16;
     s.crouch = 0.01;
     breathe(s, tau, 0.4);
     const r = rightOf(s.yaw);
+    leanBack(s, 0.075, tau, seg.params.dur);
+    // Down to the floor with the tote the hips go well back, or the chin would meet the keyboard tray.
+    if (seg.params.late) leanBack(s, 0.17 * smooth((tau - 0.1) / 0.9) * (1 - smooth((tau - seg.params.late) / 1.1)), tau, seg.params.dur);
     const kb = FIX.keyboard;
     const keyL = v3(kb.x - r.x * 0.1, kb.y, kb.z - r.z * 0.1);
     const keyR = v3(kb.x + r.x * 0.1, kb.y, kb.z + r.z * 0.1);
     const { it, i, u } = itemAt(seg.params.items, tau);
     s.look = FIX.monitor;
-    const typing = (side) => 0.014 * Math.max(0, Math.sin(tau * 19 + side * 2.1)) + 0.008 * Math.max(0, Math.sin(tau * 13 + side));
+    const typing = (side) => 0.004 * Math.sin(tau * 4.3 + side * 2.1) + 0.003 * Math.sin(tau * 7.1 + side);
+    s.typing = { w: smooth(tau / 0.4) * smooth((seg.params.dur - tau - 0.5) / 0.4), L: keystrokes(tau, 0, it.a === 'type'), R: it.a === 'type' || it.a === 'badge' ? keystrokes(tau, 1, it.a === 'type') : null };
     if (it.a === 'badge') {
       const w = smooth(u / 0.3) * (1 - smooth((u - 0.7) / 0.3));
       s.hands.R = lerp(madd(keyR, UP, 0.02), FIX.badge, w);
@@ -385,6 +473,16 @@ const POSES = {
       s.hands.L = madd(keyL, UP, 0.005);
       s.hands.R = madd(FIX.mouse, UP, 0.0);
       s.look = add(FIX.monitor, v3(0, Math.sin(tau * 0.8) * 0.06, Math.sin(tau * 1.3) * 0.12));
+    }
+    if (seg.params.late && tau < seg.params.late + 1.6) {
+      // On the way down to the floor with the tote the free hand goes to the knee, clear of the tray.
+      const k = skeleton(s), w = 1 - smooth((tau - seg.params.late - 0.2) / 0.8);
+      s.hands.L = lerp(s.hands.L, madd(madd(k.shoulderL, UP, -0.52), k.fwdT, 0.06), w);
+      s.look = lerp(s.look, FIX.kioskFloor, w * smooth(tau / 1.1));
+      // The working hand lets go and stays by the thigh until he is nearly up, then goes to the reader.
+      s.hands.R = arcLerp(toteAt(k), s.hands.R, smooth((tau - seg.params.late - 0.15) / 1.35), k.shoulderR);
+      if (tau < seg.params.late) s.grip.R = 1;
+      s.typing.w *= 1 - w;
     }
     // Travel between keyboard and mouse within the current action.
     if (i && tau - it.t0 < 0.28) {
@@ -402,13 +500,20 @@ const POSES = {
     const s = base(seg.x, seg.z, seg.yaw);
     s.lean = 0.1;
     breathe(s, tau, 2.2);
+    atEase(s, tau, seg.params?.dur ?? seg.t1 - seg.t0, 2.2, 0.8);
     const r = rightOf(s.yaw);
     const kb = FIX.qaKeyboard;
     const t = tau % 9;
-    const typing = (side) => (t < 5 ? 0.012 * Math.max(0, Math.sin(tau * 17 + side * 2.3)) : 0);
+    const dur = seg.params?.dur ?? seg.t1 - seg.t0, busy = smooth(t / 0.4) * (1 - smooth((t - 5) / 0.4));
+    const typing = (side) => busy * (0.004 * Math.sin(tau * 4.1 + side * 2.3) + 0.003 * Math.sin(tau * 6.7 + side));
+    s.typing = { w: smooth(tau / 0.4) * smooth((dur - tau - 0.5) / 0.4), L: keystrokes(tau, 0, busy > 0.5), R: keystrokes(tau, 1, busy > 0.5) };
     s.hands.L = v3(kb.x - r.x * 0.1, kb.y + typing(0), kb.z - r.z * 0.1);
     s.hands.R = v3(kb.x + r.x * 0.1, kb.y + typing(1), kb.z + r.z * 0.1);
     s.look = FIX.qaMonitor;
+    if (seg.params?.tablet) {
+      const [put, take] = seg.params.tablet, holding = Math.max(1 - smooth((tau - put) / 0.4), smooth((tau - take) / 0.5));
+      if (holding) { s.hands.L = lerp(s.hands.L, tabletAt(s), holding); s.grip.L = holding; s.typing.full = { L: holding }; }
+    }
     return s;
   },
 
@@ -430,6 +535,8 @@ const POSES = {
     s.look = keyLerp(keys.look, tau);
     reachBody(s, lerp(s.hands.R, s.hands.L, 0.5), { maxLean: 0.35 });
     const P = seg.params;
+    leanOnBench(s, seg, keys, tau);
+    if (Math.abs(seg.x - BENCH.x) < BENCH.w / 2) leanBack(s, 0.045, tau, P.dur);
     if (P.assemble && tau >= P.assemble[0]) {
       // Reach for the kit as the drill test winds down. The short stow beat
       // is for bringing it to the belt, not a second full out-and-back reach.
@@ -467,20 +574,20 @@ const POSES = {
   },
 
   /** Drill a sequence of holes. */
-  drill(seg, tau) {
-    return workPose(seg, tau, 'drill');
+  drill(seg, tau, ctx) {
+    return workPose(seg, tau, 'drill', ctx);
   },
 
-  fasten(seg, tau) {
-    return workPose(seg, tau, 'fasten');
+  fasten(seg, tau, ctx) {
+    return workPose(seg, tau, 'fasten', ctx);
   },
 
-  seal(seg, tau) {
-    return workPose(seg, tau, 'seal');
+  seal(seg, tau, ctx) {
+    return workPose(seg, tau, 'seal', ctx);
   },
 
-  rework(seg, tau) {
-    return workPose(seg, tau, seg.params.tool === 'drill' ? 'drill' : seg.params.tool === 'cutter' ? 'remove' : 'fasten');
+  rework(seg, tau, ctx) {
+    return workPose(seg, tau, workKind(seg), ctx);
   },
 
   /** QA inspects each hole with a flashlight, then signs on the tablet. */
@@ -492,23 +599,37 @@ const POSES = {
     const signWeight = P.sign ? smooth((tau - P.sign[0]) / 0.55) : 0;
     s.hands.R = keyLerp(keys.handR, tau);
     s.look = keyLerp(keys.look, tau);
-    reachBody(s, s.look, { maxLean: 0.4 });
+    reachBody(s, s.look, { maxLean: 0.3 });
     s.lean = lerpN(Math.max(s.lean, 0.16), 0.12, signWeight);
     s.twist *= 1 - signWeight;
     const k = skeleton(s);
     s.hands.L = madd(madd(madd(k.shoulderC, UP, -0.34), k.fwdT, 0.24), k.rightT, -0.12);
-    if (!P.sign || tau < P.sign[0]) {
-      s.tool.R = norm(sub(keyLerp(keys.aim, tau), s.hands.R));
-    } else {
+    // The light comes out of a hip pocket and goes back into it; the hand waits there for the moment
+    // the light changes hands with the pocket.
+    const stow = P.sign ? P.sign[0] : Infinity;
+    const pocket = madd(madd(v3(s.x, s.y + 0.94, s.z), k.rightT, 0.22), k.fwdT, 0.03);
+    const away = 1 - smooth((tau - 0.3) / 0.8) + smooth((tau - stow + 0.8) / 0.75);
+    s.hands.R = arcLerp(s.hands.R, pocket, Math.min(1, away), k.shoulderR);
+    const writing = P.sign ? smooth((tau - stow - 0.06) / 0.7) : 0;
+    // The light keeps pointing at the work until it is out of the hand.
+    if (!P.sign || tau < P.sign[0] + 0.3) s.tool.R = norm(sub(keyLerp(keys.aim, tau), s.hands.R));
+    // Out of the pouch it swings up to the work, and it drops from there on its way back.
+    s.aimWeight = { R: smooth((tau - 0.4) / 0.65) * (P.sign ? 1 - smooth((tau - stow + 0.75) / 0.5) : 1) };
+    if (P.sign && tau >= P.sign[0]) {
       const u = clamp((tau - P.sign[0]) / Math.max(0.5, P.sign[1] - P.sign[0]), 0, 1);
-      const pad = madd(madd(madd(k.shoulderC, UP, -0.25), k.fwdT, 0.3), k.rightT, -0.04);
+      const pad = madd(madd(madd(k.shoulderC, UP, -0.31), k.fwdT, 0.3), k.rightT, -0.04);
       s.hands.L = lerp(s.hands.L, pad, signWeight);
-      const scribble = v3(Math.sin(tau * 11) * 0.03, 0.02 + Math.abs(Math.sin(tau * 7)) * 0.01, Math.cos(tau * 9) * 0.02);
-      const lift = smooth((u - 0.85) / 0.15);
-      s.hands.R = lerp(s.hands.R, add(madd(pad, k.rightT, 0.1), lerp(scribble, v3(0, 0.08, 0), lift)), signWeight);
+      // Down the checklist with the fingertip, then a signature near the foot of the page.
+      // Metres on the glass: to the right of its middle, above it, up the page.
+      const q = (tau - P.sign[0]) / 0.62, n = Math.floor(q), sign = smooth((u - 0.5) / 0.08), lift = smooth((u - 0.86) / 0.14);
+      const tick = v3(0.045, 0.014 * (1 - smooth((q - n - 0.15) / 0.2)) + 0.014 * smooth((q - n - 0.6) / 0.25), 0.05 - 0.02 * (n + smooth((q - n) / 0.35)));
+      const write = v3(-0.03 + 0.075 * clamp((u - 0.55) / 0.3, 0, 1) + 0.005 * Math.sin(tau * 11), 0.001, -0.06 + 0.007 * Math.sin(tau * 14));
+      const tip = lerp(lerp(tick, write, sign), v3(0.09, 0.07, -0.05), lift);
+      s.point = { R: { ...tip, w: writing } };
+      s.hands.R = lerp(s.hands.R, madd(madd(pad, k.rightT, 0.13), UP, 0.05), writing);
       s.look = lerp(s.look, pad, signWeight);
     }
-    s.grip.R = 1 - 0.65 * signWeight; s.grip.L = 1;
+    s.grip.R = 1 - 0.65 * writing; s.grip.L = 1;
     return s;
   },
 
@@ -521,17 +642,6 @@ const POSES = {
   search(seg, tau, ctx) {
     const keys = seg._keys || (seg._keys = moveKeys(seg));
     const s = cribPose(seg, tau, keys);
-    // Arc the glove around the chest on the way to the temple. A straight
-    // line up from the hip passes through the shoulder and flips the elbow.
-    if (tau > 0.4 && tau < 2.3) {
-      const k = skeleton(s);
-      const w = smooth((tau - 0.4) / 0.73) * (1 - smooth((tau - 1.57) / 0.73));
-      const temple = madd(madd(k.head, k.rightT, 0.145), k.fwdT, 0.055);
-      temple.y += 0.055 + Math.sin(tau * 14) * 0.011;
-      const arc = add(mul(k.fwdT, 0.26), mul(k.rightT, 0.2));
-      s.hands.R = madd(lerp(s.hands.R, temple, w), arc, Math.sin(Math.PI * w));
-      s.grip.R = lerpN(s.grip.R, 0.32, w);
-    }
     const found = propState(ctx.tl, seg.params.found, ctx.t);
     if (found?.mode === 'hand') s.grip.L = 1;
     liftCribTote(s, tau, seg.params.toteLiftAt);
@@ -564,22 +674,41 @@ const POSES = {
     const { dur, release, settle } = seg.params;
     const retreat = clamp((tau - release) / (dur - release), 0, 1);
     const advance = clamp((tau - 0.75) / (settle - 0.9), 0, 1);
-    stepIntoPanelStance(s, Math.min(advance, 1 - retreat));
+    // Five screws in, the panel holds itself: turn aside to clear the left edge, one hand still steadying the frame.
+    const asideAt = leftEdgeTime(seg, ctx.tl, 0), aside = smooth((tau - asideAt) / 1.5);
+    const home = v3(), close = v3(0.45, 0, -0.25), clear = v3(-0.05, 0, -0.22);
+    if (retreat > 0) stepOver(s, clear, home, retreat);
+    else if (tau > asideAt) stepOver(s, close, clear, clamp((tau - asideAt) / 1.5, 0, 1));
+    else stepOver(s, home, close, advance);
+    s.yaw -= 0.36 * aside * (1 - smooth(retreat));
     // Slide the hands onto the left half of the panel and leave the fasteners open for red.
     const moved = smooth((tau - 0.55) / (settle - 0.55));
-    const holdL = panelPoint(fr, lerpN(-PANEL_EDGE, -0.34, moved), lerpN(0.04, 0.06, moved), 0.018);
-    const holdR = panelPoint(fr, lerpN(PANEL_EDGE, -0.17, moved), lerpN(0.04, -0.1, moved), 0.018);
+    const holdL = panelPoint(fr, lerpN(-PANEL_EDGE, -0.4, moved), lerpN(0.04, 0.13, moved), 0.018);
+    const heldR = panelPoint(fr, lerpN(PANEL_EDGE, -0.31, moved), lerpN(0.04, -0.1, moved), 0.018);
+    // Lift the hand clear of the surface while it moves over to the edge, then onto the corner whose screws are in, away from the next one.
+    const higher = smooth((tau - leftEdgeTime(seg, ctx.tl, 1)) / 0.9);
+    const holdR = lerp(heldR, panelPoint(fr, lerpN(-0.5, -0.45, higher), lerpN(-0.05, 0.19, higher), 0.012 + 0.05 * Math.sin(Math.PI * aside) + 0.08 * Math.sin(Math.PI * higher)), aside);
     const released = smooth(retreat);
     reachBody(s, lerp(holdL, holdR, 0.5), { maxLean: 0.26 });
     s.lean = lerpN(s.lean, 0.04, released);
     s.twist *= 1 - released;
+    // The weight goes over toward the panel to keep a palm on it, the face well off the skin.
+    const over = higher * (1 - released);
+    s.x += 0.04 * over; s.twist += 0.15 * over; s.side = 0.08 * over;
     relaxHands(s);
-    s.hands.L = lerp(holdL, s.hands.L, released);
-    s.hands.R = lerp(holdR, s.hands.R, released);
+    const letGo = Math.max(released, aside);
+    s.hands.L = lerp(holdL, s.hands.L, letGo);
+    // The arm draws back toward its own shoulder before it drops, clear of red's.
+    const via = add(holdR, v3(-0.33, -0.02, 0.2));
+    s.hands.R = lerp(lerp(holdR, via, released), lerp(via, s.hands.R, released), released);
     const brace = smooth((tau - settle + 0.4) / 0.8) * (1 - released);
-    s.brace = { up: fr.up, normal: fr.n, L: brace, R: brace };
-    s.grip.L = s.grip.R = lerpN(0.8, 0.08, brace) * (1 - released);
-    s.look = lerp(panelPoint(fr, -0.16, 0, 0), lookAhead(s), released);
+    s.brace = { up: fr.up, normal: fr.n, L: brace * (1 - aside), R: brace };
+    // With the palm up at the corner the elbow hangs on its own side, out of the way of the hands at the last screw.
+    const own = add(add(mul(fr.up, -1), mul(rightOf(s.yaw), -1.3)), mul(fr.n, 0.5));
+    s.pose = { ...s.pose, R: { along: fr.up, normal: mul(fr.n, -1), elbow: own, w: higher * (1 - released) } };
+    s.grip.L = lerpN(lerpN(0.8, 0.08, brace) * (1 - released), 0.22, letGo);
+    s.grip.R = lerpN(0.8, 0.08, brace) * (1 - released);
+    s.look = lerp(panelPoint(fr, lerpN(-0.16, -0.36, aside), 0, 0), lookAhead(s), released);
     return s;
   },
 
@@ -617,31 +746,48 @@ const CONTACT = {
   remove: { start: 0.3, end: 0.86, effort: 0.8 },
 };
 
-function workPose(seg, tau, kind) {
+function workPose(seg, tau, kind, ctx) {
   const s = base(seg.x, seg.z, seg.yaw);
-  const keys = seg._keys || (seg._keys = workKeys(seg, kind));
+  const keys = seg._keys || (seg._keys = workKeys(seg, kind, linkStance(seg, ctx)));
   shuffle(s, keys.root, tau);
   const hr = keyLerp(keys.handR, tau);
   s.hands.R = add(hr, keys.vib ? vibration(keys.vib, tau) : v3());
-  const hl = keyLerp(keys.handL, tau);
+  const hl = keyArc(keys.handL, tau, skeleton(s).shoulderL);
   s.hands.L = hl;
   // Slide the support glove with the barrel as it advances and retracts.
   if (kind === 'drill' || kind === 'seal') {
     const weight = keyLerpN(keys.gripL, tau);
-    const barrel = madd(s.hands.R, keyLerp(keys.aim, tau), kind === 'drill' ? 0.06 : 0.144);
-    const support = kind === 'drill' ? v3(-0.035, -0.054, 0) : v3(-0.048, -0.017, -0.012);
+    const barrel = madd(s.hands.R, keyLerp(keys.aim, tau), kind === 'drill' ? 0.06 : 0.115);
+    const support = v3(-0.035, kind === 'drill' ? -0.054 : -0.04, 0);
     s.hands.L = lerp(hl, add(barrel, support), weight);
   }
   s.look = keyLerp(keys.look, tau);
   const focus = lerp(s.hands.R, s.look, 0.5);
   // Lean toward the left hand during pin placement, when it reaches past the driver.
   const leftReach = kind === 'fasten' ? smooth(dot(sub(hl, hr), fwdOf(s.yaw)) / 0.23) : 0;
-  reachBody(s, lerp(focus, hl, leftReach), { maxLean: 0.35 });
+  reachBody(s, lerp(focus, hl, leftReach), { maxLean: 0.35, easy: lerpN(0.47, 0.35, leftReach) });
   if (kind === 'fasten') s.crouch = Math.max(s.crouch, clamp((s.y + 1.38 - hr.y) * 0.4, 0, 0.085));
   s.tool.R = keyLerp(keys.aim, tau);
+  // The tool comes up to the work for the first item and hangs in the hand again after the last.
+  const [up, down] = [keys.ready, keys.done].map(([a, b]) => smooth((tau - a) / (b - a)));
+  s.aimWeight = { R: Math.min(up, 1 - down) };
   s.grip.R = 1;
   s.grip.L = keyLerpN(keys.gripL, tau);
-  if (kind === 'drill') s.cradle = s.grip.L;
+  s.cradle = kind === 'fasten' ? keyLerpN(keys.cradle, tau) : kind === 'remove' ? 0 : s.grip.L;
+  if (kind === 'seal') Object.assign(s, { cradleZ: 0.055, cradleY: 0.016 }); // a slimmer barrel, set higher over the handle
+  // A fastener travels between thumb and finger; the wrist turns to it when it is nearly there.
+  const small = kind === 'fasten' && keys.pinch.find((k) => tau > k.t0 && tau < k.t0 + k.d * 0.42);
+  if (small) {
+    const u = (tau - small.t0) / small.d;
+    s.pinch = { L: { w: smooth(u / 0.11) * (1 - smooth((u - 0.28) / 0.1)), turn: smooth((u - 0.13) / 0.08) * (1 - smooth((u - 0.28) / 0.14)), low: small.low, into: keyLerp(keys.aim, tau) } };
+  }
+  const rest = keyLerpN(keys.brace, tau);
+  if (rest > 0) {
+    // The free hand lies flat beside the work, fingers up and a little toward it.
+    const n = keyLerp(keys.braceN, tau), r = rightOf(s.yaw);
+    s.brace = { up: norm(madd(sub(UP, mul(n, n.y)), r, 0.4)), normal: norm(n), L: rest };
+    s.grip.L = lerpN(s.grip.L, 0.08, rest);
+  }
   const { u } = itemAt(seg.params.items, tau);
   const { start, end, effort } = CONTACT[kind];
   const press = effort * smooth((u - start + 0.05) / 0.16) * (1 - smooth((u - end + 0.07) / 0.16));
@@ -664,14 +810,40 @@ function vibration(windows, tau) {
   return v3();
 }
 
+const workKind = (seg) => (seg.pose !== 'rework' ? seg.pose : seg.params.tool === 'drill' ? 'drill' : seg.params.tool === 'cutter' ? 'remove' : 'fasten');
+const toolLength = (seg) => TOOL[seg.params.tool || { drill: 'drill', seal: 'sealgun' }[workKind(seg)] || 'wrench'];
+
+/** Where to stand for one hole, relative to the segment's node: so the arm that holds the tool is comfortably bent. */
+function stanceFor(seg, i) {
+  const P = seg.params, hp = holePoint(P.wp, i), tool = toolLength(seg);
+  const want = hp.x - seg.x - (workKind(seg) === 'fasten' ? 0 : 0.1), lim = P.reach ?? 0.65;
+  // Farther back for a hole at chest height than for one at the waist.
+  const grip = { y: hp.y + hp.n.y * tool - 0.08, z: hp.z + hp.n.z * (tool + 0.045) };
+  const shoulder = groundHeight(seg.x, seg.z) + 1.45, reach = 0.4;
+  const back = grip.z + Math.sqrt(Math.max(0.0025, reach * reach - (grip.y - shoulder) ** 2 - 0.01)) + 0.17 - seg.z;
+  return v3(clamp(want, P.minShift ?? -lim, P.maxShift ?? lim), 0, clamp(back, 0.04, 0.36));
+}
+
+/** Work steps in the same spot run on from each other: the stance at the end of one is the start of the next. */
+function linkStance(seg, ctx) {
+  const { segs } = ctx.tl.actors[ctx.actor], at = segs.indexOf(seg);
+  const joins = (o) => o?.params?.items?.length && o.params.wp && WORK_POSES.has(o.pose) && o.x === seg.x && o.z === seg.z;
+  const before = segs[at - 1], after = segs[at + 1];
+  return {
+    start: joins(before) ? stanceFor(before, before.params.items.at(-1).i) : v3(),
+    end: joins(after) ? stanceFor(seg, seg.params.items.at(-1).i) : v3(),
+  };
+}
+const WORK_POSES = new Set(['drill', 'fasten', 'seal', 'rework']);
+
 /** Keyframes for a run of work items at the skin (one item per hole/fastener). */
-function workKeys(seg, kind) {
+function workKeys(seg, kind, link) {
   const P = seg.params;
   const wp = P.wp;
   const node = { x: seg.x, z: seg.z };
   const yaw = seg.yaw;
   const r = rightOf(yaw);
-  const tool = TOOL[P.tool || (kind === 'drill' ? 'drill' : kind === 'seal' ? 'sealgun' : 'wrench')] || 0.12;
+  const tool = toolLength(seg);
   const handR = [];
   const handL = [];
   const look = [];
@@ -679,42 +851,53 @@ function workKeys(seg, kind) {
   const aim = [];
   const gripL = [];
   const vib = [];
-  const pouch = (sideSign, off = v3()) => v3(node.x + off.x + r.x * 0.2 * sideSign, groundHeight(node.x, node.z) + 0.98, node.z + off.z + r.z * 0.2 * sideSign - 0.04);
+  const brace = [{ t: 0, v: 0 }], braceN = [], pinch = [], cradle = [{ t: 0, v: 0 }];
+  const pouch = (sideSign, off = v3()) => v3(node.x + off.x + r.x * 0.2 * sideSign, groundHeight(node.x, node.z) + 0.98, node.z + off.z + r.z * 0.2 * sideSign + (sideSign < 0 ? 0.07 : -0.04)); // fasteners from the pouch at the back of the left hip
   const restR = v3(node.x + r.x * 0.18, groundHeight(node.x, node.z) + 1.0, node.z + r.z * 0.18 - 0.12);
   const restL = v3(node.x - r.x * 0.18, groundHeight(node.x, node.z) + 1.0, node.z - r.z * 0.18 - 0.12);
-  const rootFor = (i) => {
-    const hp = holePoint(wp, i);
-    const want = hp.x - node.x - (kind === 'fasten' ? 0 : 0.1);
-    const lim = P.reach ?? 0.65;
-    return v3(clamp(want, P.minShift ?? -lim, P.maxShift ?? lim), 0, 0);
-  };
+  const rootFor = (i) => stanceFor(seg, i);
+  // Steps in the same spot run on from each other; the first and last meet the walk at its node.
+  const startOffset = link.start;
   const t0 = 0;
-  root.push({ t: t0, p: P.startShift ? v3(P.startShift, 0, 0) : v3() });
-  handR.push({ t: t0, p: P.startHand || restR });
-  handL.push({ t: t0, p: restL });
+  root.push({ t: t0, p: startOffset });
+  handR.push({ t: t0, p: P.startHand || add(restR, startOffset) });
+  handL.push({ t: t0, p: add(restL, startOffset) });
   gripL.push({ t: t0, v: 0 });
   const first = holePoint(wp, P.items[0].i, 0);
   look.push({ t: t0, p: first });
   aim.push({ t: t0, p: mul(first.n, -1) });
+  // The first item's stance: with a tool to change on the way, there is time to stroll over.
+  const opening = P.items[0], arrive = opening.t0 + (opening.t1 - opening.t0) * 0.22;
+  root.push({ t: P.swap ? P.swap[0] + 0.25 : opening.t0 + (opening.t1 - opening.t0) * 0.05, p: startOffset }, { t: arrive, p: rootFor(opening.i) });
   if (P.swap) {
-    const [a, b] = P.swap;
-    const so = P.startShift ? v3(P.startShift, 0, 0) : v3();
-    handR.push({ t: a + (b - a) * 0.35, p: pouch(1, so) });
-    handR.push({ t: b, p: restR });
+    const [a, b] = P.swap, drop = a + (b - a) * 0.35;
+    const so = keyLerp(root, drop);
+    handR.push({ t: drop, p: pouch(1, so) });
+    handR.push({ t: b, p: add(restR, keyLerp(root, b)) });
+    handL.push({ t: b, p: add(restL, keyLerp(root, b)) });
+    // The left hand has nothing to support until the new tool is out.
+    gripL.push({ t: b, v: 0 });
     // Watch the approach to the belt. Looking straight down at the hip
     // would send the gaze through the head's vertical axis during a swap.
     const glance = madd(pouch(1, so), fwdOf(yaw), 0.29);
     look[0].p = glance;
     look.push({ t: a + (b - a) * 0.4, p: glance });
   }
+  /** Palm on the skin above the strap, left of the hole, between two fractions of an item. */
+  function rest(it, from, to) {
+    const d = it.t1 - it.t0, hole = holePoint(wp, it.i);
+    const q = fuselageArcPoint(hole.x - 0.2, WORKPIECES[wp].cy, WORKPIECES[wp].holes[it.i].v + 0.15, 0.004);
+    handL.push({ t: it.t0 + d * from, p: q }, { t: it.t0 + d * to, p: q });
+    brace.push({ t: it.t0 + d * (from - 0.07), v: 0 }, { t: it.t0 + d * (from + 0.02), v: 1 }, { t: it.t0 + d * (to - 0.01), v: 1 }, { t: it.t0 + d * (to + 0.07), v: 0 });
+    braceN.push({ t: it.t0 + d * from, p: q.n });
+  }
   for (const it of P.items) {
     const d = it.t1 - it.t0;
-    const hp = holePoint(wp, it.i, WORKPIECES[wp].kind === 'panel' ? 0.020 : 0.0065);
+    const hp = holePoint(wp, it.i, PART_FACE[WORKPIECES[wp].kind]);
     const n = hp.n;
     const into = mul(n, -1);
-    const off = (dist) => madd(hp, n, dist);
-    root.push({ t: it.t0 + d * 0.05, p: root.length ? root[root.length - 1].p : v3() });
-    root.push({ t: it.t0 + d * 0.22, p: rootFor(it.i) });
+    const off = (d) => madd(hp, n, d);
+    if (it !== opening) root.push({ t: it.t0 + d * 0.02, p: root[root.length - 1].p }, { t: it.t0 + d * 0.22, p: rootFor(it.i) });
     look.push({ t: it.t0 + d * 0.2, p: hp });
     look.push({ t: it.t0 + d * CONTACT[kind].end, p: hp });
     // Hold the surface normal through contact. Start turning toward the next
@@ -735,13 +918,19 @@ function workKeys(seg, kind) {
       gripL.push({ t: it.t0 + d * 0.92, v: 1 });
     } else if (kind === 'fasten') {
       // Left hand takes a pin from the pouch and pushes it in; right hand runs the collar down.
-      handL.push({ t: it.t0 + d * 0.22, p: pouch(-1, ro) });
-      handL.push({ t: it.t0 + d * 0.32, p: off(0.035) });
-      handL.push({ t: it.t0 + d * 0.42, p: off(0.02) });
-      handL.push({ t: it.t0 + d * 0.55, p: add(off(0.14), v3(-0.09, 0.072, 0)) });
+      handL.push({ t: it.t0 + d * 0.2, p: pouch(-1, ro) });
       handR.push({ t: it.t0 + d * 0.42, p: add(off(tool + 0.08), v3(0.05, -0.04, 0)) });
-      // Keep the socket on the moving collar for the whole drive interval.
       const panel = WORKPIECES[wp].kind === 'panel';
+      // Between thumb and index finger: up to the hole, in, and away to the side as the tool comes.
+      for (const [at, out] of panel ? [[0.35, 0.034], [0.4, 0.0165], [0.445, 0.0165]] : [[0.35, 0.036], [0.4, 0.0235], [0.445, 0.0125]]) handL.push({ t: it.t0 + d * at, p: off(out) });
+      handL.push({ t: it.t0 + d * 0.485, p: add(off(0.06), v3(-0.09, -0.035, 0)) });
+      pinch.push({ t0: it.t0 + d * 0.17, d, low: holePoint(wp, it.i, 0).y < groundHeight(node.x, node.z) + 1.26 });
+      if (panel) {
+        // Then it steadies the nose of the driver.
+        for (const at of [0.55, 0.9]) handL.push({ t: it.t0 + d * at, p: add(off(tool + 0.02), v3(-0.12, -0.1, 0)) });
+        cradle.push({ t: it.t0 + d * 0.47, v: 0 }, { t: it.t0 + d * 0.64, v: 1 }, { t: it.t0 + d * 0.85, v: 1 }, { t: it.t0 + d * 0.99, v: 0 });
+      } else rest(it, 0.57, 0.92);
+      // Keep the socket on the moving collar for the whole drive interval.
       for (let q = 0; q <= 6; q++) {
         const progress = q / 6;
         const tq = it.t0 + d * (0.5 + 0.38 * progress);
@@ -765,6 +954,7 @@ function workKeys(seg, kind) {
       handR.push({ t: it.t0 + d * 0.28, p: off(tool) });
       for (let q = 0; q < 8; q++) handR.push({ t: it.t0 + d * (0.3 + q * 0.06), p: add(off(tool + 0.005 * (q % 2)), v3(0.01 * Math.cos(q * 2), 0.01 * Math.sin(q * 2), 0)) });
       handR.push({ t: it.t0 + d * 0.86, p: off(tool + 0.04) });
+      rest(it, 0.26, 0.68);
       handL.push({ t: it.t0 + d * 0.78, p: off(0.06) });
       handL.push({ t: it.t0 + d * 0.92, p: pouch(-1, ro) });
       gripL.push({ t: it.t0 + d * 0.78, v: 1 });
@@ -773,17 +963,20 @@ function workKeys(seg, kind) {
   }
   const last = P.items[P.items.length - 1];
   const end = P.dur;
-  const returnAt = Math.max(last.t1, end - 0.4);
+  // A mechanic who is done straightens up and steps back to the walkway in his own time.
+  const returnAt = Math.max(last.t0 + (last.t1 - last.t0) * 0.98, end - 1.5);
   const holdOffset = root[root.length - 1].p;
-  const endOffset = v3(P.endShift ?? 0, 0, 0);
-  handR.push({ t: returnAt, p: add(restR, holdOffset) }, { t: end, p: add(restR, endOffset) });
-  handL.push({ t: returnAt, p: add(restL, holdOffset) }, { t: end, p: add(restL, endOffset) });
-  gripL.push({ t: returnAt, v: 0 });
+  const endOffset = link.end;
   root.push({ t: returnAt, p: holdOffset }, { t: end, p: endOffset });
+  // The hands come down while he steps back, not in a snap before it.
+  const settled = lerpN(returnAt, end, 0.62), there = keyLerp(root, settled);
+  handR.push({ t: settled, p: add(restR, there) }, { t: end, p: add(restR, endOffset) });
+  handL.push({ t: settled, p: add(restL, there) }, { t: end, p: add(restL, endOffset) });
+  gripL.push({ t: settled, v: 0 });
   look.push({ t: end, p: look[look.length - 1].p });
   aim.push({ t: end, p: aim[aim.length - 1].p });
   const byT = (a, b) => a.t - b.t;
-  return { handR: handR.sort(byT), handL: handL.sort(byT), look: look.sort(byT), root: root.sort(byT), aim: aim.sort(byT), gripL: gripL.sort(byT), vib };
+  return { ready: [P.swap ? P.swap[1] - 0.2 : 0, opening.t0 + (opening.t1 - opening.t0) * 0.17], done: [returnAt, settled], handR: handR.sort(byT), handL: handL.sort(byT), look: look.sort(byT), root: root.sort(byT), aim: aim.sort(byT), gripL: gripL.sort(byT), brace: brace.sort(byT), braceN: braceN.length ? braceN : [{ t: 0, p: v3(0, 0, 1) }], cradle: cradle.sort(byT), pinch, vib };
 }
 
 /**
@@ -791,6 +984,25 @@ function workKeys(seg, kind) {
  * bench …). Between its moves a hand returns to a rest position in front of the body, and the
  * root side-steps (`shift`, local offset) at the start of a move so the hand stays in reach.
  */
+/** While the right hand does the work, the left one takes some weight on the edge of the bench. */
+function leanOnBench(s, seg, keys, tau) {
+  const ahead = (BENCH.z - BENCH.d / 2 - seg.z) * Math.cos(seg.yaw);
+  if (Math.abs(seg.x - BENCH.x) > BENCH.w / 2 || ahead < 0 || ahead > 0.4) return;
+  // Only until the left hand has something to do: between two jobs there is no time to settle on the edge.
+  const own = keys.moves.find((m) => m.hand === 'L');
+  if (own && tau > lerpN(own.t0, own.t1, 0.4)) return;
+  const { dur, assemble } = seg.params, idle = add(keys.handL[0].p, keyLerp(keys.root, tau));
+  const near = 1 - smooth((dist(s.hands.L, idle) - 0.02) / 0.2);
+  const w = near * smooth((tau - 0.3) / 0.8) * smooth((dur - tau - 0.6) / 0.8) * (assemble ? 1 - smooth((tau - assemble[0] + 0.9) / 0.8) : 1);
+  if (w <= 0) return;
+  const f = fwdOf(seg.yaw), r = rightOf(seg.yaw), edge = v3(s.x - r.x * 0.27 + f.x * (ahead + 0.055), BENCH.h + 0.02, s.z - r.z * 0.27 + f.z * (ahead + 0.055));
+  s.hands.L = lerp(s.hands.L, edge, w);
+  s.hands.L.y += 0.06 * Math.sin(Math.PI * w);
+  s.brace = { up: norm(madd(f, r, -0.25)), normal: UP, L: w };
+  s.grip.L = lerpN(s.grip.L, 0.1, w);
+  s.side -= 0.035 * w;
+}
+
 function moveKeys(seg) {
   const P = seg.params;
   const node = { x: seg.x, z: seg.z };
@@ -811,8 +1023,12 @@ function moveKeys(seg) {
     const d = m.t1 - m.t0;
     const prevOff = off;
     if (m.shift) {
-      root.push({ t: m.t0, p: off });
       const reachOff = v3(m.shift.x || 0, 0, m.shift.z || 0);
+      m.far = Math.abs(reachOff.z - off.z) > 0.7; // walk there first, then reach
+      // A long way along the shelves takes time: set off as soon as the last reach is over.
+      const way = Math.hypot(reachOff.x - off.x, reachOff.z - off.z);
+      const free = idx ? lerpN(moves[idx - 1].t0, moves[idx - 1].t1, 0.9) : 0;
+      root.push({ t: Math.min(m.t0, Math.max(free, m.t0 + d * 0.32 - way / 0.9)), p: off });
       root.push({ t: m.t0 + d * 0.32, p: reachOff });
       // Step back toward the drop point (tote / bench) for the second half of the move.
       off = m.to ? mul(reachOff, m.returnFrac ?? 0.15) : reachOff;
@@ -820,7 +1036,9 @@ function moveKeys(seg) {
       root.push({ t: m.t0 + d * 0.86, p: off });
     }
     const last = keys[keys.length - 1];
-    if (last.t < m.t0 - 0.05) keys.push({ t: m.t0, p: rest(m.hand, prevOff) });
+    // A hand that is out already goes straight on to the next thing.
+    const before = moves.slice(0, idx).reverse().find((q) => q.hand === m.hand);
+    if (last.t < m.t0 - 0.05 && !(before && m.t0 - before.t1 < 0.3)) keys.push({ t: m.t0, p: rest(m.hand, prevOff) });
     keys.push({ t: m.t0 + d * 0.38, p: m.from });
     keys.push({ t: m.t0 + d * 0.5, p: m.from });
     keys.push({ t: m.t0 + d * 0.9, p: m.to || rest(m.hand, off) });
@@ -838,8 +1056,10 @@ function moveKeys(seg) {
   }
   handR.push({ t: end, p: P.endR || restR });
   handL.push({ t: end, p: P.endL || restL });
-  root.push({ t: Math.max(end - 0.8, root[root.length - 1].t), p: off });
-  root.push({ t: end, p: v3() });
+  // Both boots are back in place before the walk that follows takes over their positions.
+  const home = Math.max(end - 0.26, root[root.length - 1].t + 0.1);
+  root.push({ t: Math.max(home - 0.8, root[root.length - 1].t), p: off });
+  root.push({ t: home, p: v3() });
   const byT = (a, b) => a.t - b.t;
   return { handR: handR.sort(byT), handL: handL.sort(byT), look: look.sort(byT), root: root.sort(byT), moves };
 }
@@ -854,24 +1074,56 @@ function gatherKeys(seg) {
 function cribPose(seg, tau, keys) {
   const s = base(seg.x, seg.z, seg.yaw);
   shuffle(s, keys.root, tau);
+  // The hips go round the pull-out shelf, not through it.
+  s.x = Math.max(s.x, FIX.cribTote.x + lerpN(0.43, 0.2, smooth((Math.abs(s.z - FIX.cribTote.z) - 0.32) / 0.14)));
   const hands = { L: keyLerp(keys.handL, tau), R: keyLerp(keys.handR, tau) };
   const engaged = { L: 0, R: 0 };
-  for (const { hand, t0, t1 } of keys.moves) {
+  for (const m of keys.moves) {
+    const { hand, t0, t1, far } = m;
+    const on = keys.moves.some((q) => q !== m && q.hand === hand && q.t0 >= t1 - 0.01 && q.t0 - t1 < 0.3 && tau < q.t0 + 0.6);
+    const from = keys.moves.some((q) => q !== m && q.hand === hand && q.t1 <= t0 + 0.01 && t0 - q.t1 < 0.3);
     const phase = (tau - t0) / (t1 - t0);
-    const weight = smooth(phase / 0.22) * (1 - smooth((phase - 0.91) / 0.12));
+    // An arm takes about half a second to come back from a shelf.
+    const weight = (from ? Number(tau >= t0) : smooth((phase - (far ? 0.18 : 0)) / 0.22)) * (on ? 1 : 1 - smooth((tau - lerpN(t0, t1, 0.91)) / Math.max(0.12 * (t1 - t0), 0.5)));
     engaged[hand] = Math.max(engaged[hand], weight);
   }
   const side = engaged.L > engaged.R ? 'L' : 'R';
   s.look = keyLerp(keys.look, tau);
   const target = lerp(s.look, hands[side], engaged[side]);
-  reachBody(s, target);
-  s.crouch = Math.max(s.crouch, clamp(s.y + 1.04 - target.y, 0, 0.43) * engaged[side]);
+  leanBack(s, 0.055, tau, seg.params.dur);
+  // Under the tool board and under a shelf edge he sinks at the knees rather than bows: both are right in front of his face.
+  const aside = target.z - FIX.cribTote.z;
+  const low = smooth((s.y + 1.25 - target.y) / 0.25) * engaged[side] * smooth((aside - 0.1) / 0.3);
+  const under = smooth((s.y + 1.3 - target.y) / 0.2) * engaged[side] * smooth((-aside - 0.2) / 0.2);
+  reachBody(s, target, { maxLean: lerpN(lerpN(0.5, 0.36, low), 0.02, under) });
+  s.crouch = Math.max(s.crouch, clamp(s.y + 1.04 + 0.14 * low + 0.16 * under - target.y, 0, 0.43) * engaged[side]);
+  // Whatever the arm still lacks comes from the back and the knees.
+  for (let i = 0; i < 2; i++) {
+    const { shoulderL, shoulderR } = skeleton(s), from = side === 'L' ? shoulderL : shoulderR;
+    const lack = Math.max(0, dist(from, hands[side]) - BODY.upperArm - BODY.foreArm + 0.02) * engaged[side];
+    s.lean += Math.min(0.12, lack) * 0.9 * (1 - low) * (1 - under);
+    s.crouch += Math.min(0.1, lack) * smooth((from.y - hands[side].y - 0.15) / 0.2) * 0.8;
+  }
   relaxHands(s);
   for (const hand of ['L', 'R']) {
-    s.hands[hand] = lerp(s.hands[hand], hands[hand], engaged[hand]);
+    const at = lerp(clearShelf(s.hands[hand], 1), hands[hand], engaged[hand]);
+    s.hands[hand] = lerp(at, clearShelf(at, 0), smooth(engaged[hand] / 0.25));
     s.grip[hand] = engaged[hand] * 0.7;
   }
   return s;
+}
+
+/**
+ * Keep a hand off the pull-out shelf under the tote: an idle one hangs in
+ * front of its edge, one that reaches passes over the top.
+ */
+function clearShelf(p, idle) {
+  const beside = 1 - smooth((Math.abs(p.z - FIX.cribTote.z) - 0.3) / 0.24);
+  if (!beside) return p;
+  const edge = FIX.cribTote.x + 0.275;
+  if (idle) return { ...p, x: lerpN(p.x, Math.max(p.x, edge + 0.1), beside) };
+  const over = smooth((edge + 0.12 - p.x) / 0.1) * beside;
+  return { ...p, y: lerpN(p.y, Math.max(p.y, FIX.cribTote.y + 0.075), over) };
 }
 
 function liftCribTote(s, tau, attachedAt) {
@@ -901,7 +1153,11 @@ function inspectKeys(seg) {
   for (const it of P.items) {
     const d = it.t1 - it.t0;
     const hp = holePoint(P.wp, it.i, 0);
-    const light = add(madd(hp, hp.n, 0.27), v3(0.12, 0.065, 0));
+    // From below and one side, so a raised head throws a shadow. For a high one the hand stays under
+    // shoulder height, clear of the face, and goes nearer the skin.
+    const light = add(madd(hp, hp.n, 0.25), v3(0.2, -0.1, 0)), most = groundHeight(node.x, node.z) + 1.3;
+    const over = clamp((light.y - most) / 0.3, 0, 1);
+    Object.assign(light, { y: Math.min(light.y, most), z: light.z - 0.12 * over });
     handR.push({ t: it.t0 + d * 0.3, p: light });
     handR.push({ t: it.t0 + d * 0.85, p: add(light, v3(0.01, -0.01, 0)) });
     look.push({ t: it.t0 + d * 0.25, p: hp });
@@ -942,6 +1198,33 @@ function segIndex(segs, t) {
   return lo;
 }
 
+/** Gestures and braced palms fade like the rest of the body; where both poses have one, the stronger leads. */
+function blendHold(a, b, w) {
+  const out = {};
+  const faded = (h, f) => (h ? { ...h, w: h.w * f } : null);
+  if (a.pose || b.pose) {
+    out.pose = {};
+    for (const side of ['L', 'R']) {
+      const [p, q] = [faded(a.pose?.[side], 1 - w), faded(b.pose?.[side], w)];
+      if (p || q) out.pose[side] = (p?.w || 0) > (q?.w || 0) ? p : q || p;
+    }
+  }
+  const point = faded(a.point?.R, 1 - w) || faded(b.point?.R, w);
+  if (point) out.point = { R: point };
+  if (a.brace || b.brace) {
+    const reach = (h, f) => Math.max(h?.L || 0, h?.R || 0) * f;
+    const lead = reach(a.brace, 1 - w) > reach(b.brace, w) ? a.brace : b.brace || a.brace;
+    out.brace = { ...lead };
+    for (const side of ['L', 'R']) out.brace[side] = lerpN(a.brace?.[side] || 0, b.brace?.[side] || 0, w);
+  }
+  if (a.typing || b.typing) out.typing = b.typing ? { ...b.typing, w: b.typing.w * w } : { ...a.typing, w: a.typing.w * (1 - w) };
+  for (const key of ['cradleZ', 'cradleY', 'cradleRoll']) if (a[key] != null || b[key] != null) out[key] = b[key] ?? a[key];
+  return out;
+}
+
+/** How far a tool follows its scripted aim (1) rather than hanging in the hand (0). */
+const aimed = (s, side) => (s.tool[side] ? s.aimWeight?.[side] ?? 1 : 0);
+
 export function blendSamples(a, b, w, gazeWeight = w) {
   if (w >= 1) return b;
   if (w <= 0) {
@@ -956,7 +1239,12 @@ export function blendSamples(a, b, w, gazeWeight = w) {
     const c = Math.cos(yaw - s.yaw), sn = Math.sin(yaw - s.yaw);
     return v3(s.x + dx * c + dz * sn, hand.y, s.z + dz * c - dx * sn);
   };
-  const hand = (side) => L(rotated(a, a.hands[side]), rotated(b, b.hands[side]));
+  const sa = skeleton(a), sb = skeleton(b);
+  const hand = (side) => {
+    const p = a.hands[side], q = b.hands[side];
+    if (!p || !q) return L(p && rotated(a, p), q && rotated(b, q));
+    return arcLerp(rotated(a, p), rotated(b, q), w, lerp(rotated(a, sa[`shoulder${side}`]), rotated(b, sb[`shoulder${side}`]), w));
+  };
   const leaving = b.feet.L.pitch != null;
   const pose = {
     x: leaving ? b.x : lerpN(a.x, b.x, w), y: lerpN(a.y, b.y, w), z: leaving ? b.z : lerpN(a.z, b.z, w),
@@ -972,7 +1260,8 @@ export function blendSamples(a, b, w, gazeWeight = w) {
     // A walking target is a grip center, a working target is the tool axis.
     // Cross-fade both the orientation and the offset when raising or lowering it.
     tool: { L: L(a.tool.L, b.tool.L), R: L(a.tool.R, b.tool.R) },
-    aimWeight: { L: lerpN(+!!a.tool.L, +!!b.tool.L, w), R: lerpN(+!!a.tool.R, +!!b.tool.R, w) },
+    aimWeight: { L: lerpN(aimed(a, 'L'), aimed(b, 'L'), w), R: lerpN(aimed(a, 'R'), aimed(b, 'R'), w) },
+    ...blendHold(a, b, w),
   };
   if (leaving) supportLegs(pose);
   turnGaze(a, b, pose, gazeWeight);
@@ -998,7 +1287,7 @@ function turnGaze(a, b, pose, w) {
 // Lead the turn with the eyes, then the shoulders and hips. Keep the
 // scheduled departure, foot positions and first heel strike unchanged.
 const TURN_LEAD = 0.44;
-const TURN_END = 0.52;
+const TURN_END = 0.68;
 function startWalk(previous, walk, t, ctx) {
   const tau = t - walk.t0;
   // Complete a panel lift or stow before moving its attachment frame.
@@ -1009,16 +1298,22 @@ function startWalk(previous, walk, t, ctx) {
   const body = smooth((tau + lead) / (TURN_END + lead));
   const eyes = smooth((tau + TURN_LEAD) / (0.34 + TURN_LEAD));
   const pose = blendSamples(a, b, body, eyes);
-  if (previous.pose === 'kiosk' || previous.pose === 'desk') {
-    // Clear the tray before letting an arm drop into its first swing.
-    const lift = smooth((tau + 0.28) / 0.28) * (1 - smooth((tau - 0.24) / 0.28));
+  if (['kiosk', 'desk', 'setup', 'pack'].includes(previous.pose)) {
+    // The hands come just off the keys, or the cart, and stay level until the body has stepped clear;
+    // only then do the arms drop into their first swing.
+    const lift = smooth((tau + 0.28) / 0.28) * (1 - smooth((tau - 0.2) / 0.5));
     const stepBack = 0.09 * smooth((tau + TURN_LEAD) / TURN_LEAD) * (1 - smooth((tau - 0.27) / 0.25));
     const away = mul(fwdOf(previous.yaw), -stepBack);
     pose.x += away.x;
     pose.z += away.z;
     for (const side of ['L', 'R']) {
       pose.hands[side] = add(pose.hands[side], away);
-      if (!walk.hold?.[side]) pose.hands[side].y += 0.2 * lift;
+      if (walk.hold?.[side]) continue;
+      const from = sub(a.hands[side], a);
+      const over = lift * smooth(dot(from, fwdOf(a.yaw)) / 0.14); // a hand already back at the side just hangs
+      const turned = add(mul(fwdOf(pose.yaw), dot(from, fwdOf(a.yaw))), mul(rightOf(pose.yaw), dot(from, rightOf(a.yaw))));
+      const level = v3(pose.x + turned.x, a.hands[side].y + 0.07 * over, pose.z + turned.z);
+      pose.hands[side] = lerp(pose.hands[side], level, over);
     }
     supportLegs(pose);
   }

@@ -11,6 +11,7 @@ import { LEAN } from '../core/catalog.js';
 import { mmss } from '../core/format.js';
 import { Sfx } from './audio.js';
 import { Minimap } from './minimap.js';
+import { spreadTags } from './tags.js';
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
 const PREF_KEY = 'watts-trainer.prefs';
@@ -96,7 +97,7 @@ export function renderPlayer(root, tl, opts = {}) {
   const mapCanvas = h('canvas', { class: 'minimap', 'aria-hidden': 'true' });
   const helpBox = h('div', { class: 'p-help', hidden: true });
   helpBox.append(h('h3', { text: 'Controls' }), helpTable());
-  const chips = {};
+  const chips = {}, chipSize = {};
   for (const [id, a] of Object.entries(tl.actors)) {
     chips[id] = h('div', { class: 'tag-chip' }, h('i', { class: 'dot', style: { background: a.shirt } }), a.label || a.name);
     overlay.append(chips[id]);
@@ -253,7 +254,7 @@ export function renderPlayer(root, tl, opts = {}) {
         clearTimeout(timer);
         clock.attach(video);
       } else {
-        const SceneRenderer = Renderer || (await import('../render/renderer.js')).SceneRenderer;
+        const SceneRenderer = Renderer || (await import('../render/scene3d.js')).SceneRenderer;
         if (stale()) return;
         const fresh = h('canvas', { 'aria-label': '3D animation: ' + tl.title });
         canvasEl.replaceWith(fresh);
@@ -456,12 +457,11 @@ export function renderPlayer(root, tl, opts = {}) {
       }
     }
     if (t >= tMax) { clock.pause(); clock.seek(tMax); t = tMax; syncPlay(); }
-    if (!r.video) r.closeView = view === 'close';
     r.setTime(t);
     if (!r.video) {
       if (view === 'overview') {
-        r.camera.position.set(-16.8, 14.5, 23.4);
-        r.director.controls.target.set(-16.8, 1.2, 7.5);
+        r.camera.position.set(-29.5, 12.2, 23.6);
+        r.director.controls.target.set(-16.0, 1.0, 6.6);
         r.camera.lookAt(r.director.controls.target);
       }
       if (view === 'close') {
@@ -552,21 +552,21 @@ export function renderPlayer(root, tl, opts = {}) {
     }
 
     // name chips & speech bubbles
-    const pt = { x: 0, y: 0, visible: false };
+    const pt = { x: 0, y: 0, visible: false }, near = [], lift = {};
     for (const [id, el] of Object.entries(chips)) {
-      if (r.video) {
-        r.anchor(id, pt);
-        el.hidden = !prefs.labels || !pt.visible;
-        el.style.left = '0'; el.style.top = '0';
-        el.style.transform = 'translate(' + pt.x + 'px,' + pt.y + 'px) translate(-50%, -100%)';
-        continue;
-      }
-      const head = r.headOf(id);
-      if (!prefs.labels || !head) { el.hidden = true; continue; }
-      r.project({ x: head.x, y: head.y + 0.36, z: head.z }, pt);
-      el.hidden = !pt.visible || pt.x < -50 || pt.x > stage.clientWidth + 50 || pt.y < -20 || pt.y > stage.clientHeight + 40;
-      if (!el.hidden) el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -100%)`;
+      const head = r.video || !prefs.labels ? null : r.headOf(id);
+      if (r.video) r.anchor(id, pt);
+      else if (head) r.project({ x: head.x, y: head.y + 0.36, z: head.z }, pt);
+      const inView = r.video || (head && pt.x > -50 && pt.x < stage.clientWidth + 50 && pt.y > -20 && pt.y < stage.clientHeight + 40);
+      el.hidden = !prefs.labels || !pt.visible || !inView;
+      if (el.hidden) continue;
+      if (!chipSize[id]?.w) chipSize[id] = { w: el.offsetWidth, h: el.offsetHeight };
+      near.push({ id, el, x: pt.x, y: pt.y, from: pt.y, ...chipSize[id] });
+    }
+    for (const { id, el, x, y, from } of spreadTags(near)) {
+      lift[id] = y - from;
       el.style.left = '0'; el.style.top = '0';
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
     for (const { b, el } of bubbles) {
       const on = t >= b.t0 && t < b.t1;
@@ -578,7 +578,7 @@ export function renderPlayer(root, tl, opts = {}) {
       }
       el.hidden = !pt.visible;
       el.style.left = '0'; el.style.top = '0';
-      el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, calc(-100% - 34px))`;
+      el.style.transform = `translate(${pt.x}px, ${pt.y + (lift[b.actor] || 0)}px) translate(-50%, calc(-100% - 34px))`;
     }
     if (prefs.map && minimap) minimap.draw(samples);
 

@@ -20,6 +20,13 @@ export const CRADLES = [-19.1, -7.5, 19];
 
 export const PLATFORM = { x0: -17.6, x1: -11.8, z0: 2.0, z1: 4.1, h: 1.5 };
 
+/** The other access docks, floor to top rail (docks in scripts/build/set.py). */
+export const DOCKS = [
+  { x0: -9.5, x1: -5.3, z0: 2.55, z1: 4.7, top: 3.5 },
+  { x0: -21.5, x1: -4.5, z0: -5.3, z1: -2.95, top: 5.8 },
+  { x0: 19.5, x1: 33.5, z0: 2.9, z1: 6.2, top: 9.8 },
+];
+
 /** Stairs climb from the floor at x = x0 up to the platform at x = x1 (toward +x). */
 export const STAIRS = { x0: -19.8, x1: -17.6, z0: 3.15, z1: 4.05, risers: 8 };
 
@@ -54,10 +61,10 @@ export const NODES = {
   qa_desk: { x: -7.05, z: 10.4, facing: FACE.px },
   p_mid: { x: -16.2, z: 3.72 },
   work: { x: -14.6, z: 3.36, facing: FACE.nz },
-  qa_spot: { x: -14.6, z: 3.42, facing: FACE.nz },
+  qa_spot: { x: -14.6, z: 3.52, facing: FACE.nz },
   standby: { x: -12.75, z: 3.42, facing: FACE.nx },
   red_panel: { x: -14.0, z: 3.36, facing: FACE.nz },
-  orange_hold: { x: -15.4, z: 3.36, facing: FACE.nz },
+  orange_hold: { x: -15.65, z: 3.36, facing: FACE.nz },
   orange_start: { x: -2.0, z: 13.6, facing: FACE.nx },
   qa_wait: { x: -16.65, z: 3.78, facing: FACE.px },
 };
@@ -130,6 +137,9 @@ export const WORKPIECES = {
   },
 };
 
+/** How far the outer face of each finished part stands off the skin, in meters: a flush panel, a thin splice strap. */
+export const PART_FACE = { panel: 0.0015, strap: 0.0032 };
+
 function spaced(n, pitch) {
   return Array.from({ length: n }, (_, i) => ({ u: (i - (n - 1) / 2) * pitch, v: 0 }));
 }
@@ -151,24 +161,27 @@ export { yawTo };
 // ── Fixture points the actors interact with ───────────────────────────────────
 
 export const FIX = {
-  keyboard: { x: -22.1, y: 1.04, z: 9.4 },
-  mouse: { x: -22.08, y: 1.045, z: 9.08 },
+  // Where the palm hovers: the fingertips reach down to the keys from there.
+  keyboard: { x: -22.07, y: 1.088, z: 9.4 },
+  mouse: { x: -22.05, y: 1.07, z: 9.08 },
+  kioskFloor: { x: -21.44, y: 0.016, z: 9.0 },
   badge: { x: -22.22, y: 1.2, z: 8.96 },
   monitor: { x: -22.4, y: 1.45, z: 9.4 },
-  qaKeyboard: { x: -6.68, y: 1.04, z: 10.4 },
+  qaKeyboard: { x: -6.71, y: 1.096, z: 10.4 },
+  qaTablet: { x: -6.65, y: 1.0235, z: 10.02 },
   qaMonitor: { x: -6.36, y: 1.42, z: 10.4 },
   // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95.
   cribTote: { x: -27.28, y: 0.95, z: 7.6 },
   cribShelf: { drill: { x: -27.6, y: 1.45, z: 7.15 }, sealgun: { x: -27.6, y: 1.45, z: 7.95 },
-    hikit: { x: -27.6, y: 0.95, z: 6.95 }, boltkit: { x: -27.6, y: 0.95, z: 6.95 },
+    hikit: { x: -27.55, y: 0.95, z: 6.95 }, boltkit: { x: -27.55, y: 0.95, z: 6.95 },
     driver: { x: -27.6, y: 1.45, z: 7.15 }, oversize: { x: -27.6, y: 0.45, z: 7.3 } },
   shadow: { bitcase: { x: -27.4, y: 1.32, z: 8.55 }, wrench: { x: -27.4, y: 1.62, z: 8.8 },
     bitmissing: { x: -27.4, y: 1.32, z: 8.55 }, drawer: { x: -27.4, y: 0.75, z: 8.75 } },
   // Bench layout seen from the mechanic (facing +z): their right hand is toward −x.
   bench: { tote: { x: -17.6, y: BENCH.h, z: 6.86 }, drill: { x: -18.18, y: BENCH.h, z: 6.62 },
     bitcase: { x: -17.98, y: BENCH.h, z: 6.88 }, hikit: { x: -17.05, y: BENCH.h, z: 6.66 }, boltkit: { x: -17.05, y: BENCH.h, z: 6.66 },
-    wrench: { x: -16.99, y: BENCH.h, z: 6.88 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
-    driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -16.99, y: BENCH.h, z: 6.88 } },
+    wrench: { x: -17.0, y: BENCH.h, z: 6.83 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
+    driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -17.0, y: BENCH.h, z: 6.83 } },
   rackPanel: { x: -14.6, y: 0.62, z: 7.42 },
 };
 

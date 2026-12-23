@@ -7,7 +7,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { OrbitControls } from '../../vendor/three.min.js';
 import { samplePose } from '../core/poses.js';
-import { FUSELAGE, NODES } from '../core/layout.js';
+import { DOCKS, FUSELAGE, NODES, WORKPIECES } from '../core/layout.js';
 
 const BLEND = 1.6;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -21,6 +21,38 @@ function blend(a, b, w) {
   return { pos: a.pos.clone().lerp(b.pos, w), target: a.target.clone().lerp(b.target, w) };
 }
 
+// Room for the viewer's camera: inside the walls, above the floor and outside the airplane.
+const ROOM = new THREE.Box3(v(-58, 0.25, -42), v(70, 15, 88)), CLEAR = 0.32, NEAREST = 1.1;
+
+/** Is this point inside the airplane's skin, or within a hand's width of it? */
+export function insideHull(p, clear = CLEAR) {
+  const { yc, r, xNose, xTail } = FUSELAGE;
+  if (p.x < xNose - clear || p.x > xTail + clear) return false;
+  const nose = Math.min(1, Math.max(0, 1 - (p.x - xNose) / 6.6)), tail = Math.min(1, Math.max(0, (p.x - 20) / (xTail - 20)));
+  const radius = r * Math.sqrt(1 - nose * nose) * (1 - 0.8 * tail) + clear;
+  return Math.hypot(p.y - yc - 0.9 * tail, p.z) < radius;
+}
+
+/** Does the view from pos to target start in, or pass through, one of the access docks? */
+function inDock(target, pos) {
+  const m = 0.5, q = v();
+  for (let i = 0; i <= 12; i++) {
+    q.lerpVectors(pos, target, i / 16);
+    if (DOCKS.some((d) => q.x > d.x0 - m && q.x < d.x1 + m && q.z > d.z0 - m && q.z < d.z1 + m && q.y < d.top)) return true;
+  }
+  return false;
+}
+
+/** The farthest point toward pos that can be reached from target without passing through the airplane. */
+function clearTo(target, pos) {
+  const out = pos.clone(), n = 60;
+  for (let i = 1; i <= n; i++) {
+    out.lerpVectors(target, pos, i / n);
+    if (insideHull(out)) return out.lerpVectors(target, pos, (i - 1) / n);
+  }
+  return out;
+}
+
 const FIXED = {
   // Aim at the cockpit so the instructor can orbit the four panes in review.
   nose: frame(v(FUSELAGE.xNose + 2.55, FUSELAGE.yc + 0.25, 0), -6.8, 1.6, 7.35),
@@ -28,7 +60,7 @@ const FIXED = {
   outro: { pos: v(-4.5, 12.5, 28), target: v(-18, 1.6, 6) },
   kiosk: frame(v(-22.1, 1.54, 9.4), 1.42, 0.39, 1.96),
   crib: frame(v(-27.21, 1.36, 7.8), 3.42, 0.88, 1.80),
-  bench: frame(v(-17.62, 1.31, 6.57), -1.56, 0.78, 2.16),
+  bench: frame(v(-17.62, 1.33, 6.57), -1.56, 0.78, 2.2),
   work: { pos: v(-11.4, 3.9, 8.6), target: v(-14.8, 2.4, 3.1) },
   'stand-wide': { pos: v(-8.5, 5.6, 15.5), target: v(-15.8, 1.7, 5.0) },
   'qa-close': frame(v(-14.07, 2.98, 3.18), 1.04, 0.68, 3.03),
@@ -75,8 +107,9 @@ export class Director {
         if (this.onUserTakeover) this.onUserTakeover();
       }
     };
-    dom.addEventListener('pointerdown', (e) => { if (e.button === 0 || e.button === 2 || e.pointerType === 'touch') takeover(); });
-    dom.addEventListener('wheel', takeover, { passive: true });
+    // Capture, so that the controls are already on when the same press or scroll reaches them.
+    dom.addEventListener('pointerdown', (e) => { if (e.button === 0 || e.button === 2 || e.pointerType === 'touch') takeover(); }, { capture: true });
+    dom.addEventListener('wheel', takeover, { passive: true, capture: true });
   }
 
   setMode(mode, followId = null) {
@@ -115,7 +148,11 @@ export class Director {
     if (name === 'panel' && this.fastening && shot.t >= this.fastening.t0) {
       // Look over the driver's shoulder to keep both workers and the point
       // of contact distinct as the mechanic reaches across the panel.
-      return frame(v(-14.65, 2.99, 3.04), 1.65, 1.7, 1.38);
+      // Drift left with them for the last screws, on the panel's far edge.
+      const near = (x, y, k) => frame(v(x, y, 3.04), 1.65 * k, 1.7 * k, 1.38 * k);
+      const { t0, params } = this.fastening, { holes } = WORKPIECES[params.wp];
+      const edge = params.items.find(({ i }) => holes[i].u < -0.3);
+      return blend(near(-14.65, 2.99, 1), near(-14.86, 3.02, 1.07), smooth((t - t0 - (edge?.t0 ?? Infinity)) / 3));
     }
     if (name === 'stand-wide' && this.tl.actors.qa) {
       return pairShot(this.tl, 'qa', t);
@@ -130,7 +167,7 @@ export class Director {
     if (kind === 'track') {
       // A small lead leaves room in the direction of travel. Keep the view
       // broadside on stairs and clear the cart and kiosk on the floor.
-      const route = this.tl.actors[arg].segs.find((s) => s.t0 === shot.t)?.walk;
+      const route = this.tl.actors[arg].segs.find((s) => (s.at ?? s.t0) === shot.t)?.walk;
       if (route?.to === 'standby' && route.from === 'work') return pairShot(this.tl, 'qa', t);
       const cart = route?.from === 'bench' || route?.to === 'bench';
       const crib = route?.from === 'crib' || route?.to === 'crib';
@@ -193,11 +230,34 @@ export class Director {
         // Frame the person from a little above, keeping the current view direction.
         const dir = this.camera.position.clone().sub(this.controls.target).normalize();
         this.controls.target.copy(p);
-        this.camera.position.copy(p).addScaledVector(dir, 6);
+        // Swing round to the open side if the airplane or a dock is in the way.
+        const flat = dir.clone().setY(Math.min(0.5, Math.max(0.12, dir.y))).normalize();
+        for (let k = 0; k <= 24; k++) {
+          const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12;
+          this.camera.position.copy(p).addScaledVector(k ? flat.clone().applyAxisAngle(v(0, 1, 0), turn) : dir, 6);
+          if (!inDock(p, this.camera.position) && clearTo(p, this.camera.position).distanceTo(this.camera.position) < 0.01) break;
+        }
       }
       this._lastFollow = p;
     }
     this.controls.update();
+    this.stayOutside();
+  }
+
+  /** Nobody can put a camera inside the airplane, under the floor or behind a wall. */
+  stayOutside() {
+    const { position } = this.camera, { target } = this.controls;
+    ROOM.clampPoint(position, position);
+    if (insideHull(position)) {
+      const free = insideHull(target) ? target : clearTo(target, position);
+      if (free.distanceTo(target) >= NEAREST) position.copy(free);
+      else if (this._outside) { position.copy(this._outside.position); target.copy(this._outside.target); } else {
+        const { yc, r } = FUSELAGE, out = v(0, position.y - yc, position.z || 1).setLength(r + CLEAR + 0.02);
+        position.set(position.x, Math.max(ROOM.min.y, yc + out.y), out.z);
+      }
+    }
+    this.camera.lookAt(target);
+    this._outside = { position: position.clone(), target: target.clone() };
   }
 
   /** Jump the free camera to a preset framing. */

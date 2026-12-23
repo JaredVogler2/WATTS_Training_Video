@@ -37,7 +37,7 @@ export default {
   workpiece: WP,
   primary: 'red',
   actors: [RED, QA],
-  props: [...cribProps(['drill', 'hikit', 'wrench']), { id: 'bitcase', init: { mode: 'at', pos: { x: -27.62, y: 0.78, z: 8.75 }, rotY: Math.PI / 2 } },
+  props: [...cribProps(['drill', 'hikit', 'wrench']), { id: 'bitcase', init: { mode: 'at', pos: { x: -27.52, y: 0.78, z: 8.72 }, rotY: Math.PI / 2 } },
     { id: 'cutter', init: { mode: 'pouch', actor: 'red' } }, ...QA_PROPS],
   steps: [
     { id: 'walk-kiosk-start', phase: 'Start-up', task: 'Walking/Travel', element: 'Walk to the job kiosk', do: [walk('kiosk')] },
