@@ -4,7 +4,7 @@
  * Only pose samples are modified, so the same frame works after a backward seek.
  */
 import { Group, MathUtils, Quaternion, Vector3 } from '../../vendor/three.min.js';
-import { FIX } from '../core/layout.js';
+import { BENCH, FIX } from '../core/layout.js';
 import { propState, samplePose, skeleton } from '../core/poses.js';
 import { angleLerp } from '../core/vec.js';
 
@@ -59,20 +59,39 @@ const LEAD = 0.4, FOLLOW = 0.65;
 // Take up the reach through the trunk and knees. Keep each boot planted,
 // the elbow bent and both arm segments at their original lengths.
 function reach(s, hand, goal, weight) {
-  const k = skeleton(s);
-  const d = vec(goal).sub(k['shoulder' + hand]);
-  const length = d.length();
-  if (length <= REACH) return;
-  d.multiplyScalar(weight * (1 - REACH / length));
-  const forward = d.dot(k.fwdT), right = d.dot(k.rightT);
-  s.lean += forward * 1.56;
-  s.side += right * 1.6;
-  s.x += d.x * 0.27;
-  s.z += d.z * 0.27;
-  const down = s.crouch - d.y;
-  s.crouch = clamp(down, 0, 0.42);
-  // What the knees cannot give on the way to the floor, the back does.
-  if (down > 0.42) { s.lean += (down - 0.42) * 1.2; s.side += (hand === 'R' ? 1 : -1) * (down - 0.42) * 2.2; }
+  const front = BENCH.z - BENCH.d / 2, cart = Math.abs(s.x - BENCH.x) < BENCH.w / 2 + 0.25 && s.z < front && s.z > front - 0.5;
+  const lack = () => { const d = vec(goal).sub(skeleton(s)['shoulder' + hand]); return [d, d.length() - (cart ? 0.555 : REACH)]; };
+  // The back eases into its share before the arm is out straight, and out of it after.
+  const soft = 0.05, first = lack()[1], share = !cart || first > soft ? first : first < -soft ? 0 : (first + soft) ** 2 / (4 * soft);
+  const wanted = first - share * weight;
+  if (share <= 0) return;
+  for (let i = 0; i < (cart ? 4 : 1); i++) {
+    const k = skeleton(s), [d, short] = lack();
+    if (short <= wanted) return;
+    d.multiplyScalar((short - wanted) / d.length());
+    if (cart && !i) {
+      // Along the cart the weight goes over onto the nearer foot first.
+      const over = clamp(d.x * 1.3, -0.17, 0.17);
+      s.x += over;
+      continue;
+    }
+    const forward = d.dot(k.fwdT), right = d.dot(k.rightT);
+    s.lean += forward * 1.56;
+    s.side += right * 1.6;
+    if (!cart) s.x += d.x * 0.27;
+    if (cart) {
+      // The knees would meet the drawers: bow from the hips instead and let the seat go back.
+      const back = Math.max(0, forward) * 0.12;
+      s.z -= back;
+      s.lean += back * 1.8 + Math.max(0, -d.y) * 0.9;
+      continue;
+    }
+    s.z += d.z * 0.27;
+    const down = s.crouch - d.y;
+    s.crouch = clamp(down, 0, 0.42);
+    // What the knees cannot give on the way to the floor, the back does.
+    if (down > 0.42) { s.lean += (down - 0.42) * 1.2; s.side += (hand === 'R' ? 1 : -1) * (down - 0.42) * 2.2; }
+  }
 }
 
 /** When a tote leaves its shelf to swing round to the side, and when it is over the place it is set down on, as parts of the action. */

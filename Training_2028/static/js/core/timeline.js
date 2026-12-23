@@ -318,6 +318,9 @@ const toteSlots = [
   { x: 0.12, y: 0.06, z: 0.08 }, { x: 0, y: 0.1, z: 0 }, { x: 0, y: 0.12, z: 0.02 },
 ];
 
+/** Where along the crib to stand for a reach: to one side of the pull-out shelf in the middle, never against it. */
+const besideShelf = (z) => Math.abs(z) < 0.5 ? 0.5 * (Math.sign(z) || 1) : z;
+
 const ACTIVITIES = {
   stand() {},
   desk() {},
@@ -362,8 +365,8 @@ const ACTIVITIES = {
       ctx.sub(`Pick ${LABEL[id] || id}`, start + t0, start + t1);
       ctx.sfx(start + t0 + per * 0.9, 'clink');
       const dz = from.z - NODES.crib.z;
-      const dx = clamp(from.x - seg.x + 0.6, -0.28, 0);
-      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75) } };
+      const dx = from.y < 1.2 ? -0.33 : clamp(from.x - seg.x + 0.57, -0.26, 0);
+      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75)) } };
     });
     if (p.lift === false) return;
     seg.params.liftAt = dur - lift;
@@ -373,12 +376,12 @@ const ACTIVITIES = {
 
   /** Searching for a tool that is not on the shadow board (Level 3). */
   search(ctx, { start, dur, p, seg, actorId }) {
-    const spots = [FIX.shadow.bitmissing, { ...FIX.cribShelf.drill, y: 1.5 }, { ...FIX.cribShelf.hikit, z: 7.4 }, FIX.shadow.drawer];
+    const spots = [FIX.shadow.bitmissing, { ...FIX.cribShelf.drill, y: 1.5 }, { ...FIX.cribShelf.hikit, y: 1, z: 7 }, { ...FIX.shadow.drawer, y: 0.8 }];
     const per = dur / (spots.length + 2);
     seg.params.moves = spots.map((sp, i) => {
       const dz = sp.z - seg.z;
       return { hand: dz > 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per,
-        shift: { x: -0.2, y: 0, z: clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85) } };
+        shift: { x: sp.y < 0.9 ? -0.03 : sp.y < 1.2 ? -0.33 : Math.max(-0.25, sp.x - seg.x + 0.6), y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85)) } };
     });
     ctx.sub('Look for drill bit on shadow board', start, start + per * 1.6);
     ctx.sub('Search shelves and drawers', start + per * 1.6, start + dur - per);
@@ -386,7 +389,7 @@ const ACTIVITIES = {
     if (p.found) {
       ctx.prop(p.found, start + dur - per * 1.2, { mode: 'hand', actor: actorId, hand: 'L' });
       ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4 });
-      seg.params.moves.push({ hand: 'L', from: FIX.shadow.drawer, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.2, y: 0, z: 0.85 } });
+      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.03, y: 0, z: 0.85 } });
     }
     // Lift the tote and go.
     seg.params.toteLiftAt = dur - 0.25;

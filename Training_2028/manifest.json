@@ -403,7 +403,7 @@
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "b38e1647036378c91c9fedc58e8c5cc2"
+      "checksum": "0fb2cb5eac8d240eeba6a94ac730f880"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
@@ -412,10 +412,10 @@
       "checksum": "1cdcc418e17e106793b34e2ce8cdac3c"
     },
     "static/js/core/poses.js": {
-      "checksum": "3e0ec263f1e5e9583814eb0a5728693a"
+      "checksum": "c3d25a6d30c0951b6350d6f04e1db013"
     },
     "static/js/core/timeline.js": {
-      "checksum": "c21a5c34e79ff3564748ad21a4a1e6e5"
+      "checksum": "ea1f6dba305211334fabb63450dd2f0b"
     },
     "static/js/core/vec.js": {
       "checksum": "0a62a709dcebe07fe5901d98908dccfa"
@@ -436,7 +436,7 @@
       "checksum": "36855174d8e326662f510ec04ee34699"
     },
     "static/js/render/handling.js": {
-      "checksum": "1e434a018d6c2db5bc4b26504280f378"
+      "checksum": "d37dda54319912266e0c1853314cc99d"
     },
     "static/js/render/human.js": {
       "checksum": "70df588636969effe83a15557d537cee"
@@ -472,7 +472,7 @@
       "checksum": "95fe52851bdf218108efeee81969e1f4"
     },
     "static/js/scenarios/level3.js": {
-      "checksum": "dd46d7c8e7614cd92e44ce8d09655531"
+      "checksum": "d13a9d2867136b09f74f1e8121c692aa"
     },
     "static/js/ui/answerKey.js": {
       "checksum": "9a6ce841b03ba5682b9296da4af38e8f"

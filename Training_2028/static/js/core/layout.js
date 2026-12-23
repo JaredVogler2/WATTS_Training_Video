@@ -173,15 +173,15 @@ export const FIX = {
   // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95.
   cribTote: { x: -27.28, y: 0.95, z: 7.6 },
   cribShelf: { drill: { x: -27.6, y: 1.45, z: 7.15 }, sealgun: { x: -27.6, y: 1.45, z: 7.95 },
-    hikit: { x: -27.6, y: 0.95, z: 6.95 }, boltkit: { x: -27.6, y: 0.95, z: 6.95 },
+    hikit: { x: -27.55, y: 0.95, z: 6.95 }, boltkit: { x: -27.55, y: 0.95, z: 6.95 },
     driver: { x: -27.6, y: 1.45, z: 7.15 }, oversize: { x: -27.6, y: 0.45, z: 7.3 } },
   shadow: { bitcase: { x: -27.4, y: 1.32, z: 8.55 }, wrench: { x: -27.4, y: 1.62, z: 8.8 },
     bitmissing: { x: -27.4, y: 1.32, z: 8.55 }, drawer: { x: -27.4, y: 0.75, z: 8.75 } },
   // Bench layout seen from the mechanic (facing +z): their right hand is toward −x.
   bench: { tote: { x: -17.6, y: BENCH.h, z: 6.86 }, drill: { x: -18.18, y: BENCH.h, z: 6.62 },
     bitcase: { x: -17.98, y: BENCH.h, z: 6.88 }, hikit: { x: -17.05, y: BENCH.h, z: 6.66 }, boltkit: { x: -17.05, y: BENCH.h, z: 6.66 },
-    wrench: { x: -16.99, y: BENCH.h, z: 6.88 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
-    driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -16.99, y: BENCH.h, z: 6.88 } },
+    wrench: { x: -17.0, y: BENCH.h, z: 6.83 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
+    driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -17.0, y: BENCH.h, z: 6.83 } },
   rackPanel: { x: -14.6, y: 0.62, z: 7.42 },
 };
 

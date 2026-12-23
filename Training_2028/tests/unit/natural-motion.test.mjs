@@ -34,18 +34,25 @@ test('the move to the crib clears the kiosk within the original travel interval'
   }
 });
 
-test('the search gesture arcs clear of the shoulder on the way to the temple', () => {
-  const tl = getTimeline('level-3');
-  const seg = tl.actors[tl.primary].segs.find(s => s.pose === 'search');
-  const firstReach = seg.params.moves.find(m => m.hand === 'R');
-  let closest = Infinity;
-  for (let frame = 0; frame < firstReach.t0 * 60; frame++) {
-    const pose = samplePose(tl, tl.primary, seg.t0 + frame / 60);
-    const { shoulderR, head } = skeleton(pose);
-    assert.ok(dist(shoulderR, pose.hands.R) > 0.22, 'Hand folded through the shoulder');
-    closest = Math.min(closest, dist(head, pose.hands.R));
+test('at the crib the head stays off the tool board, the hips off the pull-out shelf, and every item is within reach', () => {
+  const arm = BODY.upperArm + BODY.foreArm, board = -27.43, shelf = { x: FIX.cribTote.x + 0.275, z: 0.27 };
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id);
+    for (const seg of tl.actors[tl.primary].segs.filter(s => s.pose === 'gather' || s.pose === 'search')) {
+      for (let t = seg.t0; t < seg.t1; t += 1 / 30) {
+        const pose = samplePose(tl, tl.primary, t);
+        const { head, pelvis, shoulderL, shoulderR } = skeleton(pose);
+        assert.ok(head.x > board + 0.2, `${id}: head ${(head.x - board).toFixed(2)} m from the board at ${t.toFixed(2)}`);
+        if (Math.abs(pelvis.z - FIX.cribTote.z) < shelf.z) assert.ok(pelvis.x > shelf.x + 0.12, `${id}: hips in the shelf at ${t.toFixed(2)}`);
+        for (const [hand, shoulder] of [[pose.hands.L, shoulderL], [pose.hands.R, shoulderR]]) assert.ok(dist(shoulder, hand) > 0.22, `${id}: hand folded through the shoulder at ${t.toFixed(2)}`);
+      }
+      for (const m of seg.params.picks || seg.params.moves) {
+        const pose = samplePose(tl, tl.primary, seg.t0 + (m.t0 + m.t1) / 2), k = skeleton(pose);
+        const short = dist(k['shoulder' + m.hand], pose.hands[m.hand]) - arm;
+        assert.ok(short < 0.02, `${id}: ${m.prop || 'search'} is ${(short * 1000).toFixed(0)} mm out of reach`);
+      }
+    }
   }
-  assert.ok(closest > 0.13 && closest < 0.19);
 });
 
 for (const { id } of SCENARIOS) {
