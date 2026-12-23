@@ -1263,15 +1263,21 @@ function startWalk(previous, walk, t, ctx) {
   const eyes = smooth((tau + TURN_LEAD) / (0.34 + TURN_LEAD));
   const pose = blendSamples(a, b, body, eyes);
   if (['kiosk', 'desk', 'setup', 'pack'].includes(previous.pose)) {
-    // Clear the tray, or the edge of the cart, before letting an arm drop into its first swing.
-    const lift = smooth((tau + 0.28) / 0.28) * (1 - smooth((tau - 0.16) / 0.5));
+    // The hands come just off the keys, or the cart, and stay level until the body has stepped clear;
+    // only then do the arms drop into their first swing.
+    const lift = smooth((tau + 0.28) / 0.28) * (1 - smooth((tau - 0.2) / 0.5));
     const stepBack = 0.09 * smooth((tau + TURN_LEAD) / TURN_LEAD) * (1 - smooth((tau - 0.27) / 0.25));
     const away = mul(fwdOf(previous.yaw), -stepBack);
     pose.x += away.x;
     pose.z += away.z;
     for (const side of ['L', 'R']) {
       pose.hands[side] = add(pose.hands[side], away);
-      if (!walk.hold?.[side]) pose.hands[side].y += 0.2 * lift;
+      if (walk.hold?.[side]) continue;
+      const from = sub(a.hands[side], a);
+      const over = lift * smooth(dot(from, fwdOf(a.yaw)) / 0.14); // a hand already back at the side just hangs
+      const turned = add(mul(fwdOf(pose.yaw), dot(from, fwdOf(a.yaw))), mul(rightOf(pose.yaw), dot(from, rightOf(a.yaw))));
+      const level = v3(pose.x + turned.x, a.hands[side].y + 0.07 * over, pose.z + turned.z);
+      pose.hands[side] = lerp(pose.hands[side], level, over);
     }
     supportLegs(pose);
   }

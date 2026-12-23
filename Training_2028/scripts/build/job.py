@@ -17,5 +17,5 @@ def cut(v, n, t, uv, c, w=.455, h=.316, depth=4):
     k = near(T[0]); keep = [a[~k] for a in T]; cur = [a[k] for a in T]
     for _ in range(depth):
         m = [np.stack([(a[:, 0] + a[:, 1]) / 2, (a[:, 1] + a[:, 2]) / 2, (a[:, 2] + a[:, 0]) / 2], 1) for a in cur]; cur = [np.concatenate([np.stack([a[:, 0], b[:, 0], b[:, 2]], 1), np.stack([b[:, 0], a[:, 1], b[:, 1]], 1), np.stack([b[:, 2], b[:, 1], a[:, 2]], 1), b]) for a, b in zip(cur, m)]; k = near(cur[0]); [L.__class__ for L in keep]; keep = [np.concatenate([x, a[~k]]) for x, a in zip(keep, cur)]; cur = [a[k] for a in cur]
-    q = par(cur[0].mean(1)); k = ~((np.abs(q[:, 0]) < w) & (np.abs(q[:, 1]) < h)); keep = [np.concatenate([x, a[k]]) for x, a in zip(keep, cur)]; P = keep[0]; r = P.reshape(-1, 3); s = r - [0, YC, 0]; m = np.hypot(s[:, 1], s[:, 2]); 
-    return r.astype('f4'), (keep[1].reshape(-1, 3)).astype('f4'), np.arange(len(r)).reshape(-1, 3).astype('i4'), keep[2].reshape(-1, 2).astype('f4'), keep[3].reshape(-1).astype('f4')
+    q = par(cur[0].mean(1)); k = ~((np.abs(q[:, 0]) < w) & (np.abs(q[:, 1]) < h)); keep = [np.concatenate([x, a[k]]) for x, a in zip(keep, cur)]; r = keep[0].reshape(-1, 3); nn = keep[1].reshape(-1, 3); nn = nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+    return r.astype('f4'), nn.astype('f4'), np.arange(len(r)).reshape(-1, 3).astype('i4'), keep[2].reshape(-1, 2).astype('f4'), keep[3].reshape(-1).astype('f4')

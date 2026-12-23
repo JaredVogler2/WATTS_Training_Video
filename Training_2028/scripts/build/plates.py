@@ -17,7 +17,8 @@ for wp in dict.fromkeys(p['wp'] for p in P):
         for ob in [o for o in obs if o.name.endswith('skin_work')]: bpy.data.objects.remove(ob)
         Z = np.load(f'{D}/set.npz')
         for i, (z, m) in enumerate(Z['names']):
-            if m == 'skin_work': add(z, m, *job.cut(*(Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c'))), mats)
+            if m == 'skin_work':      # one sheet before it is cut up: afterwards the outward side is no longer always the first of a pair
+                v, n, t, uv, c = (Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c')); add(z, m, *job.cut(v, n, scene.single(v, t), uv, c), mats)
     for r in job.extras(D, wp): add(*r, mats)
     for p in [q for q in P if q['wp'] == wp]:
         w, h = int(p['W'] * sc), int(p['H'] * sc); s = scene.setup(w, h, spp, float(O.get('noise', .012))); scene.camera(p['pos'], p['tgt'], p['vfov'] or 50); cam = s.camera.data; t = time.time()
