@@ -14,7 +14,7 @@ CAM = dict(
     wide=(-8.4, 3.5, 15.9), nose=(-26.6, 2.3, 13.2), aisle=(-15.4, 1.52, 11.7), walk=(-17.3, 1.55, 12.6), kiosk=(-20.35, 1.66, 11.15), kioskf=(-23.25, 1.68, 10.75), over=(-14.95, 3.95, 3.75), side=(-13.55, 3.3, 3.45), sidel=(-15.75, 3.16, 3.55), crib=(-24.5, 1.66, 9.7), cribf=(-25.5, 1.62, 8.0), bench=(-15.2, 1.60, 8.9), benchw=(-15.2, 1.60, 8.9), benchf=(-19.5, 1.7, 5.75),
     standw=(-9.3, 1.55, 9.9), stand=(-11.35, 2.75, 7.5), rail=(-16.9, 2.95, 6.9), low=(-12.3, 1.15, 6.9), face=(-17.35, 3.12, 3.35), faceb=(-12.15, 3.10, 3.25), desk=(-8.75, 1.86, 12.0), deskf=(-5.35, 1.64, 12.65))
 # Stops of extra exposure for the shadier corners, held for the whole shot as a camera operator would.
-EV = dict(cribf=.85, crib=.5, desk=.6, deskf=.65, bench=.7, benchf=.55, benchw=.6, aisle=.65, walk=.6, kiosk=.6, kioskf=.6, wide=.5, stand=.75, standw=.75, side=.75, sidel=.75, face=.75, faceb=.75, rail=.65, low=.6, over=.65, nose=.35)   # stops, shot by shot
+EV = dict(cribf=.85, crib=.5, desk=.6, deskf=.65, bench=.7, benchf=.55, benchw=.6, aisle=.65, walk=.48, kiosk=.6, kioskf=.6, wide=.42, stand=.75, standw=.75, side=.75, sidel=.75, face=.75, faceb=.75, rail=.65, low=.6, over=.65, nose=.35)   # stops, shot by shot
 # Lens opening in metres: what is nearer or farther than the person at work goes soft, most in the close shots.
 LENS = dict(wide=.010, nose=.010, aisle=.013, walk=.012, standw=.014, stand=.016, rail=.018, low=.014, desk=.018, deskf=.018, kiosk=.018, kioskf=.020, crib=.018, cribf=.020, bench=.018, benchw=.016, benchf=.020, over=.018, side=.020, sidel=.020, face=.020, faceb=.020)
 WORK = (-14.6, 2.84, 2.75)

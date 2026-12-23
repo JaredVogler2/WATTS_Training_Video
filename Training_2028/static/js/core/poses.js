@@ -156,7 +156,7 @@ function shuffle(s, keys, tau) {
   const delta = sub(b.p, a.p);
   const distance = Math.hypot(delta.x, delta.z);
   if (distance < 1e-6) return;
-  const pairs = Math.ceil(distance / 0.52);
+  const pairs = Math.ceil(distance / 0.56);
   const progress = (tau - a.t) / (b.t - a.t) * pairs;
   const step = Math.floor(progress);
   const u = progress - step;
@@ -1019,8 +1019,11 @@ function moveKeys(seg) {
     const d = m.t1 - m.t0;
     const prevOff = off;
     if (m.shift) {
-      root.push({ t: m.t0, p: off });
       const reachOff = v3(m.shift.x || 0, 0, m.shift.z || 0);
+      // A long way along the shelves takes time: set off as soon as the last reach is over.
+      const way = Math.hypot(reachOff.x - off.x, reachOff.z - off.z);
+      const free = idx ? lerpN(moves[idx - 1].t0, moves[idx - 1].t1, 0.9) : 0;
+      root.push({ t: Math.min(m.t0, Math.max(free, m.t0 + d * 0.32 - way / 0.9)), p: off });
       root.push({ t: m.t0 + d * 0.32, p: reachOff });
       // Step back toward the drop point (tote / bench) for the second half of the move.
       off = m.to ? mul(reachOff, m.returnFrac ?? 0.15) : reachOff;
