@@ -13,7 +13,7 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear |
 | Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the finished cloth and baked into its fabric |
 | Hall and aircraft | `set.py`, `stock.py` (racks, carts, crates, engine), `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
-| Background crew | `crew.js` (their take), `crew.txt` (who stands where), `lite.mjs` | light copies of the three people in other clothes |
+| Background crew | `crew.js` (their take), `crew.txt` (who stands where, `crew-level-2.txt` and `crew-level-3.txt` dress and place them anew), `lite.mjs` | light copies of the three people in other clothes |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
 | Cloth | `sim_prep.py`, `drape.cpp` | the clothes, simulated through each whole film |
 | Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
