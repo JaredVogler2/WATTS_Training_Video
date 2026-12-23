@@ -10,7 +10,7 @@ The shading cache starts afresh on a cut, never inside a shot, so a restart leav
 import json, os, shutil, subprocess, sys, time
 FPS = 24; SIZE = (1600, 900)
 # Quality steps for a render with a deadline: size, looks per pixel, and time per frame relative to the middle step.
-STEPS = [((1600, 900), 'spp=4 refl=10 lit=2 hairs=24', 1.22), ((1440, 810), 'spp=4 refl=10 lit=2 hairs=24', 1.0), ((1280, 720), 'spp=4 refl=10 lit=2 hairs=16 blur=2', .78)]
+STEPS = [((1600, 900), 'spp=4 refl=10 lit=2 hairs=24', 1.22), ((1440, 810), 'spp=4 refl=10 lit=2 hairs=24', 1.0), ((1280, 720), 'spp=4 refl=4 lit=1 hairs=16 blur=2', .74), ((1120, 630), 'spp=4 refl=4 lit=1 hairs=16 blur=2', .6)]
 def shots(work, level):
     L = [x.split() for x in open(f'{work}/film/{level}.cams')]; cuts = [i for i, x in enumerate(L) if x[10] == '1'] + [len(L)]
     return [(a, b, L[a][0]) for a, b in zip(cuts, cuts[1:])]
