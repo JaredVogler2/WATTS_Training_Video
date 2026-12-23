@@ -352,10 +352,10 @@
       "checksum": "3277c8e4e2f19465c96c9364e925a19c"
     },
     "static/film/level-1.json": {
-      "checksum": "f3bcf7d92316b14eb1fc243e11924850"
+      "checksum": "879b26e08bfe823df56f5db5be069bb0"
     },
     "static/film/level-1.mp4": {
-      "checksum": "646978b78ea0aa3d93867783480a7e8e"
+      "checksum": "b6f7cdb32ab4bafcc568ca8b6669b23b"
     },
     "static/film/level-2.json": {
       "checksum": "e16bd9899c2fd4f9aa92638b220f7573"
@@ -373,13 +373,13 @@
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "dc7be704ef4588571d8e860621b192cc"
+      "checksum": "dfacf67399e8eb22f9a31d149fda05d5"
     },
     "static/img/level-2.jpg": {
-      "checksum": "018e7f663eb2e327ded5708576c18203"
+      "checksum": "b0fe54193ae0800f6caf7bfef5137562"
     },
     "static/img/level-3.jpg": {
-      "checksum": "28f545555a29ad95bba9faf5840fecdd"
+      "checksum": "e7872b2966b97d9de971b16301c61de4"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
