@@ -258,9 +258,9 @@ on the first click (browser autoplay rules).
 
 ## Deploying to Vercel
 
-Import the repository as a Vercel project with **Root Directory** set to `Training_2028/static` and
-**Framework Preset** set to **Other**. Use an empty build command and publish the root directory
-(`.`). Vercel serves the self-contained browser app in its existing static mode. Teachers can edit
+Import the repository as a Vercel project with **Root Directory** set to `Training_2028`.
+`vercel.json` does the rest: it publishes `static/` as plain files, with no build step and no Python
+function (the films are far larger than a Vercel function may hold or send). Teachers can edit
 configuration in their browser or include a published `static/config/trainer-config.json` in the
 project. Use the Posit Connect Flask deployment for server-side saves and version history.
 
