@@ -1,7 +1,7 @@
 # People in the background: who, outfit, loop | swing, first and last frame of the crew take, start offset,
 # x z in the take, yaw, x y z in the hall. Copy to <work>/film/.
 # walkers: west end, behind the kit carts, and two along the aisle
-red    3 loop    48 1560  620  -36 13.6   -1.5708   -30.05 0 -32
+red    3 loop    48 1560  620  -36 13.6   -1.5708   -29.6 0 -32
 red    2 loop    48 1560 1400  -36 13.6    0        -44 0 -11.1
 red    1 loop    48 1560  130  -36 13.6    0         12 0 13.1
 red    0 loop    48 1560  1270  -36 13.6    3.1416    55 0 14.2
@@ -9,7 +9,7 @@ red    0 loop    48 1560  1270  -36 13.6    3.1416    55 0 14.2
 orange 2 swing  120 2300    2900  -21.75 9.4  0        -30.42 0 1.7
 orange 1 swing  400 2300  1700  -21.75 9.4 -1.5708     6.7 0 9.05
 orange 0 swing  200 2200  1100  -21.75 9.4 -1.5708    -7.5 2.3 3.46
-orange 0 swing  300 2300 3200  -21.75 9.4 -1.5708    24.3 2.6 3.5
+orange 0 swing  300 2300 3200  -21.75 9.4 -1.5708    24.3 2.6 3.6
 # talking by the carts at the west end
 red    1 swing 1600 2640  700  -36 13.6    2.5      -30.4 0 -8.9
 qa     1 swing   60 2600  3400  -7.05 10.4  1.5708   -18.0 0 -7.6
