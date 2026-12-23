@@ -207,7 +207,8 @@ def collar(kind):
         prof = [(-0.0015, -0.007), (0.0040, -0.003), (0.0047, 0.003), (0.0035, 0.0085), (0.0005, 0.013), (-0.002, 0.0135), (-0.0025, 0.009), (-0.001, 0.0)]
         R = []
         for a, b in prof: R.append(P + O * a - O * 0.42 * b + up * b)
-        R = np.stack(R); v, t, uv = loft(R); v = clear(v, 0.0035, 0); t = outward(v[:len(v)], t, c); uv = uv * [per / 0.05, 0.4]; ci, w = cloth_bind('shirt', v); w = 0.5 * w + 0.5 * body_weights(v); w = diffuse(t, w, 6); add('neckband', 'trim_rib', v, t, w, uv, garment='shirt', ci=ci); return
+        R = np.stack(R); v, t, uv = loft(R); v = clear(v, np.repeat([0.0012 + 0.62 * (a + 0.0025) for a, _ in prof], N), 0); t = outward(v[:len(v)], t, c)   # the inside of the band stays inside the outside
+        uv = uv * [per / 0.05, 0.4]; ci, w = cloth_bind('shirt', v); w = 0.5 * w + 0.5 * body_weights(v); w = diffuse(t, w, 6); add('neckband', 'trim_rib', v, t, w, uv, garment='shirt', ci=ci); return
     st, lf = (0.033, 0.037) if kind == 'work' else (0.028, 0.034); pt = 0.022 if kind == 'work' else 0.012; lean = 0.013   # the stand leans in to the neck
     # Open the front a finger's width; the leaf ends in points.
     gap = 0.004; open_ = smoothstep(front, 0, 0.03); ends = 1 - smoothstep(front, 0.0, 0.075)
