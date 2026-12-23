@@ -98,7 +98,7 @@ class Kit:
         e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * N[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]
         if uv is None: uv = np.stack(np.meshgrid(np.linspace(0, 1, m), np.linspace(0, 1, n), indexing='ij'), -1)
         self.add(mat, V, N, T, np.asarray(uv).reshape(-1, 2), tint)
-        if double: self.add(mat, V, -N, T[:, ::-1], np.asarray(uv).reshape(-1, 2), tint)
+        if double: self.add(mat, V - N * 1.5e-4, -N, T[:, ::-1], np.asarray(uv).reshape(-1, 2), tint)
     def loft(self, mat, S, seg=28, caps=True, tint=None):
         """Skin over superellipse sections [(centre, x axis, y axis, half width, half height, exponent)]."""
         a = np.arange(seg + 1) * 2 * np.pi / seg; P = []

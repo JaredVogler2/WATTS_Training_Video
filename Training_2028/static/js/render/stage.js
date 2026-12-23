@@ -146,12 +146,15 @@ export class Stage {
 
   /** How closed each hand is on a tool: fingers wrap over a quarter second around each pick-up. */
   holds(id, t) {
-    const out = { L: 0, R: 0 }, w = [0.08, 0.17, 0.25, 0.25, 0.17, 0.08];
+    const out = { L: 0, R: 0, torch: { L: 0, R: 0 } }, w = [0.08, 0.17, 0.25, 0.25, 0.17, 0.08];
     for (const tool of this.order) {
-      if (!this.tools[tool].userData.handle) continue;
+      const { handle } = this.tools[tool].userData;
+      if (!handle) continue;
       w.forEach((k, i) => {
         const st = propState(this.tl, tool, t + (i - 2.5) * 0.055);
-        if (st?.mode === 'hand' && st.actor === id) out[st.hand] = Math.min(1, out[st.hand] + k);
+        if (st?.mode !== 'hand' || st.actor !== id) return;
+        out[st.hand] = Math.min(1, out[st.hand] + k);
+        if (handle.torch) { out.torch[st.hand] = Math.min(1, out.torch[st.hand] + k); out.torch.grip = handle.torch; }
       });
     }
     return out;

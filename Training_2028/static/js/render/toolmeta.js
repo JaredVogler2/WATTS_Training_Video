@@ -13,7 +13,7 @@ export const TOOL_META = {
   sealgun: { handle: h(-0.0812, -0.0512), rest: { y: 0.035, rz: HALF } },
   wrench: { handle: h(-0.0638, 0), rest: { y: 0.0225, rz: HALF } },
   cutter: { handle: h(-0.0625, -0.0125), rest: { y: 0.025, rz: HALF } },
-  flashlight: { handle: h(0, 0.0225), rest: { y: 0.025, rx: 0, rz: HALF } },
+  flashlight: { handle: Object.assign(h(0, 0.0125), { torch: { r: 0.0152, slant: 0.5 } }), rest: { y: 0.025, rx: 0, rz: HALF } },
   tablet: { rest: { y: 0.006, rx: 0, rz: 0 } },
   tote: { rest: { y: 0.23, rx: 0, rz: 0 } },
   panel: { rest: { y: 0, rx: 0, rz: 0 } },

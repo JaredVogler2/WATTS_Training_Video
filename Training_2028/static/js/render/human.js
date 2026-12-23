@@ -11,6 +11,7 @@
  */
 import * as THREE from '../../vendor/three.min.js';
 import { hanging, skeleton, BODY } from '../core/poses.js';
+import { FIST, handPoses, hinged, mix, together, torchIn } from './hand.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4;
@@ -41,7 +42,7 @@ function turnPalm(along, normal, along2, normal2, w, via = null) {
 }
 
 /** Holding a tablet by its edge: half its width, how far below its middle, palm below glass, wrist to edge, how the hand turns in, finger bends. */
-const TABLET = { half: 0.097, near: -0.025, under: 0.026, web: 0.062, turn: 0.75, fingers: [0.02, 0.1, 0.1], thumb: [0.1, 0.35, 0.3], roll: 0, open: 0 };
+const TABLET = { half: 0.097, near: -0.025, under: 0.026, web: 0.062, turn: 0.75, top: 0.0147 };
 /** Pointing at a tablet: from the middle of the palm to the fingertip (across, along, out of the palm), how steeply the hand comes down, how far it turns in. */
 const POINT = { tip: [0.0308, 0.0737, 0.0477], tilt: 0.35, turn: 0.35, glass: 0.0065 };
 const LEG_EASE = 0.003, TALL = 0.018, TOES = 0.8; // metres short of a straight leg; how far the hips rise to stand tall on it; how much of a heel lift the toes give back
@@ -72,6 +73,7 @@ export function solveIK(a, target, l1, l2, poleDir, soft = 0.03) {
  * forearm and solving the elbow again.
  */
 export function solveGrip(arm, shoulder, target, pole, forward, aim, handle, side, aimWeight = 1, orientation = null) {
+  if (handle.torch && !orientation) return solveTorch(arm, shoulder, target, pole, forward, aim, handle, side, aimWeight);
   const smooth = smoothstep;
   const reach = target.clone().sub(shoulder);
   const carry = smooth(-reach.y, 0.4, 0.55) * (1 - smooth(reach.dot(forward), 0.055, 0.205));
@@ -116,6 +118,35 @@ export function solveGrip(arm, shoulder, target, pole, forward, aim, handle, sid
   }
   center.add(ik.end).sub(wrist); // a clamped reach moves prop and glove together
   return { ...ik, across, along, normal, center, origin: center.clone().sub(offset), rotation, axis, handle };
+}
+
+/**
+ * A torch lies slantwise across the palm, from the heel of the hand to the index finger, with the
+ * hand under it. The hand may turn round the barrel, and does so until the wrist is as straight as can be.
+ */
+function solveTorch(arm, shoulder, target, pole, forward, aim, handle, side, aimWeight) {
+  const axis = forward.clone().setY(-0.55).normalize();
+  if (aim) axis.lerp(aim, aimWeight).normalize();
+  const x = new V3().crossVectors(Y, axis).normalize(), y = new V3().crossVectors(axis, x), rotation = basisQ(x, y, axis);
+  const center = target.clone().addScaledVector(handle.clone().applyQuaternion(rotation), aimWeight);
+  const { c } = torchIn(arm, handle.torch), slant = handle.torch.slant, out = side === 'R' ? 1 : -1;
+  const along = new V3(), across = new V3(), normal = new V3(), wrist = new V3();
+  const top = y.clone().addScaledVector(x, 0.35 * out).normalize();
+  let ik;
+  for (let i = 0; i < 8; i++) {
+    along.copy(axis).multiplyScalar(Math.cos(slant)).addScaledVector(top, -Math.sin(slant));
+    across.copy(axis).multiplyScalar(Math.sin(slant)).addScaledVector(top, Math.cos(slant)).multiplyScalar(out);
+    normal.crossVectors(across, along);
+    wrist.copy(center).addScaledVector(along, -c.dot(arm.dir)).addScaledVector(across, -c.dot(arm.across)).addScaledVector(normal, -c.dot(arm.normal));
+    ik = solveIK(shoulder, wrist, arm.l1, arm.l2, pole);
+    if (i === 7) break;
+    // The forearm comes from below the barrel: put the thumb side opposite it.
+    const fore = ik.end.clone().sub(ik.mid).normalize();
+    fore.addScaledVector(axis, -fore.dot(axis));
+    top.addScaledVector(y, 0.3).addScaledVector(x, 0.1 * out).sub(fore).normalize(); // half of the last answer, or an arm folded short swings to and fro
+  }
+  center.add(ik.end).sub(wrist);
+  return { ...ik, across, along, normal, center, origin: center.clone().sub(handle.clone().applyQuaternion(rotation)), rotation, axis, handle };
 }
 
 /** Part of the way from one grip to another. What is in the hand turns with it. */
@@ -169,6 +200,7 @@ export class Human {
         middle,
       };
     });
+    for (const arm of this.arms) arm.poses = handPoses(arm, { web: TABLET.web, glass: TABLET.under + TABLET.top });
     this.legs = SIDES.map((side) => {
       const H = p(`upperleg01.${side}`), K = p(`lowerleg01.${side}`), A = p(`foot.${side}`);
       const u = K.clone().sub(H), f = A.clone().sub(K);
@@ -216,6 +248,7 @@ export class Human {
    * from its bar. change: per hand, { a, b, w } while it goes from one grip (a handle, or null for an empty hand) to another. */
   update(s, handles = {}, t = 0, tray = null, hold = null, bail = null, change = null) {
     this.tray = tray;
+    this.pinched = {}; // what thumb and index finger hold, per hand
     this.bail = bail;
     this.hold = hold || { L: handles.L ? 1 : 0, R: handles.R ? 1 : 0 };
     const k = skeleton(s);
@@ -419,6 +452,16 @@ export class Human {
       const palm = tip.addScaledVector(new V3().crossVectors(a, down), -POINT.tip[0]).addScaledVector(a, -POINT.tip[1]).addScaledVector(down, -POINT.tip[2]);
       center.lerp(palm, point.w);
     }
+    const small = s.pinch?.[side];
+    if (small?.turn > 0) {
+      // Thumb and index finger bring a small thing to its place: fingers up to a high one, down to a low one, never more askew than a wrist allows.
+      const { at } = arm.poses.pinch, angle = arm.poses.pinch.angle - (small.low ? 0.9 : 0.6), into = V(small.into).normalize(), c = Math.cos(angle), n = Math.sin(angle);
+      const a = Y.clone().multiplyScalar(small.low ? -1 : 1).addScaledVector(inward, small.low ? 0 : 0.12); a.addScaledVector(into, -a.dot(into)).normalize();
+      const a2 = into.clone().multiplyScalar(c).addScaledVector(a, n), n2 = into.clone().multiplyScalar(n).addScaledVector(a, -c);
+      turnPalm(along, normal, a2, n2, small.turn);
+      const tip = target.clone().addScaledVector(new V3().crossVectors(a2, n2), -at.dot(arm.across)).addScaledVector(a2, arm.palmLen * 0.84 - at.dot(arm.dir)).addScaledVector(n2, -at.dot(arm.normal));
+      center.lerp(tip, small.turn);
+    }
     let curlC = null;
     if (transition) {
       const { center: c, rotation, handle, weight } = transition;
@@ -430,6 +473,10 @@ export class Human {
     const wrist = center.addScaledVector(along, -arm.palmLen * 0.84).addScaledVector(normal, brace ? -0.02 * brace : 0);
     ik = solveIK(shoulder, wrist, arm.l1, arm.l2, pole);
     const across = new V3().crossVectors(along, normal);
+    if (small) {
+      const { at, angle } = arm.poses.pinch, k = angle - (small.low ? 0.9 : 0.6);
+      this.pinched[side] = { at: ik.end.clone().addScaledVector(across, at.dot(arm.across)).addScaledVector(along, at.dot(arm.dir)).addScaledVector(normal, at.dot(arm.normal)), into: along.clone().multiplyScalar(Math.cos(k)).addScaledVector(normal, Math.sin(k)) };
+    }
     return { ...ik, across, along, normal, center: ik.end.clone().addScaledVector(along, arm.palmLen * 0.84), free: true, curl: curlC };
   }
 
@@ -478,35 +525,26 @@ export class Human {
     const cradle = side === 'L' ? smoothstep(s.cradle || 0, 0, 1) : 0;
     const brace = s.brace?.[side] || 0;
     const typing = s.typing?.[side], keys = typing ? s.typing.w * (1 - (s.typing.full?.[side] || 0)) : 0, tray = this.trayWeight(s, side);
-    const point = s.point?.[side]?.w || 0;
+    const point = s.point?.[side]?.w || 0, small = s.pinch?.[side]?.w || 0, torch = this.hold.torch?.[side] || 0;
+    const w = smoothstep(g, 0.25, 1.1), snug = Math.max(hold, smoothstep(g, 0.3, 0.7)), { poses } = arm;
     for (const F of arm.fingers) {
-      const thumb = F.i === 1;
-      let bend;
-      const fist = thumb ? [0.42, 0.62, 0.5] : F.i === 2 ? [0.5, 0.95, 0.55] : [0.98 + 0.05 * (F.i - 3), 1.12, 0.62];
-      {
-        const relax = thumb ? [0.14, 0.2, 0.24] : [0.3 + 0.07 * (F.i - 2), 0.5 + 0.06 * (F.i - 2), 0.28];
-        const closed = thumb ? [0.3, 0.5, 0.5] : [0.9, 1.12, 0.62];
-        const w = smoothstep(g, 0.25, 1.1);
-        bend = relax.map((r, n) => lerp(r, closed[n], w));
-        if (tray) bend = bend.map((b, n) => lerp(b, (thumb ? TABLET.thumb : TABLET.fingers)[n], tray));
-        if (cradle) { const c = thumb ? [0.15, 0.35, 0.3] : [0.5, 0.5, 0.3]; bend = bend.map((b, n) => lerp(b, c[n], cradle)); }
-        if (brace) { const c = thumb ? [-0.12, 0, 0] : [-0.02, 0.05, 0.04]; bend = bend.map((b, n) => lerp(b, c[n], brace)); }
-        if (point) bend = bend.map((b, n) => lerp(b, (thumb ? [0.3, 0.4, 0.35] : F.i === 2 ? [0.34, 0.24, 0.14] : [0.72 + 0.08 * (F.i - 3), 0.95, 0.5])[n], point));
-        if (keys) bend = bend.map((b, n) => lerp(b, (thumb ? [0.12, 0.16, 0.2] : [0.3 + typing[F.i - 2] * 0.12, 0.6, 0.42])[n], keys));
-        // Nobody's hand is a mitten: tiny independent drift.
-        if (!thumb) bend[0] += 0.025 * Math.sin(t * 0.61 + F.i * 1.9 + (side === 'L' ? 0 : 2.4));
-        bend = bend.map((b, n) => lerp(b, fist[n], hold));
-      }
-      // Rest already holds a slight curl.
+      const thumb = F.i === 1, k = F.i - 2, fan = (3.5 - F.i) * -lerp(0.045, 0.06, snug), like = (bend) => hinged(arm, F, bend);
+      const ease = poses.relaxed[F.i];
+      let L = mix(ease, thumb ? poses.thumb : together(arm, F, [0.8, 1.02, 0.55], 0.8), w);
+      if (tray) L = mix(L, poses.plate[F.i], tray);
+      if (cradle) L = mix(L, thumb ? like([0.15, 0.35, 0.3]) : together(arm, F, [0.4, 0.38, 0.22], 0.6), cradle);
+      if (brace) L = mix(L, thumb ? like([-0.12, 0, 0]) : together(arm, F, [-0.12, -0.07, -0.04], 0.35), brace);
+      if (point) L = mix(L, thumb ? ease : together(arm, F, k ? [0.62 + 0.08 * (k - 1), 0.83, 0.42] : [0.24, 0.12, 0.06], k ? 0.9 : 0.35), point);
+      if (small) L = mix(L, poses.pinch.poses[F.i], small);
+      if (keys) L = mix(L, thumb ? ease : together(arm, F, [0.2 + typing[k] * 0.12, 0.46, 0.34], 0.8), keys);
+      const fist = thumb ? poses.thumb : hinged(arm, F, FIST(F.i), fan);
+      if (hold) L = mix(L, torch ? mix(fist, poses.torch(this.hold.torch.grip)[F.i], torch / hold) : fist, hold);
       const q = qHand.clone();
+      // Nobody's hand is a mitten: tiny independent drift.
+      if (!thumb) q.multiply(new Q4().setFromAxisAngle(F.axes[0], 0.025 * (1 - hold) * Math.sin(t * 0.61 + F.i * 1.9 + (side === 'L' ? 0 : 2.4))));
       let pos = F.pts[0].clone().sub(arm.W).applyQuaternion(qHand).add(wrist);
-      const spread = thumb ? 0 : (3.5 - F.i) * -lerp(0.045 * (1 - brace), 0.06, Math.max(hold, smoothstep(g, 0.3, 0.7)));
       for (let n = 0; n < 3; n++) {
-        const amount = thumb ? bend[n] : bend[n] - [0.1, 0.12, 0.08][n];
-        q.multiply(new Q4().setFromAxisAngle(F.axes[n], thumb ? amount * 0.9 : amount));
-        if (n === 0 && spread) q.multiply(new Q4().setFromAxisAngle(arm.normal, spread * (side === 'L' ? 1 : -1)));
-        if (n === 0 && thumb && tray) q.multiply(new Q4().setFromAxisAngle(F.dir, (side === 'L' ? -1 : 1) * TABLET.roll * tray)).multiply(new Q4().setFromAxisAngle(arm.normal, (side === 'L' ? -1 : 1) * TABLET.open * tray));
-        if (n === 0 && thumb && hold) q.multiply(new Q4().setFromAxisAngle(F.dir, (side === 'L' ? -1 : 1) * 0.35 * hold));
+        q.multiply(L[n]);
         const i = F.j[n];
         this.pos[i].copy(pos); this.rot[i].copy(q); this.scale[i] = 1;
         pos = F.pts[n + 1].clone().sub(F.pts[n]).applyQuaternion(q).add(pos);

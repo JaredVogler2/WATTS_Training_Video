@@ -1,5 +1,5 @@
 # People in the background: who, outfit, loop | swing, first and last frame of the crew take, start offset,
-# x z in the take, yaw, x y z in the hall. Copy to <work>/film/crew.txt.
+# x z in the take, yaw, x y z in the hall. Copy to <work>/film/. Levels 2 and 3 have files of their own.
 # walkers: west end, behind the kit carts, and two along the aisle
 red    0 loop    48 1560  300  -36 13.6   -1.5708   -30.05 0 -32
 red    1 loop    48 1560 1250  -36 13.6    0        -44 0 -11.1

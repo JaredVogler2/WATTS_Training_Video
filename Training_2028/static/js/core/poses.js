@@ -695,13 +695,16 @@ const POSES = {
     const moved = smooth((tau - 0.55) / (settle - 0.55));
     const holdL = panelPoint(fr, lerpN(-PANEL_EDGE, -0.4, moved), lerpN(0.04, 0.13, moved), 0.018);
     const heldR = panelPoint(fr, lerpN(PANEL_EDGE, -0.31, moved), lerpN(0.04, -0.1, moved), 0.018);
-    // Lift the hand clear of the surface while it moves over to the frame, then up it, away from the next screw.
+    // Lift the hand clear of the surface while it moves over to the edge, then onto the corner whose screws are in, away from the next one.
     const higher = smooth((tau - leftEdgeTime(seg, ctx.tl, 1)) / 0.9);
-    const holdR = lerp(heldR, panelPoint(fr, lerpN(-0.53, -0.6, higher), lerpN(-0.05, 0.27, higher), 0.012 + 0.05 * Math.sin(Math.PI * aside) + 0.03 * Math.sin(Math.PI * higher)), aside);
+    const holdR = lerp(heldR, panelPoint(fr, lerpN(-0.5, -0.385, higher), lerpN(-0.05, 0.16, higher), 0.012 + 0.05 * Math.sin(Math.PI * aside) + 0.08 * Math.sin(Math.PI * higher)), aside);
     const released = smooth(retreat);
     reachBody(s, lerp(holdL, holdR, 0.5), { maxLean: 0.26 });
     s.lean = lerpN(s.lean, 0.04, released);
     s.twist *= 1 - released;
+    // Lean in to keep the palm on the panel from beside it.
+    const over = higher * (1 - released);
+    s.twist += 0.2 * over; s.side = 0.05 * over; s.lean += 0.1 * over;
     relaxHands(s);
     const letGo = Math.max(released, aside);
     s.hands.L = lerp(holdL, s.hands.L, letGo);
@@ -779,6 +782,12 @@ function workPose(seg, tau, kind, ctx) {
   s.grip.L = keyLerpN(keys.gripL, tau);
   s.cradle = kind === 'fasten' ? keyLerpN(keys.cradle, tau) : kind === 'remove' ? 0 : s.grip.L;
   if (kind === 'seal') Object.assign(s, { cradleZ: 0.055, cradleY: 0.016 }); // a slimmer barrel, set higher over the handle
+  // A fastener travels between thumb and finger; the wrist turns to it when it is nearly there.
+  const small = kind === 'fasten' && keys.pinch.find((k) => tau > k.t0 && tau < k.t0 + k.d * 0.42);
+  if (small) {
+    const u = (tau - small.t0) / small.d;
+    s.pinch = { L: { w: smooth(u / 0.11) * (1 - smooth((u - 0.28) / 0.1)), turn: smooth((u - 0.13) / 0.08) * (1 - smooth((u - 0.28) / 0.14)), low: small.low, into: keyLerp(keys.aim, tau) } };
+  }
   const rest = keyLerpN(keys.brace, tau);
   if (rest > 0) {
     // The free hand lies flat beside the work, fingers up and a little toward it.
@@ -849,8 +858,8 @@ function workKeys(seg, kind, link) {
   const aim = [];
   const gripL = [];
   const vib = [];
-  const brace = [{ t: 0, v: 0 }], braceN = [], cradle = [{ t: 0, v: 0 }];
-  const pouch = (sideSign, off = v3()) => v3(node.x + off.x + r.x * 0.2 * sideSign, groundHeight(node.x, node.z) + 0.98, node.z + off.z + r.z * 0.2 * sideSign - 0.04);
+  const brace = [{ t: 0, v: 0 }], braceN = [], pinch = [], cradle = [{ t: 0, v: 0 }];
+  const pouch = (sideSign, off = v3()) => v3(node.x + off.x + r.x * 0.2 * sideSign, groundHeight(node.x, node.z) + 0.98, node.z + off.z + r.z * 0.2 * sideSign + (sideSign < 0 ? 0.07 : -0.04)); // fasteners from the pouch at the back of the left hip
   const restR = v3(node.x + r.x * 0.18, groundHeight(node.x, node.z) + 1.0, node.z + r.z * 0.18 - 0.12);
   const restL = v3(node.x - r.x * 0.18, groundHeight(node.x, node.z) + 1.0, node.z - r.z * 0.18 - 0.12);
   const rootFor = (i) => stanceFor(seg, i);
@@ -917,14 +926,16 @@ function workKeys(seg, kind, link) {
     } else if (kind === 'fasten') {
       // Left hand takes a pin from the pouch and pushes it in; right hand runs the collar down.
       handL.push({ t: it.t0 + d * 0.2, p: pouch(-1, ro) });
-      handL.push({ t: it.t0 + d * 0.36, p: off(0.035) });
-      handL.push({ t: it.t0 + d * 0.42, p: off(0.02) });
       handR.push({ t: it.t0 + d * 0.42, p: add(off(tool + 0.08), v3(0.05, -0.04, 0)) });
       const panel = WORKPIECES[wp].kind === 'panel';
+      // Between thumb and index finger: up to the hole, in, and away to the side as the tool comes.
+      for (const [at, out] of panel ? [[0.35, 0.034], [0.4, 0.0165], [0.445, 0.0165]] : [[0.35, 0.036], [0.4, 0.0235], [0.445, 0.0125]]) handL.push({ t: it.t0 + d * at, p: off(out) });
+      handL.push({ t: it.t0 + d * 0.485, p: add(off(0.06), v3(-0.09, -0.035, 0)) });
+      pinch.push({ t0: it.t0 + d * 0.17, d, low: holePoint(wp, it.i, 0).y < groundHeight(node.x, node.z) + 1.26 });
       if (panel) {
         // Then it steadies the nose of the driver.
         for (const at of [0.55, 0.9]) handL.push({ t: it.t0 + d * at, p: add(off(tool + 0.02), v3(-0.12, -0.1, 0)) });
-        cradle.push({ t: it.t0 + d * 0.44, v: 0 }, { t: it.t0 + d * 0.58, v: 1 }, { t: it.t0 + d * 0.85, v: 1 }, { t: it.t0 + d * 0.99, v: 0 });
+        cradle.push({ t: it.t0 + d * 0.47, v: 0 }, { t: it.t0 + d * 0.64, v: 1 }, { t: it.t0 + d * 0.85, v: 1 }, { t: it.t0 + d * 0.99, v: 0 });
       } else rest(it, 0.57, 0.92);
       // Keep the socket on the moving collar for the whole drive interval.
       for (let q = 0; q <= 6; q++) {
@@ -972,7 +983,7 @@ function workKeys(seg, kind, link) {
   look.push({ t: end, p: look[look.length - 1].p });
   aim.push({ t: end, p: aim[aim.length - 1].p });
   const byT = (a, b) => a.t - b.t;
-  return { ready: [P.swap ? P.swap[1] - 0.2 : 0, opening.t0 + (opening.t1 - opening.t0) * 0.17], done: [returnAt, settled], handR: handR.sort(byT), handL: handL.sort(byT), look: look.sort(byT), root: root.sort(byT), aim: aim.sort(byT), gripL: gripL.sort(byT), brace: brace.sort(byT), braceN: braceN.length ? braceN : [{ t: 0, p: v3(0, 0, 1) }], cradle: cradle.sort(byT), vib };
+  return { ready: [P.swap ? P.swap[1] - 0.2 : 0, opening.t0 + (opening.t1 - opening.t0) * 0.17], done: [returnAt, settled], handR: handR.sort(byT), handL: handL.sort(byT), look: look.sort(byT), root: root.sort(byT), aim: aim.sort(byT), gripL: gripL.sort(byT), brace: brace.sort(byT), braceN: braceN.length ? braceN : [{ t: 0, p: v3(0, 0, 1) }], cradle: cradle.sort(byT), pinch, vib };
 }
 
 /**
@@ -1088,10 +1099,23 @@ function cribPose(seg, tau, keys) {
   s.crouch = Math.max(s.crouch, clamp(s.y + 1.04 - target.y, 0, 0.43) * engaged[side]);
   relaxHands(s);
   for (const hand of ['L', 'R']) {
-    s.hands[hand] = lerp(s.hands[hand], hands[hand], engaged[hand]);
+    s.hands[hand] = clearShelf(lerp(clearShelf(s.hands[hand], 1), hands[hand], engaged[hand]), 0);
     s.grip[hand] = engaged[hand] * 0.7;
   }
   return s;
+}
+
+/**
+ * Keep a hand off the pull-out shelf under the tote: an idle one hangs in
+ * front of its edge, one that reaches passes over the top.
+ */
+function clearShelf(p, idle) {
+  const beside = 1 - smooth((Math.abs(p.z - FIX.cribTote.z) - 0.3) / 0.14);
+  if (!beside) return p;
+  const edge = FIX.cribTote.x + 0.275;
+  if (idle) return { ...p, x: lerpN(p.x, Math.max(p.x, edge + 0.1), beside) };
+  const over = smooth((edge + 0.12 - p.x) / 0.1) * beside;
+  return { ...p, y: lerpN(p.y, Math.max(p.y, FIX.cribTote.y + 0.075), over) };
 }
 
 function liftCribTote(s, tau, attachedAt) {
@@ -1121,7 +1145,11 @@ function inspectKeys(seg) {
   for (const it of P.items) {
     const d = it.t1 - it.t0;
     const hp = holePoint(P.wp, it.i, 0);
-    const light = add(madd(hp, hp.n, 0.24), v3(0.12, 0.05, 0));
+    // From below and one side, so a raised head throws a shadow. For a high one the hand stays under
+    // shoulder height, clear of the face, and goes nearer the skin.
+    const light = add(madd(hp, hp.n, 0.25), v3(0.2, -0.1, 0)), most = groundHeight(node.x, node.z) + 1.3;
+    const over = clamp((light.y - most) / 0.3, 0, 1);
+    Object.assign(light, { y: Math.min(light.y, most), z: light.z - 0.12 * over });
     handR.push({ t: it.t0 + d * 0.3, p: light });
     handR.push({ t: it.t0 + d * 0.85, p: add(light, v3(0.01, -0.01, 0)) });
     look.push({ t: it.t0 + d * 0.25, p: hp });

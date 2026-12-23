@@ -379,7 +379,7 @@ def glasses():
     V, T, W = join(*ms); add('frame', 'plastic', V, T, W)
 
 def pouch():
-    P, _ = level_ring('trousers', 'F_waist', 0.05, 200); c = P.mean(0); az = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]); i = np.argmin(np.abs(az - 1.85)); o = unit((P[i] - c) * [1, 0, 1]); y = np.array([0, 1.0, 0]); x = np.cross(y, o); q = P[i] + o * 0.030 - y * 0.055; ms = []
+    P, _ = level_ring('trousers', 'F_waist', 0.05, 200); c = P.mean(0); az = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]); i = np.argmin(np.abs(az - 2.5)); o = unit((P[i] - c) * [1, 0, 1]); y = np.array([0, 1.0, 0]); x = np.cross(y, o); q = P[i] + o * 0.030 - y * 0.055; ms = []
     v, t = rbox(q, x, y, o, 0.052, 0.075, 0.024, 0.012); 
     taper = 1 - 0.12 * smoothstep(-(v[:, 1] - q[1]), -0.02, 0.075); v = q + ((v - q) @ x)[:, None] * x * taper[:, None] + ((v - q) @ y)[:, None] * y + ((v - q) @ o)[:, None] * o * taper[:, None]; ms.append((v, t)); v, t = rbox(q + o * 0.014 + y * 0.048, x, y, o, 0.054, 0.034, 0.0135, 0.006); ms.append((v, t))
     V = np.concatenate([m[0] for m in ms]); T = np.concatenate([ms[0][1], ms[1][1] + len(ms[0][0])]); w = rigid(V, ('root', 0.72), ('upperleg01.L', 0.28)); add('pouch', 'leather', V, T, w); a = np.linspace(0, 2 * np.pi, 16, endpoint=False); p = q + o * 0.0275 + y * 0.028; R = np.stack([[p + o * h + r * (np.cos(k) * x + np.sin(k) * y) for k in a] for h, r in ((0, 0.0065), (0.002, 0.006), (0.0028, 0.004), (0.003, 0.0001))]); v, t, _ = loft(R); add('snap', 'steel', v, outward(v, t, p - o * 0.02), rigid(v, ('root', 0.72), ('upperleg01.L', 0.28)))

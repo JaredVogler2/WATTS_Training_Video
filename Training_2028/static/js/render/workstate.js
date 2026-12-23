@@ -77,7 +77,8 @@ export class WorkState {
       this.cuts = this.holes.flatMap((h) => [h.s.drill, h.s.ream].filter(Boolean).map((iv) => ({ iv, h })));
       // The air line belongs to the stand: plugged in just before the first hole, unplugged after the last.
       this.connected = segs.filter((g) => g.pose === 'drill' || (g.pose === 'rework' && g.params.tool === 'drill'))
-        .map((g) => [Math.min(...this.cuts.map((c) => c.iv[0]).filter((x) => x >= g.t0 && x < g.t1)) - PLUG, g.t1]);
+        // For rework the drill is picked up again with its hose still on.
+        .map((g) => [g.pose === 'rework' ? g.t0 : Math.min(...this.cuts.map((c) => c.iv[0]).filter((x) => x >= g.t0 && x < g.t1)) - PLUG, g.t1]);
     }
     this.kiosk = add('kiosk_screen');
     this.desk = add('qa_screen');
@@ -142,6 +143,12 @@ export class WorkState {
     }
     const removed = s.remove && t >= s.remove[1];
     const pull = s.remove && t >= s.remove[0] && !removed ? smoothstep(prog(s.remove, t), 0.55, 1) : 0;
+    // On its way from the pouch the fastener is between thumb and finger.
+    for (const [pin, turn, slot, end] of this.panel ? [[s.pin, s.collar, at.screw, 0.0035]] : [[s.pin, s.collar, at.pin, 0.0115], [s.pin2, s.collar2, at.pin, 0.0115]]) {
+      if (pin == null || !turn || t >= pin || t < pin - 1.7 * (turn[0] - pin)) continue;
+      const held = this.stage.humans[this.tl.primary]?.pinched?.L;
+      if (held) this.put(slot, held.at.clone().addScaledVector(held.into, end), new THREE.Quaternion().setFromUnitVectors(Z, held.into.clone().negate()));
+    }
     const first = s.pin != null && t >= s.pin && !removed, second = s.pin2 != null && t >= s.pin2;
     const on = first || second;
     if (on) {
