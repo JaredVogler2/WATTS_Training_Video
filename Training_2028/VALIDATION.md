@@ -11,11 +11,11 @@ still records the student's study. An invalid run must be discarded on that
 device.
 
 The movies are ray traced offline and stored at 1600 × 900 and 24 frames per
-second. Of the 70 shots in Levels 1 and 3, four were traced at the full size.
-The other 66 were traced smaller, at 1120 × 630 to 1440 × 810 and mostly at
-1280 × 720, and then scaled up. At 24 frames per second, frame times are about
-42 ms apart. The answer key keeps its original precision. Timelines, element
-times and answers are unchanged.
+second. Of the 96 shots, 25 were traced at the full size: 21 in Level 2 and
+four in Level 3. The other 71 were traced smaller, at 1120 × 630 to 1440 × 810
+and mostly at 1280 × 720, and then scaled up. At 24 frames per second, frame
+times are about 42 ms apart. The answer key keeps its original precision.
+Timelines, element times and answers are unchanged.
 
 ## Startup test
 
@@ -28,7 +28,7 @@ exceeds 0.05 s and includes the full six-second classroom countdown.
 | Scenario | First frame | Motion | Study duration | Elements | Film size |
 |---|---:|---:|---:|---:|---:|
 | Solo Mechanic | 1.972 s | 8.056 s | 409 s | 25 | 88.7 MB |
-| Partial Assist | 1.890 s | 7.955 s | 241 s | 19 | 88.6 MB |
+| Partial Assist | 1.959 s | 8.021 s | 241 s | 19 | 88.7 MB |
 | Rework & Repair | 1.913 s | 7.982 s | 283 s | 23 | 88.7 MB |
 
 Chromium 159.0.8154.112 returned HTTP 206 for each movie. Each row represents
@@ -56,8 +56,9 @@ Known limits of the picture:
 
 - The interactive views have simpler lighting than the movies: baked light for
   the hall, a few live shadows and no ray traced reflections.
-- Level 2 was rendered before the last fixes to the background. Its wire mesh
-  shimmers faintly, and tiny white specks show near the aircraft door.
+- The last fixes to the background (steadier wire mesh, no white specks near the
+  aircraft door) are in Levels 1 and 3 and in the five Level 2 shots where the
+  faults were seen. The other 21 Level 2 shots come from the earlier pass.
 - Fast movements and falling drill chips look slightly grainy, and small chrome
   parts such as the ratchet glint unevenly.
 - Fine print on far signs and screens is softened by the movie's depth of field.
