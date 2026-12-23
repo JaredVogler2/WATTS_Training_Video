@@ -95,7 +95,7 @@ if 'set' in WHAT:
 def simp(v, t, target, err=.004, extra=None):
     import meshoptimizer as mo
     d = np.zeros(t.size, 'u4'); n = mo.simplify(d, t.astype('u4').ravel(), v.astype('f4'), target_index_count=int(target) * 3, target_error=err); return d[:n].reshape(-1, 3).astype('i8')
-KEEP = dict(boots=.2, soles=.4, laces=.5, eyelets=.25, lens=.3, frame=.6, eyes=.4, gloves=.16, collar=.5, neckband=.6, belt=.4, buckle=.6, buttons=.5, skin=.72, pouch=.7, bill=.6)
+KEEP = dict(boots=.2, soles=.4, laces=.5, eyelets=.25, lens=.3, frame=.6, eyes=.4, gloves=.16, collar=.5, neckband=.6, belt=.4, buckle=.6, buttons=.5, skin=.72, pouch=.45, bill=.6)
 def rings(t, rep, n):
     """Neighbours of every vertex in turning order (at most 8), so a normal can be taken from their positions."""
     r = rep[t]; nx = {}; [nx.setdefault(a, {}).__setitem__(b, c) for q in r.tolist() for a, b, c in ((q[0], q[1], q[2]), (q[1], q[2], q[0]), (q[2], q[0], q[1]))]; out = np.zeros((n, 8), 'i8')

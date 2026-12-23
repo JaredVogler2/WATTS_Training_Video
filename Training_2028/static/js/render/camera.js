@@ -107,8 +107,9 @@ export class Director {
         if (this.onUserTakeover) this.onUserTakeover();
       }
     };
-    dom.addEventListener('pointerdown', (e) => { if (e.button === 0 || e.button === 2 || e.pointerType === 'touch') takeover(); });
-    dom.addEventListener('wheel', takeover, { passive: true });
+    // Capture, so that the controls are already on when the same press or scroll reaches them.
+    dom.addEventListener('pointerdown', (e) => { if (e.button === 0 || e.button === 2 || e.pointerType === 'touch') takeover(); }, { capture: true });
+    dom.addEventListener('wheel', takeover, { passive: true, capture: true });
   }
 
   setMode(mode, followId = null) {

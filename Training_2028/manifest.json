@@ -67,7 +67,7 @@
       "checksum": "ceaf774bce53d0080629fdf6131aca1e"
     },
     "static/assets/live/red.pack": {
-      "checksum": "7757d28b86743e7eee14c81f20b12ac4"
+      "checksum": "85173f17a69f9263145ebeb875a30f97"
     },
     "static/assets/live/rigs.json": {
       "checksum": "2f4844d52bd98a726dcbd4b202da9dd6"
@@ -424,7 +424,7 @@
       "checksum": "e6ef0021edbcbbe53e06c7aacb4cd35f"
     },
     "static/js/render/camera.js": {
-      "checksum": "987e9c61d5e5e0ff6030224539bab154"
+      "checksum": "daadb203bea82c7e05844f056c4610ba"
     },
     "static/js/render/crew.js": {
       "checksum": "aae82f778f1d317046a4a7e50e936ecc"

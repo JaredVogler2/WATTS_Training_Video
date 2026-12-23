@@ -68,10 +68,13 @@ test('review mode labels the current element and jumps from the list', async ({ 
   await expect(page.locator('.cure-card')).toBeVisible();
   // Free camera takes over on drag; Auto hands control back.
   const box = await page.locator('.stage').boundingBox();
+  const eye = () => page.evaluate(() => window.__player.renderer.camera.position.toArray());
+  const before = await eye();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30);
   await page.mouse.up();
+  await expect.poll(async () => Math.hypot(...(await eye()).map((x, i) => x - before[i]))).toBeGreaterThan(0.1); // the first drag already turns the view
   await expect(page.locator('.cam-note')).toBeVisible();
   await page.locator('.cam-note button').click();
   await expect(page.locator('.cam-note')).toBeHidden();
