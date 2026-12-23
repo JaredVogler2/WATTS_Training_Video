@@ -24,7 +24,7 @@ def render(work, levels, o):
             if not os.path.exists(f'{work}/plates/{plate}.bin'): print('SKIP', level, i, plate, 'no plate', flush=True); continue
             t = time.time(); part = out + '.part.mkv'
             film = subprocess.Popen([f'{work}/film/film', work, level, f'cams={work}/film/{level}.cams', f'f0={a}', f'f1={b}', 'pipe=1', f'w={w}', f'h={h}', f"spp={o.get('spp', 8)}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            enc = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', str(FPS), '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '7', '-pix_fmt', 'yuv444p',
+            enc = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', str(FPS), '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '7', '-pix_fmt', 'yuv444p10le',
                 '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', part], stdin=film.stdout)
             film.stdout.close(); n = frames(part)
             if film.wait() or enc.returncode or n != b - a: print('FAILED', level, i, plate, f'{n} of {b - a} frames', flush=True); continue
