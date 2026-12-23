@@ -170,7 +170,8 @@ def aircraft():
             t = th_at(x, y) * s; n = skin_n(x, t); c = hull(x, t); fx = unit(hull(x + .01, t) - hull(x - .01, t)); up = np.cross(n, fx); up = up if up[1] > 0 else -up
             lay = lambda q, o: np.array([hull(x + a, th_at(x + a, y + b * .995) * s) + n * o for a, b in q]); m = len(A)
             K.grid('window_rim', np.stack([np.vstack([lay(A, .0004), lay(A[:1], .0004)]), np.vstack([lay(Bq, .0065), lay(Bq[:1], .0065)]), np.vstack([lay(Cq, .0060), lay(Cq[:1], .0060)])])); K.grid('gasket', np.stack([np.vstack([lay(q_, o_), lay(q_[:1], o_)]) for q_, o_ in ((Cq, .0060), ((Cq + D) / 2, .0064), (D, .0014))]))
-            rings = [np.vstack([q_, q_[:1]]) for q_ in (lay(D * k_ + 1e-6, .0010 + .0004 * (1 - k_ ** 4)) for k_ in (0.0, .3, .6, .85, .96, 1.0))]; K.grid('film_amber', np.stack(rings), np.stack([np.vstack([D * k_, D[:1] * k_]) + rng.random(2) * 0 + [x * 3.1 % 1, s * .3] for k_ in (0.0, .3, .6, .85, .96, 1.0)]), tint=.72 + .42 * rng.random())
+            rng.random(12)   # drawn and dropped: keeps every crate and tint after this where it was
+            hw, hh, rc = .139, .229, .127; vs = np.sin(np.linspace(-np.pi / 2, np.pi / 2, 21)) * hh; half = lambda v: hw - rc + np.sqrt(max(0, rc ** 2 - max(0, abs(v) - (hh - rc)) ** 2)); film = [[(u * half(v), v) for u in np.linspace(-1, 1, 13)] for v in vs]; K.grid('film_amber', np.stack([lay(r_, .0012) for r_ in film]), np.array(film) + [x * 3.1 % 1, s * .3], tint=.72 + .42 * rng.random(), flip=s < 0)
     # Doors: outline, handle well and placards come from a texture on a raised plug.
     for x in DOORS:
         for s in (1, -1):
@@ -233,20 +234,30 @@ def barrel(x0, L, z, deg=0):
     K.pop()
 
 # ═══════════════════════════════════════════════ stands, docks, cradles
+def clear_skin(p, q, h, gap=.11):
+    """Move the end p of a rail toward q until nothing between deck and top rail comes nearer the fuselage than gap."""
+    if not X0 + 1 < p[0] < X1 - 1 or abs(p[2]) >= abs(q[2]) - .2: return p
+    yc, r, w = section(p[0]); u = (np.linspace(p[1], p[1] + h + .03, 30) - yc) / (r + gap); z = ((w + gap) * np.sqrt(np.maximum(0, 1 - u * u))).max(); return np.array([p[0], p[1], np.sign(p[2]) * min(max(abs(p[2]), z), abs(q[2]) - .15)])
 def rail(mat, P, h=1.07, mid=.55, toe=True, post=1.45, r=.0215):
     """Guard rail along a polyline of deck-edge points: bent top rail, mid rail, posts, toe board."""
-    P = [np.asarray(p, float) for p in P]; up = np.array([0, 1.0, 0]); K.pipe(mat, [P[0]] + [p + up * h for p in P] + [P[-1]], r, 14, bend=.075); corner = False
+    P = [np.asarray(p, float) for p in P]; P[0], P[-1] = clear_skin(P[0], P[1], h), clear_skin(P[-1], P[-2], h); up = np.array([0, 1.0, 0]); K.pipe(mat, [P[0]] + [p + up * h for p in P] + [P[-1]], r, 14, bend=.075); corner = False
     for a, b in zip(P[:-1], P[1:]):
         L = np.linalg.norm(b - a); n = max(1, int(round(L / post))); d = (b - a) / L; K.pipe(mat, [a + up * mid, b + up * mid], r * .85, 10)
         for i in range(n + 1):
             p = a + d * L * i / n
-            if i == 0 and corner: K.pipe(mat, [p, p + up * (h - .075)], r * .95, 12); K.lathe(mat, [(.0005, .012), (r * .7, .009), (r * .95, 0), (r * .95, -.01)], p + up * (h - .075), seg=12)      # corner post, under the bent rail
+            if i == 0 and corner: q = p + (d - was) * .031 * .707; K.pipe(mat, [q, q + up * (h - .01)], r * .95, 12); K.lathe(mat, [(r * .95, -.03), (r * 1.12, -.026), (r * 1.2, -.012), (r * 1.05, .002)], q + up * h, seg=14)      # corner post, welded under the middle of the bend
             if 0 < i < n: K.pipe(mat, [p, p + up * (h - .01)], r * .95, 12)
             K.lathe('galv', [(r * 1.02, -.018), (r * 1.5, -.018), (r * 1.5, .018), (r * 1.02, .018)], p + up * mid, d, 14) if 0 < i < n else None
             if i == n and b is not P[-1]: continue
             K.box('galv', p + up * .006, (.09, .012, .075), .002); [K.bolt('steel', p + up * .012 + np.array(o), (0, 1, 0), .0065, .006) for o in ((.032, 0, .02), (-.032, 0, -.02))]
         if toe: s = np.array([-d[2], 0, d[0]]); K.box(mat, (a + b) / 2 + up * .06, (L - .05, .1, .006), .001, basis(d, up, np.cross(d, up)))
-        corner = True
+        corner = True; was = d
+def floor_box(x, z, w=.36):
+    """Where lines meet the services under the floor: a low cast box with a chequer lid and couplings on one side."""
+    K.box('steel_dark', (x, .045, z), (w, .09, .2), .008); K.box('galv', (x, .0925, z), (w - .03, .006, .17), .002); [K.bolt('steel', (x + a * (w / 2 - .035), .095, z + b * .065), (0, 1, 0), .006, .005) for a in (-1, 1) for b in (-1, 1)]; K.box('line_yellow', (x, .0962, z), (w - .1, .0008, .03), 0)
+def coupling(p, d, m='steel', r=.0105):
+    """Quick coupling: knurled sleeve between two collars."""
+    K.lathe(m, [(r * .6, -.034), (r * .86, -.032), (r * .86, -.012), (r * 1.12, -.01), (r * 1.12, .012), (r * .95, .014), (r * .95, .024), (r * .6, .03)], p, unit(np.asarray(d, float)), 16)
 def deck(x0, x1, z0, z1, h, edge='orange', bays=5):
     w = (x1 - x0) / bays
     for i in range(bays): K.box('grating', (x0 + (i + .5) * w, h - .016, (z0 + z1) / 2), (w - .006, .032, z1 - z0 - .05), .002)
@@ -274,7 +285,10 @@ def stand():
     K.box('floor_mat', (-14.6, PH + .006, 3.18), (2.6, .012, .82), .005)
     # Service panel on the end post: air, power, light; cables tied down the leg.
     x = P1 - .1; K.box('gray', (x + .07, PH + .62, PZ1 - .3), (.09, .36, .26), .006); K.box('plastic_red', (x + .12, PH + .7, PZ1 - .3), (.02, .04, .04), .008); [K.lathe('plastic_black', [(.0005, .028), (.026, .028), (.028, 0)], (x + .115, PH + .56, PZ1 - .37 + i * .07), (1, 0, 0), 12) for i in range(3)]
-    K.pipe('cable_yellow', [(x + .08, PH + .44, PZ1 - .32), (x + .1, PH - .05, PZ1 - .12), (x + .09, .3, PZ1 - .02), (x + .4, .02, PZ1 + .5), (x + 1.4, .012, 6.4), (-9.6, .012, 9.2), (-9.5, .012, 10.75)], .009, 8, bend=.5); K.pipe('cable_blue', [(x + .08, PH + .44, PZ1 - .26), (x + .12, PH - .1, PZ1 - .08), (x + .13, .3, PZ1), (x + .55, .016, PZ1 + .6), (x + 1.7, .014, 6.6), (-9.2, .014, 9.1), (-9.3, .014, 10.75)], .011, 8, bend=.5)
+    K.pipe('cable_yellow', [(x + .08, PH + .44, PZ1 - .32), (x + .1, PH - .05, PZ1 - .12), (x + .09, .3, PZ1 - .02), (x + .4, .02, PZ1 + .5), (x + 1.4, .012, 6.4), (-9.6, .012, 9.2), (-9.47, .012, 10.45), (-9.47, .055, 10.79)], .009, 8, bend=.5); K.pipe('cable_blue', [(x + .08, PH + .44, PZ1 - .26), (x + .12, PH - .1, PZ1 - .08), (x + .13, .3, PZ1), (x + .55, .016, PZ1 + .6), (x + 1.7, .014, 6.6), (-9.2, .014, 9.1), (-9.33, .014, 10.45), (-9.33, .055, 10.79)], .011, 8, bend=.5)
+    floor_box(-9.4, 10.88); [coupling((q, .055, 10.765), (0, 0, 1), 'steel', .015) for q in (-9.47, -9.33)]
+    # Air for the drill: from the service panel down the post and along the deck to the coupling where the drill's own hose begins.
+    K.pipe('air_hose', [(x + .06, PH + .45, PZ1 - .39), (x + .05, PH + .3, PZ1 - .41), (x - .04, PH + .1, PZ1 - .5), (x - .12, PH + .0085, PZ1 - .72), (-12.42, PH + .0085, 2.72), (-12.9, PH + .0085, 2.36), (-13.38, PH + .0095, 2.2)], .007, 10, bend=.28); coupling((x + .06, PH + .43, PZ1 - .39), (0, 1, 0), 'steel', .013); coupling((-13.395, PH + .0115, 2.2), (1, 0, -.06), 'steel', .0115)
 def dock(x0, x1, z0, z1, levels, c='steel_blue', r='yellow', inner=1, stair=None, bays=None):
     """Multi-level access dock. inner: which z side faces the skin (no rail there)."""
     bays = bays or max(2, int(round((x1 - x0) / 2.2))); xs = np.linspace(x0 + .08, x1 - .08, max(2, int(round((x1 - x0) / 2.6)) + 1)); top = levels[-1]
@@ -323,7 +337,7 @@ def kiosk():
     K.pipe('rubber', [(-22.252, 1.172, 8.96), (-22.268, 1.158, 8.96), (-22.3, 1.1825, 8.962), (-22.4, 1.1825, 8.962), (x - .062, 1.1825, 9.02), (x - .06, 1.1825, 9.16), (x - .058, 1.15, 9.2405), (x - .058, .9, 9.2455), (x - .1, .86, 9.2455)], .0035, 8, bend=.03); [K.pipe('plastic_black', [(q[0] + e[0], 1.2, q[1] + e[1]), (q[0] - e[0], 1.2, q[1] - e[1])], .0185, 14) for q, e in (((-22.36, 8.96), (.003, 0)), ((x - .06, 9.1), (0, .003)))]
     K.rtube('gray_dark', (x - .06, 1.38, z), (x - .06, 2.2, z), .04, .04, .004, up=(1, 0, 0)); sign('kiosk', (x - .015, 2.05, z), (0, 0, -1), (0, 1, 0), .92, .25, 'gray_dark', .02)
     K.pipe('gray_dark', [(x - .06, 2.19, z), (x - .06, 2.32, z)], .01, 8); K.lathe('gray_dark', [(.0005, .012), (.032, .012), (.033, .008), (.033, -.004), (.012, -.012), (.0005, -.012)], (x - .06, 2.312, z), seg=18); K.lathe('led_green', [(.0005, .1), (.026, .098), (.03, .07), (.03, 0)], (x - .06, 2.32, z), seg=18); K.lathe('led_amber', [(.03, .05), (.03, 0)], (x - .06, 2.265, z), seg=18) if False else None
-    K.pipe('rubber', [(x - .15, .37, z + .1), (x - .3, .1, z + .1), (x - .5, .012, z + .3), (x - 1.0, .012, 10.9)], .008, 8, bend=.12)
+    K.pipe('rubber', [(x - .15, .37, z + .1), (x - .3, .1, z + .1), (x - .5, .012, z + .3), (x - 1.0, .012, 10.6), (x - 1.0, .055, 10.8)], .008, 8, bend=.12); floor_box(x - 1.0, 10.89, .26); coupling((x - 1.0, .055, 10.78), (0, 0, 1), 'plastic_black', .013)
     K.box('floor_mat', (-21.72, .008, 9.4), (.8, .016, 1.1), .007)
 def crib():
     K.zone = 'crib'; c = 'steel_navy'; x0, x1, z0, z1 = -27.95, -27.45, 5.9, 9.3; zs = (z0, z0 + (z1 - z0 - 1.0) / 2, z1 - 1.0)
@@ -335,7 +349,7 @@ def crib():
     for y in (.45, .95, 1.45, 1.95):
         K.box('galv', ((x0 + x1) / 2, y - .003, z0 + 1.2), (x1 - x0, .006, 2.38), .001); K.box(c, (x1 + .004, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); K.box(c, (x0, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); [K.box('galv', ((x0 + x1) / 2, y - .02, z0 + d), (x1 - x0, .025, .03), .001) for d in (.4, .8, 1.6, 2.0)]
         for i, d in enumerate((.3, .92, 1.5, 2.1)): sign(f'label{(i * 3 + int(y * 7)) % 8}', (x1 + .0135, y - .03, z0 + d), (0, 0, -1), (0, 1, 0), .11, .04, None)
-    K.box('gray', (x0 - .035, 1.12, (z0 + z1) / 2), (.012, 2.2, z1 - z0), .002)
+    K.box('gray', (x0 - .035, 1.11, (z0 + z1) / 2), (.012, 2.22, z1 - z0), .002)
     # Pull-out tote shelf on gas struts (a tote rests at 0.95 m).
     K.box('galv', (x1 + .215, .941, 7.6), (.455, .018, .54), .003); [K.box(c, (x1 + .215, .925, 7.6 + d), (.455, .05, .012), .002) for d in (-.265, .265)]; [K.pipe('steel', [(x1, .66, 7.6 + d), (x1 + .37, .905, 7.6 + d)], .011, 10) for d in (-.25, .25)]
     # Shadow board: foam-lined panel with outlines, pegs for the wrench and bit case.

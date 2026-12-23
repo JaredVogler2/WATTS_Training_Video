@@ -62,7 +62,8 @@ def plan(work, levels):
         k = min(1, (7.5e6 / (w * h)) ** .5); w, h = int(round(w * k / 8) * 8), int(round(h * k / 8) * 8); q = dict(name=name, pos=o.tolist(), tgt=(o + m * 5).tolist(), vfov=vf, lon=float(lon), lat=float(lat), lat0=float(l0), W=w, H=h, wp='strap6', patch=None); P.append(q); print(name, w, h, 'pano' if lon else 'flat', 'sharp %.2f' % k, sorted(V[name]))
         for wp in sorted(V[name] - {'strap6'}):
             c = np.array([[x, y, z] for x in (-15.55, -13.65) for y in (2.42, 3.48) for z in (2.2, 2.95)]) - o; r_ = unit(np.cross(m, [0, 1, 0])); u_ = np.cross(r_, m)
-            if not lon and (c @ m).min() < .3: continue
+            c = c[c @ m > .3] if not lon else c        # corners beside or behind a close camera say nothing about where the job is in its picture
+            if len(c) < 4: continue
             if lon: cu = unit(c); x = np.arctan2(cu @ r_, cu @ m) / lon; y = (np.arcsin(cu[:, 1]) - l0) / lat
             else: x, y = c @ r_ / (c @ m) / (np.tan(np.radians(vf) / 2) * w / h), c @ u_ / (c @ m) / np.tan(np.radians(vf) / 2)
             x0, x1, y0, y1 = max(0, x.min() * .5 + .5), min(1, x.max() * .5 + .5), max(0, .5 - y.max() * .5), min(1, .5 - y.min() * .5)
@@ -92,7 +93,7 @@ def main():
         for i, sh in enumerate(L.shots):
             if lo <= i < hi: f = [j for j, r in enumerate(R) if r[0] == i]; j = f[int(len(f) * .6)]; K.append(j)
         lines = ['- ' + ' '.join(f'{q:.4f}' for q in (*r[2], *r[3])) + f' {r[4]:.3f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} 1 {EV.get(r[1], .55)}' for r in R]; open(f'{work}/out/pv/{level}.cams', 'w').write('\n'.join(lines)); from PIL import Image, ImageDraw; w, h = 640, 360; ims = []
-        subprocess.run([f'{work}/film/film', work, level, f'cams={work}/out/pv/{level}.cams', 'frames=' + ','.join(map(str, K)), f'w={w}', f'h={h}', 'spp=3', 'ev=1', f'out={work}/out/pv/p'], stderr=subprocess.DEVNULL)
+        subprocess.run([f'{work}/film/film', work, level, f'cams={work}/out/pv/{level}.cams', 'frames=' + ','.join(map(str, K)), f'w={w}', f'h={h}', 'spp=3', f'out={work}/out/pv/p'], stderr=subprocess.DEVNULL)
         for j in K: im = Image.open(f'{work}/out/pv/p{j:05d}.ppm'); ImageDraw.Draw(im).text((8, 6), f'{R[j][0]} {R[j][1]} t={j / FPS:.1f}', fill=(255, 40, 40)); ims.append(im)
         c = 3; S = Image.new('RGB', (w * c, h * -(-len(ims) // c))); [S.paste(m, (w * (i % c), h * (i // c))) for i, m in enumerate(ims)]; S.save(f'{work}/out/pv/{level}_{lo}.jpg', quality=92); return
 if __name__ == '__main__': main()
