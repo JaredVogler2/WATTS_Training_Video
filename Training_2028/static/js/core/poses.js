@@ -448,6 +448,8 @@ const POSES = {
     breathe(s, tau, 0.4);
     const r = rightOf(s.yaw);
     leanBack(s, 0.075, tau, seg.params.dur);
+    // Down to the floor with the tote the hips go well back, or the chin would meet the keyboard tray.
+    if (seg.params.late) leanBack(s, 0.17 * smooth((tau - 0.1) / 0.9) * (1 - smooth((tau - seg.params.late) / 1.1)), tau, seg.params.dur);
     const kb = FIX.keyboard;
     const keyL = v3(kb.x - r.x * 0.1, kb.y, kb.z - r.z * 0.1);
     const keyR = v3(kb.x + r.x * 0.1, kb.y, kb.z + r.z * 0.1);
