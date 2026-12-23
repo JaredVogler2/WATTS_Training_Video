@@ -7,7 +7,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { OrbitControls } from '../../vendor/three.min.js';
 import { samplePose } from '../core/poses.js';
-import { FUSELAGE, NODES, WORKPIECES } from '../core/layout.js';
+import { DOCKS, FUSELAGE, NODES, WORKPIECES } from '../core/layout.js';
 
 const BLEND = 1.6;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -31,6 +31,16 @@ export function insideHull(p, clear = CLEAR) {
   const nose = Math.min(1, Math.max(0, 1 - (p.x - xNose) / 6.6)), tail = Math.min(1, Math.max(0, (p.x - 20) / (xTail - 20)));
   const radius = r * Math.sqrt(1 - nose * nose) * (1 - 0.8 * tail) + clear;
   return Math.hypot(p.y - yc - 0.9 * tail, p.z) < radius;
+}
+
+/** Does the view from pos to target start in, or pass through, one of the access docks? */
+function inDock(target, pos) {
+  const m = 0.5, q = v();
+  for (let i = 0; i <= 12; i++) {
+    q.lerpVectors(pos, target, i / 16);
+    if (DOCKS.some((d) => q.x > d.x0 - m && q.x < d.x1 + m && q.z > d.z0 - m && q.z < d.z1 + m && q.y < d.top)) return true;
+  }
+  return false;
 }
 
 /** The farthest point toward pos that can be reached from target without passing through the airplane. */
@@ -219,12 +229,12 @@ export class Director {
         // Frame the person from a little above, keeping the current view direction.
         const dir = this.camera.position.clone().sub(this.controls.target).normalize();
         this.controls.target.copy(p);
-        // Swing round to the open side if the airplane is in the way.
+        // Swing round to the open side if the airplane or a dock is in the way.
         const flat = dir.clone().setY(Math.min(0.5, Math.max(0.12, dir.y))).normalize();
         for (let k = 0; k <= 24; k++) {
           const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12;
           this.camera.position.copy(p).addScaledVector(k ? flat.clone().applyAxisAngle(v(0, 1, 0), turn) : dir, 6);
-          if (clearTo(p, this.camera.position).distanceTo(this.camera.position) < 0.01) break;
+          if (!inDock(p, this.camera.position) && clearTo(p, this.camera.position).distanceTo(this.camera.position) < 0.01) break;
         }
       }
       this._lastFollow = p;

@@ -20,6 +20,13 @@ export const CRADLES = [-19.1, -7.5, 19];
 
 export const PLATFORM = { x0: -17.6, x1: -11.8, z0: 2.0, z1: 4.1, h: 1.5 };
 
+/** The other access docks, floor to top rail (docks in scripts/build/set.py). */
+export const DOCKS = [
+  { x0: -9.5, x1: -5.3, z0: 2.55, z1: 4.7, top: 3.5 },
+  { x0: -21.5, x1: -4.5, z0: -5.3, z1: -2.95, top: 5.8 },
+  { x0: 19.5, x1: 33.5, z0: 2.9, z1: 6.2, top: 9.8 },
+];
+
 /** Stairs climb from the floor at x = x0 up to the platform at x = x1 (toward +x). */
 export const STAIRS = { x0: -19.8, x1: -17.6, z0: 3.15, z1: 4.05, risers: 8 };
 
