@@ -2,7 +2,7 @@
  * Walk routing over the layout graph and constant-speed sampling of the resulting polylines.
  * Pure functions of their inputs, so a walk can be evaluated at any time (scrubbing, seeking).
  */
-import { NODES, EDGES, WALK_SPEED, STAIR_SPEED, STAIRS, groundHeight } from './layout.js';
+import { NODES, EDGES, BENCH, WALK_SPEED, STAIR_SPEED, STAIRS, groundHeight } from './layout.js';
 
 /** Full gait cycle (two steps) on the flat, and on stairs (two treads). */
 export const STRIDE = 1.36;
@@ -61,19 +61,17 @@ export function buildWalk(from, to) {
   const pts = names.map((n) => ({ x: NODES[n].x, z: NODES[n].z }));
   const legs = [];
   for (let i = 0; i < names.length - 1; i++) legs.push(isStairs(names[i], names[i + 1]));
-  // At the kiosk, step back from the keyboard before rounding its end.
-  // Map the curved floor path to the original edge's study distance so
-  // travel time, step count and the sound of each landing stay synchronized.
-  const pastKiosk = (from === 'kiosk' && to === 'crib') || (from === 'crib' && to === 'kiosk');
-  if (pastKiosk) {
-    const { x, z } = NODES.kiosk;
-    const around = [{ x: x + 0.23, z: z - 0.83 }, { x: x - 0.66, z: z - 1.09 }];
-    pts.splice(1, 0, ...(from === 'kiosk' ? around : around.reverse()));
-    legs.push(false, false);
+  // Walk around what stands on the straight line. The path on the floor is mapped to the
+  // original edge's study distance so travel time, step count and the sound of each landing
+  // stay synchronized.
+  const around = detour(names);
+  const straight = around && filletCorners(pts, legs, 0.55);
+  if (around) {
+    pts.splice(1, pts.length - 2, ...around);
+    legs.splice(0, legs.length, ...pts.slice(1).map(() => false));
   }
   const poly = filletCorners(pts, legs, 0.55);
-  const scale = pastKiosk ? Math.hypot(NODES.crib.x - NODES.kiosk.x, NODES.crib.z - NODES.kiosk.z) /
-    poly.slice(1).reduce((d, p, i) => d + Math.hypot(p.x - poly[i].x, p.z - poly[i].z), 0) : 1;
+  const scale = around ? floorLength(straight) / floorLength(poly) : 1;
   let length = 0;
   let natural = 0;
   let phase = 0;
@@ -87,6 +85,23 @@ export function buildWalk(from, to) {
   }
   return { from, to, nodes: names, points: poly, cum, length, natural, phase };
 }
+
+/** Points to pass between the ends of a route with furniture in between, or null. */
+function detour(names) {
+  const { x, z } = NODES.kiosk, corner = [{ x: BENCH.x - 1.55, z: BENCH.z - 0.5 }, { x: BENCH.x - 0.88, z: BENCH.z - 0.88 }];
+  const ways = {
+    // Step back from the keyboard before rounding its end.
+    'kiosk>crib': [{ x: x + 0.23, z: z - 0.83 }, { x: x - 0.66, z: z - 1.09 }],
+    // Round the near corner of the tool cart, with room for a tote on that side.
+    'kiosk>wa_n>bench': corner,
+    'aisle_w>wa_n>bench': [NODES.wa_n, ...corner],
+    // Come up to the cart square on, so a tote at the side does not graze the drawers.
+    'crib>stairs_appr>bench': [NODES.stairs_appr, { x: BENCH.x - 0.6, z: BENCH.z - 1.15 }],
+  };
+  return ways[names.join('>')] || ways[names.slice().reverse().join('>')]?.reverse() || null;
+}
+
+const floorLength = (poly) => poly.slice(1).reduce((d, p, i) => d + Math.hypot(p.x - poly[i].x, p.z - poly[i].z), 0);
 
 function filletCorners(pts, legStairs, radius) {
   if (pts.length < 3) return pts.map((p, i) => ({ ...p, stairs: i > 0 && legStairs[i - 1] }));

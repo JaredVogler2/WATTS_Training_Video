@@ -6,6 +6,7 @@
 import { Group, MathUtils, Quaternion, Vector3 } from '../../vendor/three.min.js';
 import { FIX } from '../core/layout.js';
 import { propState, samplePose, skeleton } from '../core/poses.js';
+import { angleLerp } from '../core/vec.js';
 
 const { clamp, smoothstep: ease, lerp } = MathUtils;
 const up = new Vector3(0, 1, 0);
@@ -74,14 +75,34 @@ function reach(s, hand, goal, weight) {
   if (down > 0.42) { s.lean += (down - 0.42) * 1.2; s.side += (hand === 'R' ? 1 : -1) * (down - 0.42) * 2.2; }
 }
 
+/** When a tote leaves its shelf to swing round to the side, and when it is over the place it is set down on, as parts of the action. */
+const OFF = 0.14, ON = 0.88;
+const CLEAR = 0.39; // metres from the middle of the body to the middle of a tote at the side
+
+/** A resting place seen from the body as it stands at time t, so that a load in the hand turns with its carrier. */
+function heldFrom(tl, actor, t, rest) {
+  const at = samplePose(tl, actor, t), rel = rest.center.clone().sub(at).setY(0), turn = new Vector3(0, 1, 0);
+  return (s) => ({ center: rel.clone().applyAxisAngle(turn, s.yaw - at.yaw).add(new Vector3(s.x, rest.center.y, s.z)), yaw: rest.yaw + s.yaw - at.yaw });
+}
+
 function transfer(s, t, event) {
   const { side, a, b, t0, t1, start, end, handle, tote, tablet, prep } = event;
   const u = clamp((t - t0) / (t1 - t0), 0, 1);
   const inHand = t >= t0 && t < t1;
   const weight = t < t0 ? ease(t, start, t0) : t >= t1 ? 1 - ease(t, t1, end) : 1;
   const trunk = t < t0 ? ease(t, start - (start < t0 ? LEAD : 0), t0) : t >= t1 ? 1 - ease(t, t1, end + (end > t1 ? FOLLOW : 0)) : 1;
-  const move = ease(u, 0.1, 0.9);
-  const center = a.center.clone().lerp(b.center, move);
+  // Lifted straight up before it goes across, and across before it goes down. The end that is
+  // carried follows the body, which may still be walking.
+  const lift = tote && !event.down, live = { center: vec(s.hands[side]), yaw: s.yaw + quarter };
+  const move = lift ? (a.rest ? ease(u, OFF, 0.62) : ease(u, 0.42, ON)) : ease(u, 0.1, 0.9);
+  const [p, q] = lift ? (a.rest ? [u < OFF ? a : event.held(s), live] : [live, u > ON ? b : event.held(s)]) : [a, b];
+  const center = p.center.clone().lerp(q.center, move);
+  if (lift) {
+    // Around the body, not through the hip.
+    const polar = (c) => [Math.hypot(c.x - s.x, c.z - s.z), Math.atan2(c.x - s.x, c.z - s.z)], [r0, a0] = polar(p.center), [r1, a1] = polar(q.center);
+    const angle = angleLerp(a0, a1, move), r = lerp(r0, r1, move);
+    center.x = s.x + r * Math.sin(angle); center.z = s.z + r * Math.cos(angle);
+  }
   // A short acceleration and deceleration leave most of the transfer for
   // rolling a side-lying tool, even on the shortest stow actions.
   const edge = 0.14;
@@ -91,7 +112,7 @@ function transfer(s, t, event) {
   // Clear the cart and tote rim before moving laterally.
   const arc = event.down ? 0 : ease(u, 0, 0.47) * (1 - ease(u, 0.53, 1));
   const peak = Math.max(a.center.y, b.center.y, event.clearance);
-  center.y = lerp(center.y, peak, arc);
+  center.y = lift ? lerp(lerp(p.center.y, event.clearance, a.rest ? ease(u, 0, 0.26) : ease(u, 0, 0.44)), q.center.y, a.rest ? ease(u, 0.5, 1) : ease(u, 0.8, 1)) : lerp(center.y, peak, arc);
   const through = tote || tablet ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
   s.handling = Math.max(s.handling || 0, weight * through);
   reach(s, side, center, trunk * through);
@@ -103,7 +124,7 @@ function transfer(s, t, event) {
   if (!weight) return;
   if (inHand || !handle) {
     s.hands[side] = vec(s.hands[side]).lerp(center, weight);
-    if (tote) s.toteYaw = lerp(a.yaw, b.yaw, move);
+    if (tote) s.toteYaw = lerp(p.yaw, q.yaw, move);
     else if (tablet) s.tray = { side, w: weight, flat: a.rest ? 1 - move : move, along: new Vector3(0, 0, -1).applyQuaternion((a.rest ? a : b).rotation) };
     else (s.transport ??= {})[side] = rotation;
   } else {
@@ -157,9 +178,10 @@ export function buildHandling(tl, tools, slots) {
       if (id === 'tote' || kind === 'tablet') {
         // The carry bar meets the palm at both ends of a walk. Do not
         // interpolate across the intervening walking segment.
-        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 1.6 : 0.72;
-        if (a) stage({ ...a, yaw: 0 }, base(actor, side, t0 + hold), t0, t0 + hold, a.center.y + 0.055);
-        if (b) stage(base(actor, side, next.t - hold), { ...b, yaw: 0 }, next.t - hold, next.t, b.center.y + 0.055);
+        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 1.6 : a ? 1.3 : 1.9;
+        const load = (from, to, start, rest, at) => { stage(from, to, start, start + hold, rest.center.y + 0.055); events.at(-1).held = heldFrom(tl, actor, start + at * hold, { ...rest, yaw: 0 }); };
+        if (a) load({ ...a, yaw: 0 }, base(actor, side, t0 + hold), t0, a, OFF);
+        if (b) load(base(actor, side, next.t - hold), { ...b, yaw: 0 }, next.t - hold, b, ON);
         continue;
       }
       if (b) {
@@ -177,6 +199,12 @@ export function buildHandling(tl, tools, slots) {
     }
   }
   return (s, actor, t) => {
+    const load = tl.props.tote && propState(tl, 'tote', t);
+    if (load?.mode === 'hand' && load.actor === actor) {
+      // Between two poses, in a quick turn above all, the tote still goes round the hip and not through it.
+      const h = s.hands[load.hand], x = h.x - s.x, z = h.z - s.z, r = Math.hypot(x, z), out = (r + CLEAR + Math.sqrt((r - CLEAR) ** 2 + 4e-4)) / 2 / Math.max(r, 1e-3);
+      s.hands[load.hand] = { x: s.x + x * out, y: h.y, z: s.z + z * out };
+    }
     for (const event of events) {
       if (event.actor !== actor || t < event.start - LEAD || t >= event.end + FOLLOW) continue;
       if (event.test && (t < event.start || t >= event.end)) continue;

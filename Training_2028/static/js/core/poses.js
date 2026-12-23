@@ -188,8 +188,8 @@ function breathe(s, tau, seed = 0) {
  * Nobody stands on both legs alike for long. The weight goes to one side, that hip rises and the shoulder over
  * it drops, the other knee gives; every ten seconds or so it changes over. Level again before the first step.
  */
-/** Where the fist hangs with a tote. */
-const toteAt = (k) => madd(madd(madd(k.shoulderR, UP, -0.555), k.rightT, 0.105), k.fwdT, 0.025);
+/** Where the fist hangs with a tote: a box this wide only clears the thigh with the arm held out. */
+const toteAt = (k) => madd(madd(madd(k.shoulderR, UP, -0.52), k.rightT, 0.21), k.fwdT, 0.025);
 
 /** Where a tablet is held to be read. */
 const tabletAt = (s, k = skeleton(s)) => madd(madd(madd(k.shoulderC, UP, -0.3), k.fwdT, 0.26), k.rightT, -0.08);
@@ -290,7 +290,7 @@ function supportLegs(s) {
 
 /** Arm positions for whatever the actor is holding while walking or standing. */
 function holdStyle(s, hold, ctx, { swingL = 0, swingR = 0 } = {}) {
-  if (hold.R === 'tote') s.side -= 0.055; // balance the weight on the right
+  if (hold.R === 'tote') s.side -= 0.065; // balance the weight on the right
   const k = skeleton(s);
   if (hold.carry === 'panel') {
     carryPanelGrip(s, carryFrame(s));

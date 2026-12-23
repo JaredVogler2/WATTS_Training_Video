@@ -4,7 +4,7 @@ import * as THREE from '../../static/vendor/three.min.js';
 import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
 import { stageFor } from './live-pack.mjs';
 import { BODY, samplePose, skeleton } from '../../static/js/core/poses.js';
-import { PART_FACE, FIX, holePoint, NODES, WALK_SPEED, WORKPIECES } from '../../static/js/core/layout.js';
+import { BENCH, PART_FACE, FIX, holePoint, NODES, WALK_SPEED, WORKPIECES } from '../../static/js/core/layout.js';
 import { angleLerp, clamp, dist, norm, sub, yawToward } from '../../static/js/core/vec.js';
 
 // Match the head's range of motion in Character.update. A distant walking
@@ -152,6 +152,22 @@ test('no hand is thrown from one pose into another: wrists and elbows never jump
             assert.ok(turn < 13 && step < 50, `${id} ${who} ${JOINTS[i]} jumps at ${t.toFixed(2)} s: ${turn.toFixed(0)}°, ${step.toFixed(0)} mm`);
           });
           past = now;
+        }
+      }
+    }
+  }
+});
+
+test('nobody walks through the tool cart, and there is room for a tote on the way round it', () => {
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id);
+    for (const [who, { segs }] of Object.entries(tl.actors)) {
+      for (const s of segs.filter((g) => g.kind === 'walk')) {
+        for (let t = Math.max(0, s.t0); t < Math.min(s.t1, tl.duration); t += 1 / 12) {
+          const p = samplePose(tl, who, t), out = (v, c, half) => Math.max(0, Math.abs(v - c) - half);
+          const gap = Math.hypot(out(p.x, BENCH.x, BENCH.w / 2), out(p.z, BENCH.z, BENCH.d / 2));
+          const atWork = Math.min(...[s.walk.from, s.walk.to].filter((n) => n === 'bench').map((n) => Math.hypot(p.x - NODES[n].x, p.z - NODES[n].z)), Infinity) < 0.8;
+          assert.ok(gap > (atWork ? 0.2 : 0.4), `${id} ${who} is ${gap.toFixed(2)} m from the cart at ${t.toFixed(2)} s`);
         }
       }
     }
