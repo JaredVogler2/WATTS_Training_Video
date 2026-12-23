@@ -687,7 +687,7 @@ const POSES = {
     const heldR = panelPoint(fr, lerpN(PANEL_EDGE, -0.31, moved), lerpN(0.04, -0.1, moved), 0.018);
     // Lift the hand clear of the surface while it moves over to the edge, then onto the corner whose screws are in, away from the next one.
     const higher = smooth((tau - leftEdgeTime(seg, ctx.tl, 1)) / 0.9);
-    const holdR = lerp(heldR, panelPoint(fr, lerpN(-0.5, -0.42, higher), lerpN(-0.05, 0.16, higher), 0.012 + 0.05 * Math.sin(Math.PI * aside) + 0.08 * Math.sin(Math.PI * higher)), aside);
+    const holdR = lerp(heldR, panelPoint(fr, lerpN(-0.5, -0.45, higher), lerpN(-0.05, 0.19, higher), 0.012 + 0.05 * Math.sin(Math.PI * aside) + 0.08 * Math.sin(Math.PI * higher)), aside);
     const released = smooth(retreat);
     reachBody(s, lerp(holdL, holdR, 0.5), { maxLean: 0.26 });
     s.lean = lerpN(s.lean, 0.04, released);
@@ -703,6 +703,9 @@ const POSES = {
     s.hands.R = lerp(lerp(holdR, via, released), lerp(via, s.hands.R, released), released);
     const brace = smooth((tau - settle + 0.4) / 0.8) * (1 - released);
     s.brace = { up: fr.up, normal: fr.n, L: brace * (1 - aside), R: brace };
+    // With the palm up at the corner the elbow hangs on its own side, out of the way of the hands at the last screw.
+    const own = add(add(mul(fr.up, -1), mul(rightOf(s.yaw), -1.3)), mul(fr.n, 0.5));
+    s.pose = { ...s.pose, R: { along: fr.up, normal: mul(fr.n, -1), elbow: own, w: higher * (1 - released) } };
     s.grip.L = lerpN(lerpN(0.8, 0.08, brace) * (1 - released), 0.22, letGo);
     s.grip.R = lerpN(0.8, 0.08, brace) * (1 - released);
     s.look = lerp(panelPoint(fr, lerpN(-0.16, -0.36, aside), 0, 0), lookAhead(s), released);

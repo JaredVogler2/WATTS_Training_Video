@@ -43,7 +43,7 @@
       "checksum": "ee0a76bcc604ba496b0925e0c1c57a64"
     },
     "static/assets/live/level-2.pack": {
-      "checksum": "9a77d05c66a3604fb7b1f93a269c6e00"
+      "checksum": "58155bd98865fea50167c9ce8e59ef4e"
     },
     "static/assets/live/level-3.pack": {
       "checksum": "fe146414f2eb4218d589701ee8983fc7"
@@ -55,7 +55,7 @@
       "checksum": "2ccef4183ded83c61795bad689edcfbb"
     },
     "static/assets/live/orange.pack": {
-      "checksum": "3b4d0eac1b16f635dd9e2b49c4936caa"
+      "checksum": "eadc0b0ae41b8cfcbf2d16a9077360cc"
     },
     "static/assets/live/panel8.pack": {
       "checksum": "177bb0520c4a452d2008278326441181"
@@ -412,7 +412,7 @@
       "checksum": "1cdcc418e17e106793b34e2ce8cdac3c"
     },
     "static/js/core/poses.js": {
-      "checksum": "c3d25a6d30c0951b6350d6f04e1db013"
+      "checksum": "a67a513df317977dbf1c4f107b8ae832"
     },
     "static/js/core/timeline.js": {
       "checksum": "ea1f6dba305211334fabb63450dd2f0b"
