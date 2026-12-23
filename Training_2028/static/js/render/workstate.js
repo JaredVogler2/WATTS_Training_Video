@@ -12,7 +12,7 @@ export const ROW = 16;
 export const CHIPS = 26;
 const LITTER = 60;
 const DECK = PLATFORM.h + 0.012; // top of the mat under the job
-const HOSE = 'hose';
+const HOSE = 'hose', PLUG = 0.35;
 const { clamp, smoothstep } = THREE.MathUtils;
 const V3 = THREE.Vector3;
 const prog = (iv, t) => (iv ? clamp((t - iv[0]) / Math.max(1e-6, iv[1] - iv[0]), 0, 1) : 0);
@@ -74,8 +74,10 @@ export class WorkState {
       this.chips = Array.from({ length: CHIPS }, (_, i) => add(`chip${i % 5}`, `chip${i}`));
       this.litter = Array.from({ length: LITTER }, (_, i) => add(`chip${i % 5}`, `litter${i}`));
       const segs = tl.actors[tl.primary].segs;
-      this.connected = segs.filter((g) => g.pose === 'setup' || g.pose === 'drill' || (g.pose === 'rework' && g.params.tool === 'drill')).map((g) => [g.t0, g.t1]);
       this.cuts = this.holes.flatMap((h) => [h.s.drill, h.s.ream].filter(Boolean).map((iv) => ({ iv, h })));
+      // The air line belongs to the stand: plugged in just before the first hole, unplugged after the last.
+      this.connected = segs.filter((g) => g.pose === 'drill' || (g.pose === 'rework' && g.params.tool === 'drill'))
+        .map((g) => [Math.min(...this.cuts.map((c) => c.iv[0]).filter((x) => x >= g.t0 && x < g.t1)) - PLUG, g.t1]);
     }
     this.kiosk = add('kiosk_screen');
     this.desk = add('qa_screen');
@@ -167,19 +169,19 @@ export class WorkState {
     }
   }
 
+  /** Four control points: the loose end or the drill's fitting, droop, where it meets the deck, and the manifold. */
   updateHose(t) {
-    const node = this.stage.tools[this.drill], st = this.stage.props[this.drill];
-    if (!node.visible || st.mode !== 'hand' || !this.connected.some(([a, b]) => t >= a && t < b)) return;
-    // Four control points: fitting, droop, where it meets the deck, and the manifold.
-    const local = (x, y, z) => new V3(x, y, z).applyMatrix4(node.matrixWorld);
-    const a = local(0, -0.199, -0.0625), b = local(0, -0.36, -0.075);
-    const onStand = a.z < 4.6;
-    const d = onStand ? new V3(-13.4, 1.512, 2.2) : new V3(-16.55, 0.012, 7.6);
-    const c = new V3(a.x + (onStand ? 0.35 : 0.28), d.y, a.z + (onStand ? 0.2 : -0.32));
-    if (onStand) c.z = Math.min(3.95, Math.max(2.35, c.z));
+    const node = this.stage.tools[this.drill], held = node.visible && this.stage.props[this.drill].mode === 'hand';
+    const k = held ? Math.max(0, ...this.connected.map(([a, b]) => smoothstep(t, a - PLUG, a) * (1 - smoothstep(t, b, b + PLUG)))) : 0;
+    const local = (x, y, z) => new V3(x, y, z).applyMatrix4(node.matrixWorld), y = 1.512;
+    const loose = [new V3(-14.95, y, 2.3), new V3(-14.7, y, 2.62), new V3(-14.15, y, 2.3), new V3(-13.4, y, 2.2)];
+    if (k > 0) {
+      const a = local(0, -0.199, -0.0625), c = new V3(a.x + 0.55, y, Math.min(3.95, Math.max(2.35, a.z + 0.16)));
+      [a, local(0, -0.36, -0.075), c].forEach((p, i) => loose[i].lerp(p, k));
+    }
     const o = this.hose * ROW;
     this.data[o] = 1;
-    [a, b, c, d].forEach((p, i) => this.data.set([p.x, p.y, p.z], o + 1 + i * 3));
+    loose.forEach((p, i) => this.data.set([p.x, p.y, p.z], o + 1 + i * 3));
   }
 
   /** Swarf: short bright curls thrown while the bit is cutting. Ballistic, so any time can be drawn. */

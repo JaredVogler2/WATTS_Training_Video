@@ -218,7 +218,7 @@ export class SceneRenderer {
     const n = pk.meta.agx, a = new Uint8Array(n * n * n * 4).fill(255); for (let i = 0; i < n * n * n; i++) for (let k = 0; k < 3; k++) a[i * 4 + k] = pk.agx[i * 3 + k];
     const t = new THREE.Data3DTexture(a, n, n, n); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.disposers.push(t);
     this.post = {
-      out: pass(POST, { tHdr: val(null), tBloom: val(null), tAgx: val(t), exposure: val(2), glare: val(0.035), vignette: val(0.1), aspect: val(1.78), seed: val(0) }),
+      out: pass(POST, { tHdr: val(null), tBloom: val(null), tAgx: val(t), exposure: val(1.62), glare: val(0.035), vignette: val(0.1), aspect: val(1.78), seed: val(0) }),
       resolve: pass(RESOLVE, { tSrc: val(null), weight: val(1) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
       down: pass(DOWN, { tSrc: val(null), px: val(new THREE.Vector2()) }), up: pass(UP, { tSrc: val(null), tLow: val(null), px: val(new THREE.Vector2()), k: val(0.6) }),
     };
@@ -282,8 +282,8 @@ export class SceneRenderer {
   }
 
   drawHose(rows, o) {
-    const g = this.hose.geometry, P = g.attributes.position, N = g.attributes.normal, Q = [0, 1, 2, 3].map((i) => new V3(rows[o + 1 + i * 3], rows[o + 2 + i * 3], rows[o + 3 + i * 3])), e = new V3(0.25 * (Q[0].x - Q[2].x), 0, 0.25 * (Q[0].z - Q[2].z)), K = 72, G = 10, d = Q[3].clone().sub(Q[2]), side = new V3(-d.z, 0, d.x).normalize();
-    const at = (x) => { if (x < 0.55) { const t = x / 0.55, s = 1 - t; return new V3().addScaledVector(Q[0], s ** 3).addScaledVector(Q[1], 3 * s * s * t).addScaledVector(Q[2].clone().add(e), 3 * s * t * t).addScaledVector(Q[2], t ** 3); } const t = (x - 0.55) / 0.45; return Q[2].clone().addScaledVector(e, -1.6 * t * (1 - t) * (1 - t)).addScaledVector(d, t * t * (3 - 2 * t)).addScaledVector(side, 0.1 * Math.sin(t * Math.PI * 2) * (1 - t)); };
+    const g = this.hose.geometry, P = g.attributes.position, N = g.attributes.normal, Q = [0, 1, 2, 3].map((i) => new V3(rows[o + 1 + i * 3], rows[o + 2 + i * 3], rows[o + 3 + i * 3])), e = new V3(0.75 * (Q[0].x - Q[2].x), 0, 0.75 * (Q[0].z - Q[2].z)), K = 72, G = 10, d = Q[3].clone().sub(Q[2]), side = new V3(-d.z, 0, d.x).normalize();
+    const at = (x) => { if (x < 0.55) { const t = x / 0.55, s = 1 - t; return new V3().addScaledVector(Q[0], s ** 3).addScaledVector(Q[1], 3 * s * s * t).addScaledVector(Q[2].clone().add(e), 3 * s * t * t).addScaledVector(Q[2], t ** 3); } const t = (x - 0.55) / 0.45; return Q[2].clone().addScaledVector(e, -0.55 * t * (1 - t) * (1 - t)).addScaledVector(d, t * t * (3 - 2 * t)).addScaledVector(side, 0.1 * Math.sin(t * Math.PI * 2) * (1 - t)); };
     let u = null; for (let i = 0; i < K; i++) { const x = i / (K - 1), p = at(x), f = at(Math.min(1, x + 0.01)).sub(at(Math.max(0, x - 0.01))).normalize(); u ??= f.clone().cross(new V3(0.2, 0.3, 0.9)).normalize(); u.addScaledVector(f, -u.dot(f)).normalize(); const w = f.clone().cross(u); for (let j = 0; j < G; j++) { const a = (j * 2 * Math.PI) / G, n = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w, Math.sin(a)); N.setXYZ(i * G + j, n.x, n.y, n.z); P.setXYZ(i * G + j, p.x + n.x * 0.0068, p.y + n.y * 0.0068 + 0.0068, p.z + n.z * 0.0068); } } P.needsUpdate = N.needsUpdate = true;
   }
 

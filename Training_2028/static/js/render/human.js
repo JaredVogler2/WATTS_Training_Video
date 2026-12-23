@@ -477,7 +477,7 @@ export class Human {
     const g = clamp((s.fingers || s.grip)?.[side] || 0, 0, 1.14), hold = this.hold[side] || 0;
     const cradle = side === 'L' ? smoothstep(s.cradle || 0, 0, 1) : 0;
     const brace = s.brace?.[side] || 0;
-    const typing = s.typing?.[side], keys = typing ? s.typing.w : 0, tray = this.trayWeight(s, side);
+    const typing = s.typing?.[side], keys = typing ? s.typing.w * (1 - (s.typing.full?.[side] || 0)) : 0, tray = this.trayWeight(s, side);
     const point = s.point?.[side]?.w || 0;
     for (const F of arm.fingers) {
       const thumb = F.i === 1;

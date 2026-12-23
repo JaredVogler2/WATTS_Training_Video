@@ -14,7 +14,7 @@ CAM = dict(
     wide=(-8.4, 3.5, 15.9), nose=(-26.6, 2.3, 13.2), aisle=(-15.4, 1.52, 11.7), walk=(-17.3, 1.55, 12.6), kiosk=(-20.35, 1.66, 11.15), kioskf=(-23.25, 1.68, 10.75), over=(-14.95, 3.95, 3.75), side=(-13.55, 3.3, 3.45), sidel=(-15.75, 3.16, 3.55), crib=(-24.5, 1.66, 9.7), cribf=(-25.5, 1.62, 8.0), bench=(-15.2, 1.60, 8.9), benchw=(-15.2, 1.60, 8.9), benchf=(-19.5, 1.7, 5.75),
     standw=(-9.3, 1.55, 9.9), stand=(-11.35, 2.75, 7.5), rail=(-16.9, 2.95, 6.9), low=(-12.3, 1.15, 6.9), face=(-17.35, 3.12, 3.35), faceb=(-12.15, 3.10, 3.25), desk=(-8.75, 1.86, 12.0), deskf=(-5.35, 1.64, 12.65))
 # Stops of extra exposure for the shadier corners, held for the whole shot as a camera operator would.
-EV = dict(cribf=.7, crib=.35, desk=.45, deskf=.5, bench=.55, benchf=.4, benchw=.45, aisle=.5, walk=.45, kiosk=.45, kioskf=.45, wide=.35, stand=.6, standw=.6, side=.6, sidel=.6, face=.6, faceb=.6, rail=.5, low=.45, over=.5, nose=.2)   # stops, shot by shot
+EV = dict(cribf=.85, crib=.5, desk=.6, deskf=.65, bench=.7, benchf=.55, benchw=.6, aisle=.65, walk=.6, kiosk=.6, kioskf=.6, wide=.5, stand=.75, standw=.75, side=.75, sidel=.75, face=.75, faceb=.75, rail=.65, low=.6, over=.65, nose=.35)   # stops, shot by shot
 # Lens opening in metres: what is nearer or farther than the person at work goes soft, most in the close shots.
 LENS = dict(wide=.010, nose=.010, aisle=.013, walk=.012, standw=.014, stand=.016, rail=.018, low=.014, desk=.018, deskf=.018, kiosk=.018, kioskf=.020, crib=.018, cribf=.020, bench=.018, benchw=.016, benchf=.020, over=.018, side=.020, sidel=.020, face=.020, faceb=.020)
 WORK = (-14.6, 2.84, 2.75)
@@ -73,7 +73,7 @@ def paths(work, Ls, Rs):
     have = {q['name'] for q in json.load(open(f'{work}/plates/plan.json')) if q['patch']}
     for l, R in Rs.items():
         prev = -1; out = []
-        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .4)}'); prev = r[0]
+        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .55)}'); prev = r[0]
         open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
 def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
@@ -91,7 +91,7 @@ def main():
         lo, hi = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (0, 999); os.makedirs(f'{work}/out/pv', exist_ok=True); rows = []; K = []
         for i, sh in enumerate(L.shots):
             if lo <= i < hi: f = [j for j, r in enumerate(R) if r[0] == i]; j = f[int(len(f) * .6)]; K.append(j)
-        lines = ['- ' + ' '.join(f'{q:.4f}' for q in (*r[2], *r[3])) + f' {r[4]:.3f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} 1 {EV.get(r[1], .4)}' for r in R]; open(f'{work}/out/pv/{level}.cams', 'w').write('\n'.join(lines)); from PIL import Image, ImageDraw; w, h = 640, 360; ims = []
+        lines = ['- ' + ' '.join(f'{q:.4f}' for q in (*r[2], *r[3])) + f' {r[4]:.3f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} 1 {EV.get(r[1], .55)}' for r in R]; open(f'{work}/out/pv/{level}.cams', 'w').write('\n'.join(lines)); from PIL import Image, ImageDraw; w, h = 640, 360; ims = []
         subprocess.run([f'{work}/film/film', work, level, f'cams={work}/out/pv/{level}.cams', 'frames=' + ','.join(map(str, K)), f'w={w}', f'h={h}', 'spp=3', 'ev=1', f'out={work}/out/pv/p'], stderr=subprocess.DEVNULL)
         for j in K: im = Image.open(f'{work}/out/pv/p{j:05d}.ppm'); ImageDraw.Draw(im).text((8, 6), f'{R[j][0]} {R[j][1]} t={j / FPS:.1f}', fill=(255, 40, 40)); ims.append(im)
         c = 3; S = Image.new('RGB', (w * c, h * -(-len(ims) // c))); [S.paste(m, (w * (i % c), h * (i // c))) for i, m in enumerate(ims)]; S.save(f'{work}/out/pv/{level}_{lo}.jpg', quality=92); return

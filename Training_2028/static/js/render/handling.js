@@ -169,7 +169,7 @@ export function buildHandling(tl, tools, slots) {
       const handle = tools[id].userData.handle;
       const stage = (from, to, start, end, peak, prep = false) => {
         events.push({ actor, side, a: from, b: to, t0: start, t1: end, handle, prep,
-          start: start - (from.rest || !a ? 0.55 : 0), end: end + (to.rest ? 0.45 : 0),
+          start: start - (from.rest || !a ? 0.55 : 0), end: end + (to.rest ? (to.floor ? 0.85 : 0.45) : 0),
           clearance: peak, down: to.floor, tote: id === 'tote', tablet: kind === 'tablet' });
       };
       if (a) a.rest = true;

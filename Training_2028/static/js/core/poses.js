@@ -473,12 +473,14 @@ const POSES = {
       s.hands.R = madd(FIX.mouse, UP, 0.0);
       s.look = add(FIX.monitor, v3(0, Math.sin(tau * 0.8) * 0.06, Math.sin(tau * 1.3) * 0.12));
     }
-    if (seg.params.late && tau < seg.params.late + 1.2) {
+    if (seg.params.late && tau < seg.params.late + 1.6) {
       // On the way down to the floor with the tote the free hand goes to the knee, clear of the tray.
       const k = skeleton(s), w = 1 - smooth((tau - seg.params.late - 0.2) / 0.8);
       s.hands.L = lerp(s.hands.L, madd(madd(k.shoulderL, UP, -0.52), k.fwdT, 0.06), w);
       s.look = lerp(s.look, FIX.kioskFloor, w * smooth(tau / 1.1));
-      if (tau < seg.params.late) { s.hands.R = toteAt(k); s.grip.R = 1; }
+      // The working hand lets go and stays by the thigh until he is nearly up, then goes to the reader.
+      s.hands.R = arcLerp(toteAt(k), s.hands.R, smooth((tau - seg.params.late - 0.15) / 1.35), k.shoulderR);
+      if (tau < seg.params.late) s.grip.R = 1;
       s.typing.w *= 1 - w;
     }
     // Travel between keyboard and mouse within the current action.
@@ -509,7 +511,7 @@ const POSES = {
     s.look = FIX.qaMonitor;
     if (seg.params?.tablet) {
       const [put, take] = seg.params.tablet, holding = Math.max(1 - smooth((tau - put) / 0.4), smooth((tau - take) / 0.5));
-      if (holding) { s.hands.L = lerp(s.hands.L, tabletAt(s), holding); s.grip.L = holding; }
+      if (holding) { s.hands.L = lerp(s.hands.L, tabletAt(s), holding); s.grip.L = holding; s.typing.full = { L: holding }; }
     }
     return s;
   },
@@ -1176,6 +1178,7 @@ function blendHold(a, b, w) {
     out.brace = { ...lead };
     for (const side of ['L', 'R']) out.brace[side] = lerpN(a.brace?.[side] || 0, b.brace?.[side] || 0, w);
   }
+  if (a.typing || b.typing) out.typing = b.typing ? { ...b.typing, w: b.typing.w * w } : { ...a.typing, w: a.typing.w * (1 - w) };
   for (const key of ['cradleZ', 'cradleY', 'cradleRoll']) if (a[key] != null || b[key] != null) out[key] = b[key] ?? a[key];
   return out;
 }
@@ -1256,8 +1259,8 @@ function startWalk(previous, walk, t, ctx) {
   const body = smooth((tau + lead) / (TURN_END + lead));
   const eyes = smooth((tau + TURN_LEAD) / (0.34 + TURN_LEAD));
   const pose = blendSamples(a, b, body, eyes);
-  if (previous.pose === 'kiosk' || previous.pose === 'desk') {
-    // Clear the tray before letting an arm drop into its first swing.
+  if (['kiosk', 'desk', 'setup', 'pack'].includes(previous.pose)) {
+    // Clear the tray, or the edge of the cart, before letting an arm drop into its first swing.
     const lift = smooth((tau + 0.28) / 0.28) * (1 - smooth((tau - 0.16) / 0.5));
     const stepBack = 0.09 * smooth((tau + TURN_LEAD) / TURN_LEAD) * (1 - smooth((tau - 0.27) / 0.25));
     const away = mul(fwdOf(previous.yaw), -stepBack);
