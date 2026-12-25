@@ -69,7 +69,7 @@ export const NODES = {
   red_panel: { x: -14.0, z: 3.36, facing: FACE.nz },
   orange_hold: { x: -15.65, z: 3.36, facing: FACE.nz },
   orange_start: { x: -2.0, z: 13.6, facing: FACE.nx },
-  qa_wait: { x: -16.65, z: 3.78, facing: FACE.px },
+  qa_wait: { x: -16.65, z: 3.71, facing: FACE.px },
 };
 
 /** Undirected walk graph. `stairs: true` edges are climbed slowly. */
@@ -172,27 +172,46 @@ export { yawTo };
 export const FIX = {
   // Where the palm hovers: the fingertips reach down to the keys from there.
   keyboard: { x: -22.07, y: 1.088, z: 9.4 },
-  mouse: { x: -22.05, y: 1.07, z: 9.08 },
+  // The mouse on its tilted pad: its middle, which way it points, and the pad's own up.
+  mouse: { x: -22.08, y: 1.016, z: 9.08, ahead: { x: -0.9857, y: -0.1188, z: 0.1197 }, up: { x: -0.1197, y: 0.9928, z: 0 } },
   kioskFloor: { x: -21.44, y: 0.016, z: 8.72 },
   badge: { x: -22.22, y: 1.2, z: 8.96 },
   monitor: { x: -22.4, y: 1.45, z: 9.4 },
   qaKeyboard: { x: -6.71, y: 1.096, z: 10.4 },
   qaTablet: { x: -6.65, y: 1.0235, z: 10.02 },
   qaMonitor: { x: -6.36, y: 1.42, z: 10.4 },
-  // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95.
+  // Tool crib shelving (front face at x = -27.45): shelf tops at 0.45 / 0.95 / 1.45 / 1.95. `yaw`: where a tool points, away from the arm that takes it.
   cribTote: { x: -27.28, y: 0.95, z: 7.6 },
-  cribShelf: { drill: { x: -27.6, y: 1.45, z: 7.15 }, sealgun: { x: -27.6, y: 1.45, z: 7.95 },
+  cribShelf: { drill: { x: -27.6, y: 1.45, z: 6.93, yaw: -Math.PI / 2 }, sealgun: { x: -27.6, y: 1.45, z: 7.94, yaw: -Math.PI / 2 },
     hikit: { x: -27.55, y: 0.95, z: 6.95 }, boltkit: { x: -27.55, y: 0.95, z: 6.95 },
-    driver: { x: -27.6, y: 1.45, z: 7.15 }, oversize: { x: -27.6, y: 0.45, z: 7.3 } },
-  shadow: { bitcase: { x: -27.4, y: 1.32, z: 8.55 }, wrench: { x: -27.4, y: 1.62, z: 8.8 },
-    bitmissing: { x: -27.4, y: 1.32, z: 8.55 }, drawer: { x: -27.4, y: 0.75, z: 8.75 } },
-  // Bench layout seen from the mechanic (facing +z): their right hand is toward −x.
-  bench: { tote: { x: -17.6, y: BENCH.h, z: 6.86 }, drill: { x: -18.18, y: BENCH.h, z: 6.62 },
-    bitcase: { x: -17.98, y: BENCH.h, z: 6.88 }, hikit: { x: -17.05, y: BENCH.h, z: 6.66 }, boltkit: { x: -17.05, y: BENCH.h, z: 6.66 },
+    driver: { x: -27.6, y: 1.45, z: 6.93, yaw: -Math.PI / 2 }, oversize: { x: -27.6, y: 0.45, z: 7.3 } },
+  shadow: { bitcase: { x: -27.4, y: 1.278, z: 8.55 }, wrench: { x: -27.4, y: 1.62, z: 8.8 },
+    bitmissing: { x: -27.4, y: 1.278, z: 8.55 }, drawer: { x: -27.4, y: 0.75, z: 8.75 } },
+  // Bench layout seen from the mechanic (facing +z): their right hand is toward −x. The tote stands lengthwise, the way it is carried.
+  bench: { tote: { x: -17.72, y: BENCH.h, z: 6.84 }, drill: { x: -18.18, y: BENCH.h, z: 6.62 },
+    bitcase: { x: -18.02, y: BENCH.h, z: 6.88 }, hikit: { x: -17.05, y: BENCH.h, z: 6.66 }, boltkit: { x: -17.05, y: BENCH.h, z: 6.66 },
     wrench: { x: -17.0, y: BENCH.h, z: 6.83 }, sealgun: { x: -17.30, y: BENCH.h, z: 6.72 },
     driver: { x: -18.18, y: BENCH.h, z: 6.62 }, cutter: { x: -17.0, y: BENCH.h, z: 6.83 } },
   rackPanel: { x: -14.6, y: 0.62, z: 7.42 },
 };
+
+/** Where a hand goes for a thing in the tote, from the middle of its bar: toward the end people stand at, up, and to their left. */
+const IN_TOTE = { flat: [-0.1, -0.1, -0.067], wrench: [0.073, -0.148, 0.102], tool: [0.24, 0.02, -0.05] };
+export function inTote(id, tote, rotY = 0) {
+  const [near, up, left] = IN_TOTE[/case|kit/.test(id) ? 'flat' : id] || IN_TOTE.tool, c = Math.cos(rotY), s = Math.sin(rotY);
+  return { x: tote.x + near * c + left * s, y: tote.y + 0.23 + up, z: tote.z - near * s + left * c };
+}
+
+/** How a hand lies on a mouse: from the wrist to the middle of the mouse, how high the bones of the wrist are over the pad, how the hand rises to the knuckles. */
+export const MOUSE = { ahead: 0.122, wrist: 0.03, slope: 0.28 };
+
+/** Boards and tops a hand has to go round: the height of each, the edge people stand at, which way it faces, and how far it runs. */
+export const LEDGES = [
+  { y: BENCH.h, edge: BENCH.z - BENCH.d / 2, axis: 'z', out: -1, from: BENCH.x - BENCH.w / 2, to: BENCH.x + BENCH.w / 2 },
+  ...[0.95, 1.45].map((y) => ({ y, edge: -27.44, axis: 'x', out: 1, from: 5.9, to: 8.3 })),
+  { y: 0.95, edge: -27.005, axis: 'x', out: 1, from: 7.33, to: 7.87 },
+  { y: 0.75, edge: -27.45, axis: 'x', out: 1, from: 8.3, to: 9.3 },
+];
 
 /** Distance from the work surface to a panel screw head or a Hi-Lok collar, in meters.
  * A misaligned collar stops partway down. The tool and the part must follow the same travel. */

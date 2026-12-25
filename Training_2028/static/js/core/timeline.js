@@ -12,7 +12,7 @@
  * counts × per-item times), so the answer key can never drift from what is on screen.
  */
 import { lookupTask, LEAN_ORDER } from './catalog.js';
-import { NODES, FIX, groundHeight, insideWorkArea, holePoint, WORKPIECES } from './layout.js';
+import { NODES, FIX, groundHeight, insideWorkArea, holePoint, WORKPIECES, inTote } from './layout.js';
 import { buildWalk, pointAt, distanceAt } from './path.js';
 import { carryFrame, installedPanelFrame, rackPanelFrame } from './poses.js';
 
@@ -324,8 +324,15 @@ const toteSlots = [
   { x: 0.12, y: 0.06, z: 0.08 }, { x: 0, y: 0.1, z: 0 }, { x: 0, y: 0.12, z: 0.02 },
 ];
 
+/** On the bench the tote stands with one end toward the mechanic, as it does in the crib. */
+const ALONG = Math.PI / 2;
+
 /** With a tote in the right hand a mechanic stops at the kiosk in front of the badge reader, off the node by this much. */
 const AT_READER = { x: 0, z: -0.28 };
+
+/** Where to stand to put something into the tote in the crib: with the shoulder of that arm before it, and further back with a long tool, whose handle comes out over the rim. */
+const DROP = { L: { x: 0.03, z: -0.05 }, R: { x: 0.06, z: 0 }, long: { x: 0.14, z: 0.12 } };
+const LONG = ['drill', 'driver', 'sealgun', 'cutter'];
 
 /** Where along the crib to stand for a reach: to one side of the pull-out shelf in the middle, never against it. */
 const besideShelf = (z) => Math.abs(z) < 0.5 ? 0.5 * (Math.sign(z) || 1) : z;
@@ -363,7 +370,6 @@ const ACTIVITIES = {
     const items = p.items;
     const lift = p.lift === false ? 0.6 : 1.6;
     const per = (dur - lift) / items.length;
-    seg.params.tote = { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 };
     seg.params.picks = items.map((id, i) => {
       const from = FIX.cribShelf[id] || FIX.shadow[id];
       if (!from) throw new Error(`No crib location for ${id}`);
@@ -371,12 +377,12 @@ const ACTIVITIES = {
       // Facing the shelves (−x), the left hand is toward +z.
       const hand = from.z > NODES.crib.z + 0.35 ? 'L' : 'R';
       ctx.prop(id, start + t0 + per * 0.5, { mode: 'hand', actor: actorId, hand });
-      ctx.prop(id, start + t0 + per * 0.9, { mode: 'in', container: 'tote', slot: i });
+      ctx.prop(id, start + t0 + per * 0.9, { mode: 'in', container: 'tote', slot: i, on: onTop(ctx.tl, id, start + t0) });
       ctx.sub(`Pick ${LABEL[id] || id}`, start + t0, start + t1);
       ctx.sfx(start + t0 + per * 0.9, 'clink');
       const dz = from.z - NODES.crib.z;
-      const dx = from.y < 1.2 ? -0.33 : clamp(from.x - seg.x + 0.57, -0.26, 0);
-      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, t0, t1, shift: { x: dx, y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.75)) } };
+      const dx = from.y < 1.2 ? -0.33 : clamp(from.x - seg.x + 0.58, -0.26, 0);
+      return { prop: id, hand, from: { ...from, y: from.y + 0.06 }, to: inTote(id, FIX.cribTote), t0, t1, drop: hand === 'R' && LONG.includes(id) ? DROP.long : DROP[hand], shift: { x: dx, y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.2, -0.75, 0.86)) } };
     });
     if (p.lift === false) return;
     seg.params.liftAt = dur - lift;
@@ -390,7 +396,7 @@ const ACTIVITIES = {
     const per = dur / (spots.length + 2);
     seg.params.moves = spots.map((sp, i) => {
       const dz = sp.z - seg.z;
-      return { hand: dz > 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per,
+      return { hand: dz > 0.35 ? 'L' : 'R', from: sp, to: sp, returnFrac: 1, t0: (i + 0.6) * per, t1: (i + 1.5) * per, pick: 0.58,
         shift: { x: sp.y < 0.9 ? -0.03 : sp.y < 1.2 ? -0.33 : Math.max(-0.25, sp.x - seg.x + 0.6), y: 0, z: besideShelf(clamp(dz - Math.sign(dz) * 0.15, -0.85, 0.85)) } };
     });
     ctx.sub('Look for drill bit on shadow board', start, start + per * 1.6);
@@ -398,8 +404,8 @@ const ACTIVITIES = {
     ctx.sub('Find bit in wrong drawer', start + dur - per, start + dur);
     if (p.found) {
       ctx.prop(p.found, start + dur - per * 1.2, { mode: 'hand', actor: actorId, hand: 'L' });
-      ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4 });
-      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, pick: 0.3, put: 0.95, shift: { x: -0.03, y: 0, z: 0.85 } });
+      ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4, on: onTop(ctx.tl, p.found, start) });
+      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: inTote(p.found, FIX.cribTote), drop: DROP.L, t0: dur - per * 1.5, t1: dur - per * 0.5, pick: 0.3, put: 0.95, shift: { x: -0.03, y: 0, z: 0.85 } });
     }
     // Lift the tote and go.
     seg.params.toteLiftAt = dur - 0.25;
@@ -414,17 +420,19 @@ const ACTIVITIES = {
     const grab = 1.2;
     const per = (dur - place - assemble - grab) / items.length;
     if (per < 0.8) throw new Error('setup: duration too short for items');
-    ctx.prop('tote', start + place * 0.8, { mode: 'at', pos: FIX.bench.tote, rotY: 0 });
+    ctx.prop('tote', start + place * 0.8, { mode: 'at', pos: FIX.bench.tote, rotY: ALONG });
     ctx.sfx(start + place * 0.8, 'thud');
     ctx.sub('Set tote on cart', start, start + place);
     const moves = [{ hand: 'R', from: { ...FIX.bench.tote, y: FIX.bench.tote.y + 0.1 }, to: { ...FIX.bench.tote, y: FIX.bench.tote.y + 0.1 }, t0: 0, t1: place }];
+    // The kit goes along in the hand when he leaves; the small tools of the pouch go from the tote straight to the belt.
+    const [kit, ...belt] = p.pouch || [];
     items.forEach((id, i) => {
-      const t0 = place + i * per;
-      const to = FIX.bench[id];
+      const t0 = place + i * per, stow = belt.includes(id);
+      const to = stow ? bodyPouch(actorId, ctx.tl) : FIX.bench[id];
       const hand = to.x < NODES.bench.x - 0.05 ? 'R' : 'L';
-      moves.push({ hand, from: { ...FIX.bench.tote, y: FIX.bench.tote.y + 0.12 }, to: { ...to, y: to.y + 0.05 }, t0, t1: t0 + per });
+      moves.push({ hand, from: inTote(id, FIX.bench.tote, ALONG), to: stow ? to : { ...to, y: to.y + 0.05 }, t0, t1: t0 + per, belt: stow && per * 0.9 });
       ctx.prop(id, start + t0 + per * 0.5, { mode: 'hand', actor: actorId, hand });
-      ctx.prop(id, start + t0 + per * 0.9, { mode: 'at', pos: to, rotY: p.rot?.[id] ?? 0 });
+      ctx.prop(id, start + t0 + per * 0.9, stow ? { mode: 'pouch', actor: actorId } : { mode: 'at', pos: to, rotY: p.rot?.[id] ?? (id === kit ? Math.PI : 0) }); // a bin stands with its low side toward him
       ctx.sfx(start + t0 + per * 0.9, 'clink');
     });
     ctx.sub('Lay out tools & fasteners', start + place, start + place + items.length * per);
@@ -438,12 +446,12 @@ const ACTIVITIES = {
     ctx.loop(start + a0 + 0.9 + assemble * 0.65, start + a0 + 0.9 + assemble * 0.85, main === 'drill' ? 'drill-test' : 'driver-test');
     // Stow the hand tools in the belt pouch.
     const g0 = a0 + 0.9 + assemble;
-    // The final sub-step is shorter than the pickup. Stow the kit together before
-    // walking away, without attaching several tools to the same palm on the stairs.
-    if (p.pouch?.length) {
-      const spot = FIX.bench[p.pouch[0]];
-      moves.push({ hand: 'L', from: { ...spot, y: spot.y + 0.05 }, to: null, t0: g0, t1: dur });
-      for (const id of p.pouch) ctx.prop(id, start + dur - 0.1, { mode: 'pouch', actor: actorId });
+    // The final sub-step is shorter than the pickup: the hand sets off as the drill test winds down, and has the kit at the belt as he turns to go.
+    if (kit) {
+      const spot = FIX.bench[kit];
+      moves.push({ hand: 'L', from: { ...spot, y: spot.y + 0.05 }, to: null, t0: g0 - 0.3, t1: dur });
+      ctx.prop(kit, start + g0 - 0.3, { mode: 'hand', actor: actorId, hand: 'L' });
+      ctx.prop(kit, start + dur + 0.45, { mode: 'pouch', actor: actorId });
     }
     ctx.sub('Stow hand tools in pouch', start + g0, start + dur);
     seg.params.moves = moves;
@@ -460,11 +468,11 @@ const ACTIVITIES = {
       const t0 = i * per;
       const st = currentProp(ctx.tl, id, start);
       const from = st.mode === 'at' ? { ...st.pos, y: st.pos.y + 0.05 } : null;
-      const hand = from && from.x > NODES[ctx.tl.actors[actorId].node].x + 0.05 ? 'L' : 'R';
-      const src = from || bodyPouch(actorId, ctx.tl, start);
-      moves.push({ hand, from: src, to: { ...FIX.bench.tote, y: FIX.bench.tote.y + 0.12 }, t0, t1: t0 + per });
+      const src = from || bodyPouch(actorId, ctx.tl);
+      const hand = src.x > NODES[ctx.tl.actors[actorId].node].x + 0.05 ? 'L' : 'R';
+      moves.push({ hand, from: src, to: inTote(id, FIX.bench.tote, ALONG), t0, t1: t0 + per, belt: !from && per * 0.5 });
       ctx.prop(id, start + t0 + per * 0.5, { mode: 'hand', actor: actorId, hand });
-      ctx.prop(id, start + t0 + per * 0.9, { mode: 'in', container: 'tote', slot: i % toteSlots.length });
+      ctx.prop(id, start + t0 + per * 0.9, { mode: 'in', container: 'tote', slot: i % toteSlots.length, on: onTop(ctx.tl, id, start + t0) });
       ctx.sfx(start + t0 + per * 0.9, 'clink');
       ctx.sub(`Pack ${LABEL[id] || id}`, start + t0, start + t0 + per);
     });
@@ -557,13 +565,15 @@ function currentProp(tl, id, t) {
   return cur;
 }
 
-/** The right-hip tool pouch of an actor standing at their current node. */
+/** Where a tool hangs on the belt: at the right hip of an actor standing at their current node. */
 function bodyPouch(actorId, tl) {
-  const a = tl.actors[actorId];
-  const n = NODES[a.node];
-  const yaw = n.facing ?? a.yaw;
-  return { x: n.x - Math.cos(yaw) * 0.2, y: 0.98, z: n.z + Math.sin(yaw) * 0.2 };
+  const n = NODES[tl.actors[actorId].node], yaw = n.facing ?? tl.actors[actorId].yaw;
+  return { x: n.x - Math.cos(yaw) * 0.21, y: 0.98, z: n.z + Math.sin(yaw) * 0.21 };
 }
+
+/** Flat things share one corner of the tote: whatever comes second lies on the first. */
+const FLAT = ['bitcase', 'hikit', 'boltkit'];
+const onTop = (tl, id, t) => FLAT.includes(id) && FLAT.some((q) => q !== id && tl.props[q] && currentProp(tl, q, t).mode === 'in');
 
 /**
  * Shared runner for work at the skin. Params: wp, holes (indices), per (s per item), tool,

@@ -73,15 +73,21 @@ class Garment:
 
 def shirt():
     s = Garment('shirt'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); side = F['side']; front = (s.lab == 0) * 1.0; body = (s.lab < 2) * 1.0; arm = 1 - body; st = F['station']; hem, neck = F['hem'], F['neck']; cuff = st[s.mask].max(); free = np.maximum(ss(-hem, -.012, -.004) * body, np.maximum(ss(-neck, -.012, -.004), ss(st, cuff - .012, cuff - .004) * arm)); s.seam((1 - free) * (s.lab != 0))
-    elbow = np.exp(-((np.abs(x) - abs(H['lowerarm01.L'][0])) / .075) ** 2) * arm; pit = np.exp(-(F['armhole'] / .07) ** 2) * .8; waist = np.exp(-((hem - .05) / .07) ** 2) * body; w = np.clip(.26 + .85 * elbow + .7 * pit + .55 * waist + .5 * ss(st, cuff - .16, cuff - .05) * arm, 0, 1.25) * (1 if s.kind != 'tee' else .72) * (.62 if who == 'qa' else 1); s.creases(np.where(arm > 0, w * .3, w * 1.6 + .25), 11, dict(red=1, orange=.3, qa=.6)[who]); s.folds(dict(red=.9, orange=.72, qa=.7)[who], np.where(arm > 0, .72, .35))
+    elbow = np.exp(-((np.abs(x) - abs(H['lowerarm01.L'][0])) / .075) ** 2) * arm; pit = np.exp(-(F['armhole'] / .07) ** 2) * .8; waist = np.exp(-((hem - .05) / .07) ** 2) * body; w = np.clip(.26 + .85 * elbow + .7 * pit + .55 * waist + .5 * ss(st, cuff - .16, cuff - .05) * arm, 0, 1.25) * (1 if s.kind != 'tee' else .72) * (.62 if who == 'qa' else 1); s.creases(np.where(arm > 0, w * .3, w), 11, .12)     # a pressed shirt: its folds are those of the moment, from the simulation
     if s.kind == 'tee': s.stitch(hem - .021, x, body); s.stitch(hem - .0245, x, body); s.stitch(cuff - st - .021, s.arc, arm); s.stitch(cuff - st - .0245, s.arc, arm); s.h += (.0006 * (1 - ss(hem, .020, .022)) * body + .0006 * ss(st, cuff - .022, cuff - .020) * arm).astype('f4'); s.stitch(neck - .0205, x, body)
-    top = H['neck01'][1]; sm = .5 * (s.no(.07, .05, 61) + s.no(.02, .02, 62))
+    top = H['neck01'][1]; sm = .5 * (s.no(.07, .05, 61) + s.no(.02, .02, 62)); end = (cuff - st) * .26     # metres to the end of the sleeve
+    if s.kind != 'tee':
+        band = .062 if s.kind == 'work' else .024; on = ss(-end, -band - .0008, -band + .0008) * arm; s.h += (.0011 * on).astype('f4'); s.cav *= 1 - .5 * np.exp(-((end - band - .0012) / .0014) ** 2) * arm; s.stitch(end - band + .0022, s.arc, arm); s.stitch(end - .0025, s.arc, arm)
+        if s.kind == 'work': s.stitch(end - band + .0085, s.arc, arm)
     if s.kind == 'polo' or who == 'qa':
         pl = front * ss(y, top - .19, top - .185); s.stitch(np.abs(x) - .0135, y, pl); s.h += (.0009 * ss(-np.abs(x), -.0165, -.0155) * pl).astype('f4'); s.cav *= 1 - .4 * np.exp(-((np.abs(x) - .0165) / .0011) ** 2) * pl; s.stitch(y - (top - .183), x, front * (np.abs(x) < .0165))
     elif s.kind != 'tee':
-        s.stitch(np.abs(x) - .0145, y, front); s.h += (.0010 * ss(-np.abs(x), -.0185, -.0172) * front).astype('f4'); s.cav *= 1 - .45 * np.exp(-((np.abs(x) - .0185) / .0012) ** 2) * front
-        yp = H['spine02'][1] + .012 if 'spine02' in H else top - .2
-        for sx in (-1, 1): s.edge_box(x, y, sx * .088, yp - .035, .056, .066, .012, front); s.edge_box(x, y, sx * .088, yp + .026, .059, .021, .006, front, .0013); s.h += (.0012 * np.exp(-((x - sx * .088) ** 2 + (y - yp - .014) ** 2) / .0052 ** 2) * front).astype('f4')
+        # The button strip is a folded band: it lies over the other side and ends in an edge that throws a line of shadow.
+        s.stitch(np.abs(x) - .0145, y, front); s.h += (.0016 * ss(-np.abs(x), -.0187, -.0174) * front).astype('f4'); s.cav *= 1 - .62 * np.exp(-((x - .0192) / .0013) ** 2) * front - .34 * np.exp(-((x + .0192) / .0013) ** 2) * front
+        yp = top - .258     # chest pockets: the seam of the flap sits a hand's width under the collarbone
+        for sx in (-1, 1):
+            cx = sx * .092; s.edge_box(x, y, cx, yp - .038, .057, .069, .014, front, .0011); dip = .010 * np.clip(1 - np.abs(x - cx) / .060, 0, 1) * ss(yp + .026 - y, -.012, .014); d = s.edge_box(x, y + dip, cx, yp + .026, .061, .0225, .004, front, .0017)     # the flap comes to a blunt point
+            s.cav *= 1 - .40 * np.exp(-np.maximum(d, 0) / .0035) * (d > 0) * (y + dip < yp + .006) * (np.abs(x - cx) < .063) * front; s.h += (.0013 * np.exp(-((x - cx) ** 2 + (y - yp - .004) ** 2) / .0052 ** 2) * front).astype('f4')
         yoke = top - .085; back = (s.lab == 1) * 1.0; s.stitch(y - yoke, x, back); s.stitch(y - yoke + .006, x, back); s.h += (.0007 * ss(y, yoke - .0006, yoke + .0006) * back).astype('f4')
     base = dict(red='#84282a', orange='#b9582a', qa='#2a4f85')[who]
     def dirt(col):
@@ -91,7 +97,7 @@ def shirt():
 def trousers():
     s = Garment('trousers'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); hem, wd, side, outer, ce = F['hem'], F['waist'], F['side'], F['outer'], F['center']; front = (side > 0) * 1.0; back = 1 - front; free = np.maximum(ss(-hem, -.012, -.004), ss(-wd, -.012, -.004)); s.seam((1 - free) * back)
     kn = H['lowerleg01.L'][1]; hip = H['upperleg01.L'][1]; knee = np.exp(-((y - kn) / .085) ** 2); crot = np.exp(-((y - (hip - .05)) / .08) ** 2) * np.exp(-(np.abs(ce) / .13) ** 2); brk = np.exp(-(hem / .13) ** 2)
-    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .35); s.folds(1.0, .4)
+    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .35); s.folds(.35, .4)
     for q in (.0205, .0175 + .0065): s.stitch(hem - q, s.arc if False else x + z, 1.0)
     s.h += (.0011 * (1 - ss(hem, .0225, .0255))).astype('f4'); s.h += (.0014 * (1 - ss(wd, .037, .0385))).astype('f4'); s.cav *= 1 - .45 * np.exp(-((wd - .0385) / .0013) ** 2); s.stitch(wd - .036, x + z, 1.0); s.stitch(wd - .0025, x + z, 1.0)
     # Fly, slant pockets in front, patch pockets behind, tool pocket low on the thigh.

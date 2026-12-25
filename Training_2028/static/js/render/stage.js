@@ -5,8 +5,9 @@
 import * as THREE from '../../vendor/three.min.js';
 import { heldFast, Human } from './human.js';
 import { buildHandling, placeTool } from './handling.js';
-import { TOOL_META, TOTE_POSES } from './toolmeta.js';
-import { hanging, samplePose, propState, panelFrame } from '../core/poses.js';
+import { HOLDS, RIM, ROOM, TOOL_META, ridesAt } from './toolmeta.js';
+import { clearLedges, hanging, samplePose, propState, panelFrame } from '../core/poses.js';
+import { FUSELAGE } from '../core/layout.js';
 import { bell } from '../core/vec.js';
 
 const { lerp } = THREE.MathUtils, UP = new THREE.Vector3(0, 1, 0);
@@ -31,6 +32,9 @@ const kept = (map, n, find) => {
   return map.get(n);
 };
 
+const HULL = { a: new THREE.Vector3(FUSELAGE.xNose + 4, FUSELAGE.yc, 0), d: new THREE.Vector3(50, 0, 0), r: FUSELAGE.r, r2: FUSELAGE.r };
+const PUPPET = Object.assign(new THREE.Object3D(), { userData: TOOL_META.tote });
+
 export class Stage {
   /** rigs: { red, orange, qa } bind-pose skeletons. */
   constructor(tl, rigs) {
@@ -38,7 +42,7 @@ export class Stage {
     this.actors = Object.keys(tl.actors);
     this.humans = Object.fromEntries(this.actors.map((id) => [id, new Human(rigs[id] || rigs.red)]));
     // The same people again, to try a moment other than the one on show, and what was found out that way.
-    this.trials = Object.fromEntries(this.actors.map((id) => [id, { human: new Human(rigs[id] || rigs.red), script: new Map(), sinks: new Map(), ways: new Map() }]));
+    this.trials = Object.fromEntries(this.actors.map((id) => [id, { human: new Human(rigs[id] || rigs.red), script: new Map(), sinks: new Map(), ledges: new Map(), ways: new Map() }]));
     this.tools = {};
     for (const [id, p] of Object.entries(tl.props)) {
       const node = new THREE.Object3D();
@@ -48,7 +52,7 @@ export class Stage {
     }
     // The tote moves first: anything in it uses the tote's transform from this same sample.
     this.order = Object.keys(this.tools).sort((a, b) => Number(b === 'tote') - Number(a === 'tote'));
-    this.handling = buildHandling(tl, this.tools, TOTE_POSES);
+    this.handling = buildHandling(tl, this.tools);
     this.changes = this.findChanges();
     this.samples = {};
   }
@@ -94,7 +98,7 @@ export class Stage {
     keys.forEach((k, i) => {
       if (k.mode !== 'hand' || k.actor !== id) return;
       const end = keys[i + 1]?.t ?? Infinity;
-      out[k.hand] = Math.max(out[k.hand] || 0, smoothstep(t, k.t - 0.4, k.t + 0.05) * (1 - smoothstep(t, end - 0.05, end + 0.4)));
+      out[k.hand] = Math.max(out[k.hand] || 0, smoothstep(t, k.t - 0.45, k.t) * (1 - smoothstep(t, end, end + 0.45)));
     });
     return out;
   }
@@ -113,16 +117,27 @@ export class Stage {
     return this.samples;
   }
 
-  /** What someone has in each hand at t: the handle, whether it has to touch the work, and which hand has a tablet. */
+  /** What elbows go round: the fuselage, and the rim of the tote where it stands, so that a forearm reaches in over it. */
+  solid(s, t) {
+    const st = propState(this.tl, 'tote', t), out = s.z < FUSELAGE.r + 1.2 ? [HULL] : [];
+    if (st?.mode !== 'at' || Math.hypot(st.pos.x - s.x, st.pos.z - s.z) > 1.6) return out;
+    placeTool(PUPPET, 'tote', st);
+    const { x, y, z, r } = RIM, at = [[-x, -z], [x, -z], [x, z], [-x, z]].map(([a, b]) => new THREE.Vector3(a, y, b).applyQuaternion(PUPPET.quaternion).add(PUPPET.position));
+    return [...out, ...at.map((a, i) => ({ a, d: at[(i + 1) % 4].clone().sub(a), r, r2: r }))];
+  }
+
+  /** What someone has in each hand at t: the handle, whether it has to touch the work, how a box is held, and which hand has a tablet. */
   inHand(id, t) {
-    const out = { held: undefined, contact: undefined, tray: undefined };
+    const out = { held: undefined, contact: undefined, tray: undefined, boxes: undefined, room: undefined };
     for (const tool of this.order) {
-      const st = propState(this.tl, tool, t), { handle, kind } = this.tools[tool].userData;
+      const st = propState(this.tl, tool, t), { handle, kind, hold } = this.tools[tool].userData;
       if (st?.mode !== 'hand' || st.actor !== id) continue;
+      if (ROOM[kind]) (out.room ??= {})[st.hand] = ROOM[kind];
       if (handle) (out.held ??= {})[st.hand] = handle;
       // A flashlight points at the work from a distance; every other hand tool has to touch it.
       if (handle && kind !== 'flashlight') (out.contact ??= {})[st.hand] = true;
       if (kind === 'tablet') out.tray = st.hand;
+      if (HOLDS[hold]) (out.boxes ??= {})[st.hand] = hold;
     }
     return out;
   }
@@ -140,7 +155,11 @@ export class Stage {
     const s = samplePose(this.tl, id, t);
     s.inHand = this.inHand(id, t);
     s.contact = s.inHand.contact;
+    s.room = s.inHand.room;
+    s.solid = this.solid(s, t);
+    s.toteYaw = s.yaw + Math.PI / 2; // at the side: the long way of the tote is the way he goes, its bar across
     this.handling(s, id, t);
+    this.clear(s);
     // Steps drive the trunk of someone who walks.
     let near = Infinity;
     for (const seg of this.tl.actors[id].segs) if (seg.kind === 'walk') near = Math.min(near, Math.max(seg.t0 - t, t - seg.t1, 0));
@@ -159,11 +178,36 @@ export class Stage {
   /** How far a hand goes along with the body, 0..1, rather than being somewhere in the world. */
   along(s, side) { return Math.max(1 - s.still, hanging(s, side).w * (1 - (s.engaged?.[side] || 0))) * (1 - heldFast(s, side)); }
 
+  /** How much a hand has to do where it is, 0..1. */
+  busy(s, side) {
+    const { held, tray, boxes } = s.inHand;
+    return Math.max(...[s.engaged, s.brace, s.knee, s.rail].map((w) => w?.[side] || 0), s.pose?.[side]?.w || 0, s.typing?.w || 0, held?.[side] || boxes?.[side] || tray === side ? 1 : 0);
+  }
+
+  /** Hands with no business there keep clear of benches and shelves. */
+  clear(s) { clearLedges(s, (side) => this.busy(s, side)); }
+
   /** The script at a grid moment. */
   scripted(id, n) { return kept(this.trials[id].script, n, () => this.script(id, n * TICK)); }
 
-  /** The same with the hips as low as the legs need them: on the way down before a leg runs out of length, and in no hurry up again. */
+  /** The same as the legs allow it, with free hands clear of benches and shelves: a hand sets off round an edge before it gets there. */
   body(id, t) {
+    const s = this.lowered(id, t), { ledges } = this.trials[id], around = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+    const off = (n) => kept(ledges, n, () => {
+      const q = this.lowered(id, n * TICK), at = { ...q.hands };
+      this.clear(q);
+      return { L: new THREE.Vector3().copy(q.hands.L).sub(at.L), R: new THREE.Vector3().copy(q.hands.R).sub(at.R) };
+    });
+    for (const side of ['L', 'R']) {
+      const by = new THREE.Vector3();
+      for (const [n, w] of bell(t, 0.27, TICK)) by.addScaledVector(around.map((k) => off(n + k)[side]).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)), w);
+      s.hands[side] = by.multiplyScalar(1 - this.busy(s, side)).add(s.hands[side]);
+    }
+    return s;
+  }
+
+  /** The script with the hips as low as the legs need them: on the way down before a leg runs out of length, and in no hurry up again. */
+  lowered(id, t) {
     const s = this.plan(id, t), { human, sinks } = this.trials[id];
     const sink = (n) => kept(sinks, n, () => human.shortfall(this.plan(id, n * FINE)));
     // The least that is never less than the legs need, with nothing steeper in it than a body falls or rises on a stride.
@@ -182,20 +226,20 @@ export class Stage {
     const { human, ways } = this.trials[id], out = {}, pick = (list, size) => list.reduce((a, b) => (size(b) > size(a) ? b : a));
     const way = (n) => kept(ways, n, () => { this.pose(human, id, this.body(id, n * TICK), n * TICK); return human.ways; });
     for (const side of ['L', 'R']) {
-      const now = { hand: new THREE.Vector3(), turn: 0, loose: 0 };
-      for (const [n, w] of bell(t, 0.14, TICK)) now.loose += w * way(n)[side].loose;
+      const now = { hand: new THREE.Vector3(), turn: 0, loose: 0, lift: 0 };
+      for (const [n, w] of bell(t, 0.14, TICK)) for (const k of ['loose', 'lift']) now[k] += w * way(n)[side][k];
       for (const [n, w] of bell(t, 0.1, TICK)) {
-        const near = [-2, -1, 0, 1, 2].map((i) => way(n + i)[side]);
-        now.hand.addScaledVector(pick(near.map((q) => q.hand), (v) => v.length()), w);
-        now.turn += w * pick(near.map((q) => q.turn), Math.abs);
+        now.hand.addScaledVector(pick([-2, -1, 0, 1, 2].map((i) => way(n + i)[side].hand), (v) => v.length()), w);
       }
+      // An elbow has further to go.
+      for (const [n, w] of bell(t, 0.17, TICK)) now.turn += w * pick([-3, -2, -1, 0, 1, 2, 3].map((i) => way(n + i)[side].turn), Math.abs);
       out[side] = now;
     }
     return out;
   }
 
   pose(human, id, s, t) {
-    human.update(s, s.inHand.held, t, s.inHand.tray, this.holds(id, t), this.bails(id, t), this.changing(id, t));
+    human.update(s, s.inHand.held, t, s.inHand.tray, this.holds(id, t), this.bails(id, t), this.changing(id, t), TOOL_META.tote);
   }
 
   /**
@@ -246,18 +290,18 @@ export class Stage {
     s.gaze = { x: dir.x, y: dir.y, z: dir.z, dist: Math.max(0.35, dist / sum) };
   }
 
-  /** How closed each hand is on a tool: fingers wrap over a quarter second around each pick-up. */
+  /** What each hand is closed on, and how far: fingers wrap over a quarter second around each pick-up. */
   holds(id, t) {
-    const out = { L: 0, R: 0, torch: { L: 0, R: 0 } }, w = [0.08, 0.17, 0.25, 0.25, 0.17, 0.08];
+    const out = { L: [], R: [] }, w = [0.08, 0.17, 0.25, 0.25, 0.17, 0.08];
     for (const tool of this.order) {
-      const { handle } = this.tools[tool].userData;
-      if (!handle) continue;
+      const { handle, bar, hold } = this.tools[tool].userData, grip = handle?.grip || bar || HOLDS[hold]?.grip;
+      if (!grip) continue;
+      const share = { L: 0, R: 0 };
       w.forEach((k, i) => {
         const st = propState(this.tl, tool, t + (i - 2.5) * 0.055);
-        if (st?.mode !== 'hand' || st.actor !== id) return;
-        out[st.hand] = Math.min(1, out[st.hand] + k);
-        if (handle.torch) { out.torch[st.hand] = Math.min(1, out.torch[st.hand] + k); out.torch.grip = handle.torch; }
+        if (st?.mode === 'hand' && st.actor === id) share[st.hand] += k;
       });
+      for (const side of ['L', 'R']) if (share[side]) out[side].push([grip, share[side]]);
     }
     return out;
   }
@@ -279,8 +323,8 @@ export class Stage {
       else if (st.mode === 'hand') {
         const human = this.humans[st.actor], hand = human.hands[st.hand], s = this.samples[st.actor];
         if (id === 'tote') {
-          node.position.copy(hand.pos).y -= 0.01;
-          node.rotation.set(0, s.toteYaw ?? s.yaw + Math.PI / 2, 0);
+          node.position.copy(hand.pos);
+          node.rotation.set(0, s.toteYaw, 0);
         } else if (node.userData.kind === 'tablet') {
           // The screen (+Y) faces the holder's eyes; the head of the page is at -Z, away from them.
           const { x, n, z, center } = human.tablet;
@@ -289,12 +333,12 @@ export class Stage {
         } else {
           node.position.copy(hand.pos);
           node.quaternion.copy(hand.quat);
-          // The fist closes a few millimetres off the scripted point: ease that in, so the thing does not hop as it leaves the shelf.
+          // The hand may be a few millimetres off the scripted point: ease that in, so the thing does not hop as it leaves the shelf.
           if (!node.userData.handle) node.position.lerp(s.hands[st.hand], 1 - this.settled(id, t));
         }
       } else if (st.mode === 'in') {
         const box = this.tools[st.container];
-        const [x, y, z, rx = 0, ry = 0, rz = 0] = TOTE_POSES[this.tl.props[id].kind] || [0, -0.12, 0];
+        const [x, y, z, rx = 0, ry = 0, rz = 0] = ridesAt(this.tl.props[id].kind, st);
         node.position.set(x, y, z).applyQuaternion(box.quaternion).add(box.position);
         node.rotation.set(rx, ry, rz, 'YXZ');
         node.quaternion.premultiply(box.quaternion);

@@ -39,7 +39,7 @@ def along(chain_):          # direction of the limb at each point, turning smoot
         s_ = np.clip(((v - a) @ k) / np.linalg.norm(b - a), 0, 1); r = np.linalg.norm(v - (a + s_[:, None] * (b - a)), axis=1); m_ = r < best; best[m_] = r[m_]; u[m_] = k
     u = diffuse(t, u, 12); return u / np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-9)
 def limb(names): return np.where(v[:, :1] > 0, along([b + '.L' for b in names]), along([b + '.R' for b in names]))
-def more(share, u): return np.maximum(share, 0)[:, None] * np.stack([u[:, 0] ** 2, u[:, 1] ** 2, u[:, 2] ** 2, u[:, 0] * u[:, 1], u[:, 0] * u[:, 2], u[:, 1] * u[:, 2]], 1)
+def more(share, u): return np.broadcast_to(share, n)[:, None] * np.stack([u[:, 0] ** 2, u[:, 1] ** 2, u[:, 2] ** 2, u[:, 0] * u[:, 1], u[:, 0] * u[:, 2], u[:, 1] * u[:, 2]], 1)
 nv = normals(v, t); spare = np.zeros((n, 6)); begin = np.zeros((n, 3)); up = np.tile([0., 1, 0], (n, 1))
 if name == 'shirt':
     st, hem, neck = G['F_station'], G['F_hem'], G['F_neck']; arm = smoothstep(np.abs(v[:, 0]), 0.17, 0.24)
@@ -49,11 +49,14 @@ if name == 'shirt':
     if kind != 'tee':
         leash = np.minimum(leash, np.where(np.abs(v[:, 0]) > 0.25, 0.006 + 0.13 * np.maximum(0, cuff - 0.16 - st), 1))
         leash = np.minimum(leash, 0.004 + 0.5 * np.maximum(hem - 0.03, 0)); pin = (hem < 0.022).astype('f4')
-        P = [1.5e-6 if kind == 'work' else 1.0e-6, 0.22, 0.4, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 6 * double(cuff - st, 0.06) * (arm > .5) + 5 * double(neck, 0.03)
-        spare = more(0.09 * smoothstep(st, 0.05, 0.16) * smoothstep(cuff - st, 0.05, 0.09), limb(('upperarm01', 'lowerarm01', 'wrist'))) + more(0.075 * (arm < .5) * smoothstep(-hem, -0.34, -0.12) * smoothstep(hem, 0.02, 0.05), up)
+        # A trim cut in a firm twill: it lies smooth, with one soft fold at a bent elbow and a little blousing over the belt.
+        P = [2.0e-5 if kind == 'work' else 1.4e-5, 0.22, 0.4, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 6 * double(cuff - st, 0.06) * (arm > .5) + 5 * double(neck, 0.03)
+        sleeve = limb(('upperarm01', 'lowerarm01', 'wrist')); body = (1 - arm) * smoothstep(hem, 0.02, 0.05)
+        spare = more(0.02 * smoothstep(st, 0.05, 0.16) * smoothstep(cuff - st, 0.05, 0.09), sleeve) + more(-0.10 * arm * smoothstep(st, 0.08, 0.35) * smoothstep(cuff - st, 0.02, 0.2), np.cross(nv, sleeve))
+        spare += more(0.018 * body * smoothstep(-hem, -0.34, -0.12), up) + more(-0.05 * body * smoothstep(neck, 0.06, 0.16), np.cross(nv, up))
     else:
         leash = np.where((hem < 0.25) & (arm < 0.5), 0.05 + 0.05 * smoothstep(-hem, -0.25, 0), leash); pin = np.zeros(n, 'f4')
-        P = [0.8e-6, 0.19, 0.4, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 5 * double(hem, 0.022) + 5 * double(neck, 0.02)
+        P = [8e-6, 0.19, 0.4, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 5 * double(hem, 0.022) + 5 * double(neck, 0.02)
     pin = np.maximum(pin, (neck < 0.004).astype('f4'))
     thick = np.full(n, 0.0035)
     if who == 'qa': # quiet under the vest

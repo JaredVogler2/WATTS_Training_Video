@@ -348,7 +348,7 @@ def crib():
         K.rtube(c, (x0, .35, z), (x1, .8, z), .03, .012, .001) if z != z1 else None
     for y in (.45, .95, 1.45, 1.95):
         K.box('galv', ((x0 + x1) / 2, y - .003, z0 + 1.2), (x1 - x0, .006, 2.38), .001); K.box(c, (x1 + .004, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); K.box(c, (x0, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); [K.box('galv', ((x0 + x1) / 2, y - .02, z0 + d), (x1 - x0, .025, .03), .001) for d in (.4, .8, 1.6, 2.0)]
-        for i, d in enumerate((.3, .92, 1.5, 2.1)): sign(f'label{(i * 3 + int(y * 7)) % 8}', (x1 + .0135, y - .03, z0 + d), (0, 0, -1), (0, 1, 0), .11, .04, None)
+        for i, d in enumerate((.3, .98 if y == 1.45 else .92, 1.5, 2.05 if y == 1.45 else 2.1)): sign({(1.45, 1): 'label8', (1.45, 3): 'label9'}.get((y, i), f'label{(i * 3 + int(y * 7)) % 8}'), (x1 + .0135, y - .03, z0 + d), (0, 0, -1), (0, 1, 0), .11, .04, None)
     K.box('gray', (x0 - .035, 1.11, (z0 + z1) / 2), (.012, 2.22, z1 - z0), .002)
     # Pull-out tote shelf on gas struts (a tote rests at 0.95 m).
     K.box('galv', (x1 + .215, .941, 7.6), (.455, .018, .54), .003); [K.box(c, (x1 + .215, .925, 7.6 + d), (.455, .05, .012), .002) for d in (-.265, .265)]; [K.pipe('steel', [(x1, .66, 7.6 + d), (x1 + .37, .905, 7.6 + d)], .011, 10) for d in (-.25, .25)]
@@ -367,7 +367,7 @@ def crib():
     q = np.array([X + .007, 1.115, 8.55]); [K.box('steel', q + rotX(a) @ np.array([0, -.052, 0]) + [i * .0007 - .003, 0, 0], (.0005, .088, .0125), .0002, rotX(a)) for i, a in enumerate(np.linspace(-.55, .55, 9))]; K.box('plastic_blue', q + [.005, .012, 0], (.004, .062, .020), .0018); K.box('plastic_blue', q + [-.005, .012, 0], (.004, .062, .020), .0018); K.lathe('steel', [(.0005, .009), (.006, .009), (.006, 0)], q + [0, -.010, 0], (1, 0, 0), 14); pin(8.55, 1.148)
     # What hangs here gives the board its painted outlines (tex.py).
     T = [v[t][..., [2, 1]] for z, m, v, n, t, uv, c in K.parts[first:]]
-    for f, R_, o in (('wrench', np.eye(3), (-27.4, 1.62, 8.8)), ('bitcase', rotZ(np.pi / 2), (-27.4, 1.32, 8.55))):   # as they hang when the study starts
+    for f, R_, o in (('wrench', np.eye(3), (-27.4, 1.62, 8.8)), ('bitcase', np.array([[0., 1, 0], [0, 0, -1], [-1, 0, 0]]), (-27.4, 1.278, 8.55))):   # as they hang when the study starts
         Z = np.load(f'{OUT}/props.npz') if os.path.exists(f'{OUT}/props.npz') else {'names': []}
         for i, (z, m) in enumerate(Z['names']): T += [(Z[f'{i}_v'][Z[f'{i}_t']] @ R_.T + o)[..., [2, 1]]] if z == f else []
     np.save(f'{OUT}/board.npy', np.concatenate(T).astype('f4'))
@@ -390,7 +390,7 @@ def crib():
         for e in (-.3, .3): K.box('steel', (f + .003, y + h * .59, z + e * w), (.008, min(.04, h * .4), .026), .002); K.box('steel_dark', (f + .008, y + h * .64, z + e * w), (.004, .012, .02), .001)
         K.pipe('plastic_black', [(f - .002, y + h * .42, z - .055), (f + .024, y + h * .42, z - .055), (f + .024, y + h * .42, z + .055), (f - .002, y + h * .42, z + .055)], .007, 8, bend=.014); sign(f'label{lb}', (f + .0012, y + h * .8, z), (0, 0, -1), (0, 1, 0), min(.09, w * .4), min(.032, h * .3), None)
     def carton(x, y, z, d, h, w, lb=0, m='card'): K.box(m, (x, y + h / 2, z), (d, h, w), .004); K.box('paper', (x, y + h + .0002, z), (d - .004, .0008, .045), 0) if m == 'card' else None; sign(f'label{lb}', (x + d / 2 + .0012, y + h * .55, z - w * .12), (0, 0, -1), (0, 1, 0), min(.1, w * .6), .036, None)
-    case_('plastic_black', -27.71, 1.45, 6.1, .38, .1, .3, 1); case_('plastic_black', -27.715, 1.5505, 6.105, .38, .1, .3, 4); case_('plastic_gray', -27.7, 1.45, 6.47, .4, .22, .34, 2); carton(-27.7, 1.45, 6.77, .3, .13, .19, 5); carton(-27.71, 1.5808, 6.775, .28, .11, .18, 6)
+    case_('plastic_black', -27.71, 1.45, 6.1, .38, .1, .3, 1); case_('plastic_black', -27.715, 1.5505, 6.105, .38, .1, .3, 4); case_('plastic_gray', -27.7, 1.45, 6.47, .4, .22, .34, 2); carton(-27.7, 1.45, 7.29, .3, .13, .19, 5); carton(-27.71, 1.5808, 7.295, .28, .11, .18, 6)
     for i, m in enumerate(('paper', 'plastic_blue', 'paper', 'plastic_yellow')): K.lathe(m, [(.039, 0), (.057, 0), (.057, .024), (.039, .024), (.039, 0)], (-27.62 + .004 * (i % 2), 1.4502 + i * .0242, 7.545 + .003 * i), seg=26)
     carton(-27.74, 1.45, 7.6, .24, .16, .17, 7); case_('plastic_blue', -27.7, 1.45, 8.2, .36, .26, .1, 3)
     case_('tool_red', -27.7, .95, 6.16, .4, .17, .4, 0); case_('plastic_black', -27.7, 1.1205, 6.17, .36, .11, .34, 6); carton(-27.72, .95, 6.55, .3, .24, .26, 3); carton(-27.79, .95, 7.45, .26, .2, .3, 1); carton(-27.79, .95, 7.79, .26, .26, .3, 2, 'plastic_white'); case_('plastic_gray', -27.71, .95, 8.12, .38, .3, .22, 5)
