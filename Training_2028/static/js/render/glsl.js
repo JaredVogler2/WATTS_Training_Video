@@ -153,6 +153,10 @@ vec4 base(vec2 u) {
 }
 #define FLIP(u) vec2((u).x, 1. - (u).y)
 void main() {
+#ifdef THIN
+  // Without a graphics card, a triangle far thinner than a pixel gets a wrong depth and sparkles through whatever hides it.
+  { float w = gl_FragCoord.w; if (max(abs(dFdx(w)), abs(dFdy(w))) > w * .3) discard; }
+#endif
 #ifdef SPREAD
   envP = vP;
 #endif
