@@ -36,6 +36,11 @@ tools on the shadow board, so run `tex.py $W/set signs` after it. The background
 take: `simall.sh crew`. `lite.mjs` needs
 the npm package `meshoptimizer` (`MESHOPT` names the folder's `package.json`).
 
+Heads are built in this order, because each step looks at the ones before it: `fabric.py <who> …
+skin` (color and pores), `wear.py` (cap and glasses), `hair.py` (grows round both), `scalp.py` (tints
+the skin under the hair). Then the whole of `pack.py`, as the background crew has the same heads, and
+`web.py … people` and `tex` for the live view.
+
 Order after a change of motion:
 
 ```sh
