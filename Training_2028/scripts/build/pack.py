@@ -153,7 +153,7 @@ for who in () if only_set else ('red', 'orange', 'qa'):
             C1 = np.load(f"{W}/cloth/{who}_{p['name']}.npz"); cov = np.zeros(len(C1['v'])); cnt = 0
             for lv in (1, 2, 3):
                 O1, O2 = (np.memmap(f'{W}/take/level-{lv}_{who}_{g}.f32', 'f4', 'r').reshape(-1, len(c['v']), 3) for g, c in ((p['name'], C1), ('vest', C2)))
-                for fr in range(0, len(O1), 450): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .035) & (edge[j] > .045); cnt += 1
+                for fr in range(0, len(O1), 120): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .035) & (edge[j] > .045); cnt += 1
             always, some = cov == cnt, cov > 0; ci = p['ci']; p['v'] = (p['v'] - p['n'] * (some[ci] * .001)[:, None]).astype(p['v'].dtype); t = p['t'].copy(); t[always[ci][t].all(1)] = 0; p['t'] = t; print('under the vest', p['name'], int(always.sum()), 'of', len(always))
     A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; o = 0; info = []
     for p in P:

@@ -1,6 +1,6 @@
 """Render the films shot by shot, then encode them.
 
-    python master.py /opt/work render [level-1 …] [w=1600 h=900 spp=8 only=3,4]   → master/<level>/<shot>.mkv
+    python master.py /opt/work render [level-1 …] [only=3,4 w=1600 h=900 spp=6 …]  → master/<level>/<shot>.mkv
     python master.py /opt/work render level-1 by=16:15                            → the best quality that is done by 16:15 (UTC)
     python master.py /opt/work encode <outDir> [level-1 …] [mb=90]                → <outDir>/<level>.mp4 and .json
 
@@ -9,6 +9,7 @@ The shading cache starts afresh on a cut, never inside a shot, so a restart leav
 """
 import json, os, shutil, subprocess, sys, time
 FPS = 24; SIZE = (1600, 900)
+FULL = dict(spp=6, refl=10, lit=2, gloss=32, hairs=24)   # looks per pixel without a deadline; each can be set on the command line
 # Quality steps for a render with a deadline: size, looks per pixel, and time per frame relative to the middle step.
 STEPS = [((1600, 900), 'spp=4 refl=10 lit=2 gloss=32 hairs=24', 1.22), ((1440, 810), 'spp=4 refl=10 lit=2 gloss=32 hairs=24', 1.0), ((1280, 720), 'spp=4 refl=4 lit=1 gloss=32 hairs=16 blur=2', .74), ((1120, 630), 'spp=4 refl=4 lit=1 gloss=32 hairs=16 blur=2', .6)]
 def shots(work, level):
@@ -17,7 +18,7 @@ def shots(work, level):
 def frames(path):
     r = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', path], capture_output=True, text=True); return int(r.stdout.strip().strip(',') or 0) if r.returncode == 0 else 0
 def render(work, levels, o):
-    w, h = int(o.get('w', 1600)), int(o.get('h', 900)); only = {int(x) for x in o['only'].split(',')} if 'only' in o else None; sampling = [f"spp={o.get('spp', 8)}"]
+    w, h = int(o.get('w', 1600)), int(o.get('h', 900)); only = {int(x) for x in o['only'].split(',')} if 'only' in o else None; sampling = [f'{k}={o.get(k, FULL.get(k))}' for k in [*FULL, 'blur', 'bend'] if k in o or k in FULL]
     todo = {(level, i): b - a for level in levels for i, (a, b, _) in enumerate(shots(work, level)) if not (only and i not in only) and not (os.path.exists(f'{work}/master/{level}/{i:02d}.mkv') and frames(f'{work}/master/{level}/{i:02d}.mkv') == b - a)}
     by, pace, spent, seen = None, float(o.get('pace', 1.2)), 0., 0.   # pace: seconds per frame at the middle step, learned on the way
     if 'by' in o: hh, mm = map(int, o['by'].split(':')); g = time.gmtime(); by = time.time() + (hh * 60 + mm - g.tm_hour * 60 - g.tm_min) * 60 - g.tm_sec

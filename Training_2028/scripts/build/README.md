@@ -16,7 +16,7 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Background crew | `crew.js` (their take), `crew.txt` (who stands where, `crew-level-2.txt` and `crew-level-3.txt` dress and place them anew), `lite.mjs` | light copies of the three people in other clothes |
 | Body shapes | `volumes.py` | how wide each dressed body is, so that arms keep clear of it (`static/assets/live/rigs.json`) |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
-| Cloth | `sim_prep.py`, `drape.cpp`, `simall.sh` | the clothes, simulated through each whole film: trousers, the shirt over them, the vest over both |
+| Cloth | `sim_prep.py`, `drape.cpp`, `tuck.py`, `simall.sh` | the clothes, simulated through each whole film: trousers, the shirt over them, the vest over both. `tuck.py` keeps a tucked shirt behind its belt |
 | Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
 | Backgrounds | `plates.py`, `scene.py` (Blender Cycles) | one path traced picture of the empty hall per tripod |
 | Cameras | `shots.py` | which tripod looks at what, when. Also the name tag tracks |
@@ -42,6 +42,7 @@ Order after a change of motion:
 W=/path/to/work; B=scripts/build
 bash $B/simall.sh                                # joints, then cloth. Can be stopped and started again
 python $B/flutter.py $W                          # says which clothes tremble, if any do
+python $B/pack.py $W                             # leaves out cloth that the vest covers at every moment of the new takes
 for l in 1 2 3; do node $B/propdump.mjs $W/people $W/take level-$l 24; done
 python $B/shots.py $W plan                       # cameras, tag tracks, list of backgrounds
 python $B/plates.py …                            # only backgrounds whose size or place changed (see its top)

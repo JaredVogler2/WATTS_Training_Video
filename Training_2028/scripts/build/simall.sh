@@ -15,6 +15,7 @@ person() {
     local out=take/${take}_${who}_$g.f32
     if ! [ $out -nt take/${take}_$who.f32 -a $out -nt cloth/${who}_$g.bin -a $out -nt drape ]; then
       ./drape cloth/${who}_$g.bin cloth/${who}_body.bin take/${take}_$who.f32 $(node -p "const j=require('/opt/work/$j');j.bones+' '+j.frames") 24 $out.part 2.5 $under 2>&1 | grep -v "frame .*/" ; mv $out.part $out || exit 1
+      [ $g != shirt ] || venv/bin/python $B/tuck.py /opt/work $out || exit 1     # what is tucked in stays behind the belt
     fi
     under="cloth/${who}_$g.bin $out $under"
   done
