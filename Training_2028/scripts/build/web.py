@@ -48,7 +48,7 @@ def needles(v, t):
     A2 = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1); L = np.max([np.linalg.norm(v[t[:, i]] - v[t[:, (i + 1) % 3]], axis=1) for i in range(3)], 0); print('needles left', int(((A2 / np.maximum(L, 1e-9) < .0004) & (L > .12) & (A2 > 1e-9)).sum())); return v, A2 > 1e-9
 def static(pre, name, level, tag):
     m = G(pre + '.m').copy(); t = G(pre + '.t').astype('i8'); A = {k: G(pre + '.' + k).astype('f8') for k in ('v', 'n', 'uv')}; A['c'] = G(pre + '.c').astype('f8').reshape(-1, 1)
-    keep = np.linalg.norm(np.cross(A['v'][t[:, 1]] - A['v'][t[:, 0]], A['v'][t[:, 2]] - A['v'][t[:, 0]]), axis=1) > 1e-9; t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
+    keep = np.linalg.norm(np.cross(A['v'][t[:, 1]] - A['v'][t[:, 0]], A['v'][t[:, 2]] - A['v'][t[:, 0]]), axis=1) > 1e-9; keep &= m != MI.get('lid', -1); t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
     A['v'], keep = needles(A['v'], t); t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
     refine.m = m; A, t = refine(A, t); m = refine.m; vm = np.zeros(len(A['v']), 'i8'); vm[t.ravel()] = np.repeat(m, 3)
     # Join identical corners.
@@ -185,7 +185,7 @@ if 'tex' in WHAT:
         elif im.shape[2] == 4 and (im[..., 3] == 255).all(): im = im[..., :3]
         else: meta['alpha'] = 1
         cv2.imwrite(f, im, [cv2.IMWRITE_WEBP_QUALITY, q]); done[k] = meta; return meta
-    BIG = {'signs': 2048, 'floor': 1024, 'labels': 1024, 'panel_text': 1024, 'strap_text': 768, 'fin': 1024, 'flag': 1024, 'door': 1024, 'screens': 1024}; out = []
+    BIG = {'signs': 2048, 'floor': 1024, 'labels': 1024, 'panel_face': 2048, 'panel_text': 1024, 'strap_text': 768, 'fin': 1024, 'flag': 1024, 'door': 1024, 'screens': 1024}; out = []
     for n, r in zip(MATS, MT):
         d = dict(name=n, r=[round(float(x), 5) for x in r[:28]]); person_ = '.' in n
         for slot, j in (('base', 9), ('tile', 10), ('nh', 11), ('trough', 12), ('nor', 13), ('micro', 14)):
@@ -202,7 +202,7 @@ if 'tex' in WHAT:
     keep = {f'{k}.webp' for k in refs}; [os.remove(f'{OUT}/tex/{f}') for f in os.listdir(OUT + '/tex') if f not in keep]
     agx = np.fromfile(f'{W}/film/agx.f32', 'f4'); a8 = np.clip(np.round(agx * 255), 0, 255).astype('u1').reshape(-1, 3); Z = np.load(f'{W}/set/props.npz'); json.dump(dict(mats=out, tex={k: {a: b for a, b in m.items() if a != 'f'} for k, m in refs.items()}), open(f'{OUT}/materials.json', 'w'), separators=(',', ':')); print(len(refs), 'textures', sum(os.path.getsize(f'{OUT}/tex/{f}') for f in keep) / 1e6, 'MB')
     # Tools and parts, with how enclosed each point is.
-    ao = {}; b = np.fromfile(f'{W}/pack/props_ao.bin', 'i4'); f4 = b.view('f4'); o = 0
+    subprocess.run([f'{W}/film/bake', W, 'level-1', 'props=1', f'to={W}/pack/props_ao.bin'], check=True, stderr=subprocess.DEVNULL); ao = {}; b = np.fromfile(f'{W}/pack/props_ao.bin', 'i4'); f4 = b.view('f4'); o = 0
     for p in PROPS: n = b[o]; ao[p] = f4[o + 1:o + 1 + n]; o += 1 + n
     V = {k: [] for k in ('pos', 'nrm', 'uv', 'c', 'idx')}; P = []; ov = oi = 0
     for p in PROPS:

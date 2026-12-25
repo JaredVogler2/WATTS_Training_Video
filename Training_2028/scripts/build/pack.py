@@ -183,13 +183,13 @@ import job
 Z = np.load(f'{W}/set/set.npz'); sk = [(z, m, *(Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c'))) for i, (z, m) in enumerate(Z['names']) if m == 'skin_work']
 for wp in ('strap6', 'strap4', 'panel8'):
     A = [[] for _ in range(6)]; o = 0
-    for z, mn, v, n, t, uv, c in [((z, m) + (job.cut(*r) if wp == 'panel8' else tuple(r))) for z, m, *r in sk] + job.extras(f'{W}/set', wp):
+    for z, mn, v, n, t, uv, c in [((z, m) + (job.cut(*r) if wp == 'panel8' else tuple(r))) for z, m, *r in sk] + job.extras(f'{W}/set', wp) + (job.extras(f'{W}/set', 'lid') if wp == 'panel8' else []):
         for L, a in zip(A, (v, n, uv, t + o, c, np.full(len(t), set_mat(mn), 'i4'))): L.append(a)
         o += len(v)
     for k, L, ty in zip(('v', 'n', 'uv', 't', 'c', 'm'), A, ('f4', 'f4', 'f4', 'i4', 'f4', 'i4')): put(f'x.{wp}.{k}', np.concatenate(L).astype(ty))
 import json, glob
 for f in glob.glob(f'{W}/take/*_props.json'): d = json.load(open(f)); open(f[:-4] + 'txt', 'w').write(f"{d['workpiece']} {len(d['slots'])}\n" + '\n'.join(q['model'] + ' ' + q['key'] for q in d['slots']))
-names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'strap6', 'strap4')]
+names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'lid', 'strap6', 'strap4')]
 for z in names: mesh('p.' + z, f'{W}/set/props.npz', lambda q, _: q == z)
 mat('hose', col='#7e1a16', rough=.48, tile=tex(T + 't_rubber.jpg'), scale=6, spec=.5); put('mats', np.array(MATS)); put('head', np.array([[str(b) for b in np.load(f'{W}/people/red.npz')['bones']].index('head')], 'i4'))
 json.dump({str(i): str(k) for k, i in TEX.items()}, open(f'{W}/pack/tex.json', 'w'), indent=0)
