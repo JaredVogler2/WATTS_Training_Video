@@ -150,11 +150,12 @@ int main(int argc, char** argv) {
     for (int i = 0; i < m; i++) { blend(B, &bs.i[i * NW], &bs.w[i * NW], a); body.f[3][i] = app(a, Y0[i]); }
     if (un) for (size_t g = 0; g < UOs.size(); g++) for (int c = ufrom[g + 1] - ufrom[g], i = ufrom[g]; i < ufrom[g + 1]; i++) { blend(B, &us.i[i * NW], &us.w[i * NW], a); under.f[3][i] = app(a, U0[i] + UOs[g][(size_t)fr * c + i - ufrom[g]]); }
   };
+  auto normals = [&](const std::vector<V>& q, std::vector<V>& K) { std::fill(K.begin(), K.end(), V{0, 0, 0}); for (size_t t = 0; t < UT.size(); t += 3) { V c = cross(q[UT[t + 1]] - q[UT[t]], q[UT[t + 2]] - q[UT[t]]); for (int k = 0; k < 3; k++) K[UT[t + k]] += c; } for (auto& k : K) k = k * (1 / std::max(1e-12f, len(k))); };
   auto aim = [&](int fr) {     // normals and matrices of the frame that is being walked to
     fr = clampF(fr); const M* B = &Mo[(size_t)fr * nb]; M a; body.n0.swap(body.n1);
     for (int i = 0; i < m; i++) { blend(B, &bs.i[i * NW], &bs.w[i * NW], a); V q = rot(a, N0[i]); body.n1[i] = q * (1 / std::max(1e-6f, len(q))); }
     for (int i = 0; i < n; i++) blend(B, &gs.i[i * NW], &gs.w[i * NW], A[i]);
-    if (un) { under.n0.swap(under.n1); auto& K = under.n1; const auto& q = under.f[2]; std::fill(K.begin(), K.end(), V{0, 0, 0}); for (size_t t = 0; t < UT.size(); t += 3) { V c = cross(q[UT[t + 1]] - q[UT[t]], q[UT[t + 2]] - q[UT[t]]); for (int k = 0; k < 3; k++) K[UT[t + k]] += c; } for (auto& k : K) k = k * (1 / std::max(1e-12f, len(k))); }
+    if (un) { under.n0.swap(under.n1); normals(under.f[2], under.n1); }
   };
   std::vector<Near> own(n), far(n), oth(n), und(un ? n : 0);
   const float kc = 1 - std::exp(-dt / env("CONTACT", 0.004f)), kl = 1 - std::exp(-dt / 0.012f), kd = std::exp(-drag * dt), ki = 1 - std::exp(-visc * dt * 2), kq = squash;
@@ -163,7 +164,20 @@ int main(int argc, char** argv) {
   int ofd = open(argv[7], O_RDWR | O_CREAT, 0644); if (ofd < 0 || ftruncate(ofd, (off_t)n * F * 12)) return 4; FILE* out = fdopen(ofd, "r+b"); fseeko(out, (off_t)from * n * 12, SEEK_SET); std::vector<V> off(n);
   // A film frame shows what happened around it: the last output is a short, symmetric average over neighbouring frames.
   std::vector<std::vector<V>> ring(5, std::vector<V>(n)); int have = 0; const float tap = env("TAP", 1.f); static const float G[3] = {6 / 16.f, 4 / 16.f, 1 / 16.f};
-  auto flush = [&](int c, int last) { std::vector<V>& o = off; for (int i = 0; i < n; i++) { V q{0, 0, 0}; for (int k = -2; k <= 2; k++) { int j = std::min(std::max(c + k, 0), last); q += ring[j % 5][i] * G[std::abs(k)]; } o[i] = ring[c % 5][i] * (1 - tap) + q * tap; } fwrite(o.data(), 12, n, out); };
+  // The average may cut a corner: a thigh that comes up fast would look out through the vest. What lies over other clothes stays over them.
+  Cloud lay; if (un) lay.size(un); const float keep = 0.003f;
+  auto flush = [&](int c, int last) {
+    std::vector<V>& o = off; for (int i = 0; i < n; i++) { V q{0, 0, 0}; for (int k = -2; k <= 2; k++) { int j = std::min(std::max(c + k, 0), last); q += ring[j % 5][i] * G[std::abs(k)]; } o[i] = ring[c % 5][i] * (1 - tap) + q * tap; }
+    if (un) {
+      const int slot = 2 - (last - c); const M* B = &Mo[(size_t)clampF(from + c) * nb]; lay.y = lay.yp = under.f[slot]; normals(lay.y, lay.nn); lay.hash(); Near near; M a;
+      for (int i = 0; i < n; i++) {
+        if (wi[i] == 0) continue; blend(B, &gs.i[i * NW], &gs.w[i * NW], a); V q = sf[slot][i] + rot(a, o[i]), to{0, 0, 0}, nn, mv; float h;
+        for (int k = 0; k < 2; k++) { lay.near(q + to, near, [](int) { return true; }); if (!near.c || !lay.height(q + to, near, nullptr, h, nn, mv) || h >= keep) break; to += nn * (keep - h); }
+        if (dot(to, to) > 0) o[i] += irot(a, to);
+      }
+    }
+    fwrite(o.data(), 12, n, out);
+  };
   const int pre = (int)(settle * fps); double worst = 0, strain = 0; long ns = 0;
   for (int k = 0; k < 4; k++) pose(from); aim(from); aim(from); x = sf[1]; sP = x; for (int i = 0; i < n; i++) x[i] += rot(A[i], begin[i]); body.y = body.f[1]; if (un) under.y = under.f[1];
   for (int fr = from - pre; fr < to; fr++) {
