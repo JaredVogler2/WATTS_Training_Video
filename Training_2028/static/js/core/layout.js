@@ -69,7 +69,7 @@ export const NODES = {
   red_panel: { x: -14.0, z: 3.36, facing: FACE.nz },
   orange_hold: { x: -15.65, z: 3.36, facing: FACE.nz },
   orange_start: { x: -2.0, z: 13.6, facing: FACE.nx },
-  qa_wait: { x: -16.65, z: 3.71, facing: FACE.px },
+  qa_wait: { x: -16.65, z: 3.71, facing: FACE.px, look: { x: -14.47, y: 2.9, z: 2.75 } }, // a step aside, with the work in view
 };
 
 /** Undirected walk graph. `stairs: true` edges are climbed slowly. */

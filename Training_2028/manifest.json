@@ -403,7 +403,7 @@
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "13a8c2ee72e29d820bfc8cc2751787d6"
+      "checksum": "6bc22240e3fee78fab46b135a6a4cf7f"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
@@ -415,7 +415,7 @@
       "checksum": "160e85688fff97e75dfa237e504c7c9d"
     },
     "static/js/core/timeline.js": {
-      "checksum": "e56a3e41e17b4550509bc698535660e0"
+      "checksum": "a5cbd497bb3779e05efaaf0354a90f30"
     },
     "static/js/core/vec.js": {
       "checksum": "dde9eeefc0cc50d0c0accc4859cb36f4"

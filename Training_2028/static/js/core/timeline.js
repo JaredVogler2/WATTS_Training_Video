@@ -194,7 +194,7 @@ function pushIdle(ctx, actorId, until) {
   const last = a.segs[a.segs.length - 1];
   // Desk work only makes sense at the desk; anywhere else an idle actor just stands.
   const idle = a.idle === 'desk' && a.node !== 'qa_desk' ? 'stand' : a.idle || 'stand';
-  a.segs.push({ kind: 'pose', pose: idle, t0: a.cursor, t1: until, x: n.x, z: n.z, yaw: a.yaw, params: { dur: until - a.cursor }, actor: a.id, seed: a.segs.length, blend: last ? true : false });
+  a.segs.push({ kind: 'pose', pose: idle, t0: a.cursor, t1: until, x: n.x, z: n.z, yaw: a.yaw, params: { dur: until - a.cursor, ...(n.look && { look: n.look }) }, actor: a.id, seed: a.segs.length, blend: last ? true : false });
   a.cursor = until;
 }
 
