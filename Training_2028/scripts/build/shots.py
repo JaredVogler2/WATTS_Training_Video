@@ -95,12 +95,15 @@ def paths(work, Ls, Rs):
         for j, r in enumerate(R): n = r[1] + '-' + part(Ls[l], j); out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .55)}'); prev = r[0]
         open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
 def part(L, j):
-    """The job as the background of frame j shows it. From the moment an access panel rests in its place the background holds the panel too,
-    in the same calm light as the skin around it, and the film renderer no longer draws it."""
-    if not hasattr(L, 'fitted'):
-        L.fitted = 1 << 30; k = [q['key'] for q in L.D['slots']]
-        if 'panel' in k: A = np.memmap(f'{L.W}/take/{L.level}_props.f32', 'f4', 'r+').reshape(-1, len(k), 16)[PRE * FPS:, k.index('panel')]; L.fitted = int(np.flatnonzero((A[1:, 1:] != A[:-1, 1:]).any(1))[-1]) + 1; A[L.fitted:, 0] = 0
-    return L.wp + 'f' * (j >= L.fitted)
+    """The job as the background of frame j shows it. Once an access panel is within two millimetres of its place, the background holds the panel too,
+    in the same calm light as the skin around it. The one that the film renderer draws then fades away over it for a second, a hair in front of it:
+    the first number of its row in the take says how solid it is."""
+    if not hasattr(L, 'home'):
+        L.home = 1 << 30; k = [q['key'] for q in L.D['slots']]
+        if 'panel' in k:
+            A = np.memmap(f'{L.W}/take/{L.level}_props.f32', 'f4', 'r+').reshape(-1, len(k), 16)[PRE * FPS:, k.index('panel')]; off = abs(A[:, 1:13] - A[-1, 1:13]).max(1); L.home, rest = (int(np.flatnonzero(off > d)[-1]) + 1 for d in (.002, .0004)); t = (np.arange(FPS) + .5) / FPS
+            A[rest:, 1:] = A[-1, 1:]; A[rest:, 0] = 0; A[rest:rest + FPS, 0] = 1 - t * t * (3 - 2 * t); A[rest:rest + FPS, 4:13:4] += .0003 * A[-1, 3:12:4]
+    return L.wp + 'f' * (j >= L.home)
 def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
     rows = []; cuts = [[j, r[1]] for j, r in enumerate(R) if not j or r[0] != R[j - 1][0]]

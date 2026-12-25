@@ -59,9 +59,9 @@ python $B/web.py …                               # see the top of the file for
 A change to the hall, its paint or its lights also needs the backgrounds (`plates.py`) and the
 baked light (delete `$W/film/light-*.bin`; the renderer makes them again).
 
-From the moment the access panel of level 2 rests in its place, the backgrounds show it (those that
-end in `-panel8f`) and `shots.py` takes it off the list of moving things. So run `shots.py` again
-after every `propdump.mjs`.
+Once the access panel of level 2 is in its place, the backgrounds show it (those that end in
+`-panel8f`), and `shots.py` lets the moving one fade away in the take. So run `shots.py` again after
+every `propdump.mjs`.
 
 The scripts expect Blender 5.2 with the MPFB extension and its CC0 asset packs, Embree 4, FFmpeg,
 Node 22 and Python with NumPy, SciPy, OpenCV and Pillow. Paths inside `simall.sh` and `dress.sh`
