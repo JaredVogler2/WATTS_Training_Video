@@ -1,5 +1,9 @@
 # Training 2028 verification
 
+> The three films are being rendered again. What this page says about them holds
+> once the new ones are in `static/film`; until then the camera test
+> (`tests/unit/shots.test.mjs`) fails on the old ones.
+
 ## What runs in the browser
 
 The Cinematic view plays one locally hosted H.264 movie per scenario. Live
@@ -10,12 +14,16 @@ are chosen. Nothing is fetched from another site. A separate WATTS device
 still records the student's study. An invalid run must be discarded on that
 device.
 
-The movies are ray traced offline and stored at 1600 × 900 and 24 frames per
-second. Of the 96 shots, 25 were traced at the full size: 21 in Level 2 and
-four in Level 3. The other 71 were traced smaller, at 1120 × 630 to 1440 × 810
-and mostly at 1280 × 720, and then scaled up. At 24 frames per second, frame
-times are about 42 ms apart. The answer key keeps its original precision.
-Timelines, element times and answers are unchanged.
+The movies are ray traced offline at 1600 × 900 and 24 frames per second. All
+103 shots were traced at the full size; nothing is scaled up. At 24 frames per
+second, frame times are about 42 ms apart. The answer key keeps its original
+precision. Timelines, element times and answers are unchanged, and a unit test
+holds every element of the three levels to its exact time.
+
+A trainee stops the watch where an element ends, so the film has to show that
+moment. A unit test (`tests/unit/shots.test.mjs`) checks in every film that the
+mechanic is in the picture half a second before and after each element's end and
+that no cut falls there.
 
 ## Startup test
 
@@ -36,6 +44,32 @@ one observation. All three films then played to the end in real time at the
 same simulated bandwidth and latency without a timing warning.
 Authentication, reverse proxy behavior, cold Connect process startup and the
 actual classroom hardware remain untested.
+
+## Clothes
+
+The clothes of the first 2028 films moved as if a fan were blowing on them.
+They were simulated again from the start, and the jolts in the body movement
+that shook them were removed. The table shows how far each point of the cloth
+jumps against the limb it lies on, from one frame to the next, in the first
+films and now. Both columns were measured with the same script on the same
+seconds of all three levels.
+
+| Jump from frame to frame | First films | Now |
+|---|---:|---:|
+| Mechanic's shirt, whole film | 7.1 to 7.6 mm | 0.7 to 0.8 mm |
+| Mechanic's trousers, whole film | 12.6 to 14.2 mm | 2.2 to 2.5 mm |
+| Inspector's vest, whole film | 7.2 to 7.6 mm | 0.5 to 0.6 mm |
+| Mechanic's shirt, half of the time under | 2.7 to 3.1 mm | 0.2 to 0.4 mm |
+| Inspector's vest, half of the time under | 6.5 to 6.6 mm | 0.03 mm |
+
+What is left comes from walking and reaching, when cloth has to move.
+`scripts/build/flutter.py` also looks for cloth that moves against the body
+faster than six times a second, which heavy work cloth never does. It finds
+none in any garment.
+
+The live views play the same simulation. A unit test
+(`tests/unit/clothes.test.mjs`) limits how restless their clothes may be. The
+clothes of the first films fail it.
 
 ## Picture checks
 
