@@ -165,7 +165,7 @@ def border(mat, P, d):
     R = np.concatenate([P[:, 0], P[-1, 1:], P[-2::-1, -1], P[0, -2:0:-1]]); R = np.vstack([R, R[:1]]); n = unit(R * [0, 1, 1] + [0, 0, RF]); q = np.stack([R, R - n * d]); N = np.cross(np.gradient(R, axis=0), n); c = R - R.mean(0); N = unit(N) * np.sign((N * c).sum(1))[:, None]; m = len(R); i = np.arange(m - 1); T = np.concatenate([np.stack([i, i + 1, i + m], 1), np.stack([i + 1, i + m + 1, i + m], 1)]); V = q.reshape(-1, 3); W = np.r_[N, N]; e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * W[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]; K.add(mat, V, W, T)
 # ------------------------------------------------------------------ access panel and the opening it closes
 W, H, RND, RISE, RAMP = .9, .62, .045, .0013, .14       # the panel and its corners; how far the skin round it rises to meet its face, and over what distance
-HOLES = [(.36, .24), (.43, 0), (.36, -.24), (0, -.24), (0, .24), (-.36, .24), (-.36, -.24), (-.43, 0)]
+HOLES = job.HOLES
 def on_arc(u, v, out=0.0): f = v / RF; n = np.array([0, np.sin(f), np.cos(f)]); return np.array([u, 0, -RF]) + n * (RF + out), n
 def outline(e=0.0, w=W, h=H, r=RND, nu=34, nv=48):
     """A rounded rectangle, e metres larger all round, counter-clockwise. It has the same number of corners whatever its size."""

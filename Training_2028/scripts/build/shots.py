@@ -95,15 +95,17 @@ def paths(work, Ls, Rs):
         for j, r in enumerate(R): n = r[1] + '-' + part(Ls[l], j); out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .55)}'); prev = r[0]
         open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
 def part(L, j):
-    """The job as the background of frame j shows it. Once an access panel is within two millimetres of its place, the background holds the panel too,
-    in the same calm light as the skin around it. The one that the film renderer draws then fades away over it for a second, a hair in front of it:
-    the first number of its row in the take says how solid it is."""
-    if not hasattr(L, 'home'):
-        L.home = 1 << 30; k = [q['key'] for q in L.D['slots']]
+    """The job as the background of frame j shows it. What rests belongs there: traced once, in the same calm light as the skin around it. An access panel is in it from two millimetres before
+    its place (f), a screw from the first cut after it is in (the number of screws). The film renderer then leaves them out: the first number of a row in the take says how solid a thing is.
+    The panel is seen to come to rest, so it fades away over the background for a second, a hair in front of it."""
+    if not hasattr(L, 'part'):
+        k = [q['key'] for q in L.D['slots']]; L.part = [L.wp] * round(L.shots[-1][1] * FPS)
         if 'panel' in k:
-            A = np.memmap(f'{L.W}/take/{L.level}_props.f32', 'f4', 'r+').reshape(-1, len(k), 16)[PRE * FPS:, k.index('panel')]; off = abs(A[:, 1:13] - A[-1, 1:13]).max(1); L.home, rest = (int(np.flatnonzero(off > d)[-1]) + 1 for d in (.002, .0004)); t = (np.arange(FPS) + .5) / FPS
-            A[rest:, 1:] = A[-1, 1:]; A[rest:, 0] = 0; A[rest:rest + FPS, 0] = 1 - t * t * (3 - 2 * t); A[rest:rest + FPS, 4:13:4] += .0003 * A[-1, 3:12:4]
-    return L.wp + 'f' * (j >= L.home)
+            A = np.memmap(f'{L.W}/take/{L.level}_props.f32', 'f4', 'r+').reshape(-1, len(k), 16)[PRE * FPS:]; at = lambda q, d: int(np.flatnonzero(abs(A[:, k.index(q), 1:13] - A[-1, k.index(q), 1:13]).max(1) > d)[-1]) + 1
+            P = A[:, k.index('panel')]; home, rest = at('panel', .002), at('panel', .0004); t = (np.arange(FPS) + .5) / FPS; P[rest:, 1:] = P[-1, 1:]; P[rest:, 0] = 0; P[rest:rest + FPS, 0] = 1 - t * t * (3 - 2 * t); P[rest:rest + FPS, 4:13:4] += .0003 * P[-1, 3:12:4]; S = [(at(q, .0004), k.index(q)) for q in k if q.startswith('screw')]
+            for f0, f1 in [(round(a * FPS), round(b * FPS)) for a, b, *_ in L.shots]:
+                In = [i for s, i in S if s <= f0]; A[f0:, In, 0] = 0; L.part[max(f0, home):f1] = [f"{L.wp}f{len(In) or ''}"] * (f1 - max(f0, home))
+    return L.part[j]
 def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
     rows = []; cuts = [[j, r[1]] for j, r in enumerate(R) if not j or r[0] != R[j - 1][0]]

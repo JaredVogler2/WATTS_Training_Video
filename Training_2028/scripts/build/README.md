@@ -60,8 +60,9 @@ A change to the hall, its paint or its lights also needs the backgrounds (`plate
 baked light (delete `$W/film/light-*.bin`; the renderer makes them again).
 
 Once the access panel of level 2 is in its place, the backgrounds show it (those that end in
-`-panel8f`), and `shots.py` lets the moving one fade away in the take. So run `shots.py` again after
-every `propdump.mjs`.
+`-panel8f`), and from cut to cut the screws that are in as well (`-panel8f2` has two). `shots.py`
+takes them out of the take there, so that they are not drawn twice. Run it again after every
+`propdump.mjs`.
 
 The scripts expect Blender 5.2 with the MPFB extension and its CC0 asset packs, Embree 4, FFmpeg,
 Node 22 and Python with NumPy, SciPy, OpenCV and Pillow. Paths inside `simall.sh` and `dress.sh`
