@@ -97,7 +97,7 @@ def shirt():
 def trousers():
     s = Garment('trousers'); F, x, y, z = s.F, *np.moveaxis(s.P, -1, 0); hem, wd, side, outer, ce = F['hem'], F['waist'], F['side'], F['outer'], F['center']; front = (side > 0) * 1.0; back = 1 - front; free = np.maximum(ss(-hem, -.012, -.004), ss(-wd, -.012, -.004)); s.seam((1 - free) * back)
     kn = H['lowerleg01.L'][1]; hip = H['upperleg01.L'][1]; knee = np.exp(-((y - kn) / .085) ** 2); crot = np.exp(-((y - (hip - .05)) / .08) ** 2) * np.exp(-(np.abs(ce) / .13) ** 2); brk = np.exp(-(hem / .13) ** 2)
-    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .35); s.folds(.35, .4)
+    r = s.creases(np.clip(.22 + .8 * knee * (.6 + .5 * back) + .75 * crot + .8 * brk, 0, 1.3), 23, .22)     # no more than that: the folds at knee and hip come from the simulation
     for q in (.0205, .0175 + .0065): s.stitch(hem - q, s.arc if False else x + z, 1.0)
     s.h += (.0011 * (1 - ss(hem, .0225, .0255))).astype('f4'); s.h += (.0014 * (1 - ss(wd, .037, .0385))).astype('f4'); s.cav *= 1 - .45 * np.exp(-((wd - .0385) / .0013) ** 2); s.stitch(wd - .036, x + z, 1.0); s.stitch(wd - .0025, x + z, 1.0)
     # Fly, slant pockets in front, patch pockets behind, tool pocket low on the thigh.
