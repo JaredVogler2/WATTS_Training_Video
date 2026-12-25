@@ -1,7 +1,7 @@
 /** Seekable walking. Each integer step is the instant the hips pass a planted boot. */
 import { FLOOR_LINES, PLATFORM, STAIRS } from './layout.js';
 import { distanceAt, pointAt, STAIR_STRIDE, STRIDE } from './path.js';
-import { angleLerp, clamp, fwdOf, lerp, lerpN, madd, rightOf, smooth, yawToward } from './vec.js';
+import { angleLerp, bell, clamp, fwdOf, lerp, lerpN, madd, rightOf, smooth, yawToward } from './vec.js';
 
 // In units of one step. The overlap between landing and push-off is double support.
 const STRIKE = 0.48;
@@ -118,18 +118,62 @@ function planSteps(seg) {
     step.pivot = next && step.pos.y > next.pos.y ? STAIR_STRIDE / 2 - DOWN_SETBACK : TOE;
     step.strike = !prev || !next ? 0 : step.pos.y > prev.pos.y ? 0 : step.pos.y < prev.pos.y ? 0.19 : -0.22;
   }
-  return { steps, support, startYaw, turn, loaded };
+  return { steps, support, startYaw, turn, loaded, track: trackOf(w, steps, turn) };
+}
+
+/** The value of something on the way from step to step, `q` steps along. */
+function along(steps, q, of) {
+  const at = clamp(q, 0, steps.length - 1), i = Math.min(Math.floor(at), steps.length - 2);
+  return lerpN(of(steps[i]), of(steps[i + 1]), at - i);
+}
+const height = (steps, q) => along(steps, q, (step) => step.pos.y);
+
+/**
+ * The way the body goes, at every sixteenth of a step: place, height, facing, slope, distance. On a flight the weight
+ * goes onto the higher leg before it straightens. Taken from the steps, independent of the height of the swinging boot.
+ */
+const TRACK = 1 / 16;
+function trackOf(w, steps, turn) {
+  const out = [];
+  let yaw = heading(w, 0, turn);
+  for (let n = 0; n * TRACK <= steps.length - 1; n++) {
+    const q = n * TRACK, d = along(steps, q, (step) => step.d), p = pointAt(w, d);
+    const slope = clamp((height(steps, q + 1) - height(steps, q - 1)) / (2 * RISER), -1, 1);
+    yaw = angleLerp(yaw, heading(w, d, turn), 1);
+    out.push([p.x, height(steps, q - 0.31 * slope), p.z, yaw, slope, d]);
+  }
+  return out;
+}
+
+/**
+ * A body does not turn corners on the spot or change its pace from one instant to the next: it swings into a bend and
+ * onto a flight over a step or so. Mirrored at either end, so that a walk starts and stops exactly where it should.
+ */
+function onTrack(track, phase) {
+  const out = [0, 0, 0, 0, 0, 0], last = track.length - 1;
+  for (const [n, w] of bell(phase, 0.625, TRACK)) {
+    const over = n < 0 ? 0 : n > last ? last : -1;
+    for (let k = 0; k < out.length; k++) out[k] += w * (over < 0 ? track[n][k] : 2 * track[over][k] - track[2 * over - n][k]);
+  }
+  const [x, y, z, yaw, slope, d] = out;
+  return { x, y, z, yaw, slope, d };
 }
 
 function progress(seg, tau) {
   if (!plans.has(seg)) plans.set(seg, planSteps(seg));
-  const plan = plans.get(seg);
-  const { steps } = plan;
-  const d = distanceAt(seg.walk, tau, seg.t1 - seg.t0);
-  let i = 0;
-  while (i < steps.length - 2 && d > steps[i + 1].d) i++;
-  const phase = i + (d - steps[i].d) / (steps[i + 1].d - steps[i].d);
-  return { ...plan, phase, d };
+  const plan = plans.get(seg), { steps } = plan, dur = seg.t1 - seg.t0;
+  const phaseAt = (time) => {
+    const d = distanceAt(seg.walk, time, dur);
+    let i = 0;
+    while (i < steps.length - 2 && d > steps[i + 1].d) i++;
+    return i + (d - steps[i].d) / (steps[i + 1].d - steps[i].d);
+  };
+  // The beat of the steps goes over evenly from the floor to a flight and from long strides to short ones.
+  const half = Math.min(0.2, tau, dur - tau);
+  if (half <= 0) return { ...plan, phase: phaseAt(tau) };
+  let phase = 0, sum = 0;
+  for (let k = -4; k <= 4; k++) { const w = Math.cos(Math.PI * k / 10) ** 2; phase += w * phaseAt(tau + half * k / 5); sum += w; }
+  return { ...plan, phase: phase / sum };
 }
 
 /** Sound and animation share the same contact times, including on stairs. */
@@ -210,34 +254,26 @@ function sampleFoot(plan, sign, body) {
 
 export function sampleGait(seg, tau, body, lead = 0) {
   const plan = progress(seg, tau);
-  const { steps, phase, d, support } = plan;
+  const { steps, phase, support } = plan;
   const end = steps.length - 1;
   const strength = smooth(Math.min(phase, end - phase) / 0.65);
-  const yaw = heading(seg.walk, d, plan.turn);
+  const way = onTrack(plan.track, phase), { y, yaw, slope, d } = way;
   // Start the pivot on the planted boots before pushing off. The ankle
   // anchors, stride distances and contact phases are independent of yaw.
   plan.pivotYaw = angleLerp(plan.startYaw, steps[0].yaw, smooth((tau + lead) / (0.5 + lead)));
   const stance = support * Math.cos(Math.PI * phase) * strength;
   const swing = support * Math.sin(Math.PI * phase) * strength;
-  const p = madd(madd(pointAt(seg.walk, d), rightOf(yaw), 0.031 * stance), fwdOf(yaw), -HIPS_AHEAD * strength);
-  // Transfer weight onto the higher leg before straightening it. Sample the
-  // support surface, independent of the height of the swinging boot.
-  const height = (q) => {
-    const v = clamp(q, 0, end);
-    const i = Math.min(Math.floor(v), end - 1);
-    return lerpN(steps[i].pos.y, steps[i + 1].pos.y, v - i);
-  };
-  const slope = clamp((height(phase + 1) - height(phase - 1)) / (2 * RISER), -1, 1);
-  const y = height(phase - 0.31 * slope);
+  const p = madd(madd(way, rightOf(yaw), 0.031 * stance), fwdOf(yaw), -HIPS_AHEAD * strength);
   const stairs = Math.abs(slope);
   // Look around corners before turning the shoulders, then check the next
   // two treads on a flight. Use path distance, including the slower descent.
   const ahead = heading(seg.walk, Math.min(seg.walk.length, d + 0.48), plan.turn);
   const lookYaw = angleLerp(yaw, ahead, 0.58);
-  const flight = (height(phase + 2.5) - height(phase - 0.5)) / (2 * RISER);
+  const flight = (height(steps, phase + 2.5) - height(steps, phase - 0.5)) / (2 * RISER);
   const lookDown = smooth(Math.abs(flight)) * (flight < 0 ? 1.65 : 1.24);
   const { loaded } = plan;
-  const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs);
+  // On a flight the knees stay bent and the hips low: nearly a straight line from landing to landing.
+  const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs) - 0.026 * stairs;
   const feet = {
     L: sampleFoot(plan, -1, body),
     R: sampleFoot(plan, 1, body),

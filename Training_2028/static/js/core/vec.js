@@ -83,6 +83,20 @@ export function keyLerpN(keys, t) {
   return keys[keys.length - 1].v;
 }
 
+/**
+ * The moments n·step around t and their weights: a bell, `half` to each side. A mean taken this way, on moments that
+ * stay put while t moves on, is smooth wherever what it is taken of has a corner.
+ */
+export function bell(t, half, step) {
+  const out = [];
+  let sum = 0;
+  for (let n = Math.ceil((t - half) / step); n * step < t + half; n++) {
+    const w = Math.cos((Math.PI / 2) * (n * step - t) / half) ** 2;
+    out.push([n, w]); sum += w;
+  }
+  return out.map(([n, w]) => [n, w / sum]);
+}
+
 /** Cheap deterministic noise in -1..1 for tool vibration and idle sway. */
 export function wobble(t, seed = 0) {
   return Math.sin(t * 2.1 + seed) * 0.5 + Math.sin(t * 3.7 + seed * 1.7) * 0.3 + Math.sin(t * 7.3 + seed * 2.3) * 0.2;

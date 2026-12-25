@@ -399,7 +399,7 @@ const ACTIVITIES = {
     if (p.found) {
       ctx.prop(p.found, start + dur - per * 1.2, { mode: 'hand', actor: actorId, hand: 'L' });
       ctx.prop(p.found, start + dur - per * 0.55, { mode: 'in', container: 'tote', slot: p.slot ?? 4 });
-      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, shift: { x: -0.03, y: 0, z: 0.85 } });
+      seg.params.moves.push({ hand: 'L', from: { ...FIX.shadow.drawer, y: 0.8 }, to: { ...FIX.cribTote, y: FIX.cribTote.y + 0.14 }, t0: dur - per * 1.5, t1: dur - per * 0.5, pick: 0.3, put: 0.95, shift: { x: -0.03, y: 0, z: 0.85 } });
     }
     // Lift the tote and go.
     seg.params.toteLiftAt = dur - 0.25;

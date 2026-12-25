@@ -3,14 +3,33 @@
  * anything. The live view, the film renderer and the cloth simulation all ask it the same question.
  */
 import * as THREE from '../../vendor/three.min.js';
-import { Human } from './human.js';
+import { heldFast, Human } from './human.js';
 import { buildHandling, placeTool } from './handling.js';
 import { TOOL_META, TOTE_POSES } from './toolmeta.js';
-import { samplePose, propState, panelFrame } from '../core/poses.js';
+import { hanging, samplePose, propState, panelFrame } from '../core/poses.js';
+import { bell } from '../core/vec.js';
 
-const { lerp } = THREE.MathUtils;
+const { lerp } = THREE.MathUtils, UP = new THREE.Vector3(0, 1, 0);
 /** What the trunk does in a pose sample. */
-const TRUNK = ['lean', 'crouch', 'side', 'twist', 'bob'];
+const TRUNK = ['x', 'z', 'lean', 'crouch', 'side', 'twist', 'bob', 'hipRoll', 'hipYaw'];
+
+/** Where the body makes way for its own legs and arms, that is worked out for a grid of moments, and eased between them. */
+const TICK = 1 / 48;
+/** A leg is at full stretch for a moment only, as its toes leave the step below: a finer grid for that. */
+const FINE = TICK / 2;
+/** How hard the hips go down and come up for that, in m/s², and how wide the corners are rounded, in seconds. */
+const HEAVE = 13, ROUND = 0.06;
+/** How many grid moments ahead and back the legs' needs are looked up: a fall of 16 cm. */
+const REACH = Math.ceil((Math.sqrt(0.32 / HEAVE) + ROUND / 2) / FINE);
+/** What was worked out for a grid moment is kept for a while: the moments around it ask again. */
+const kept = (map, n, find) => {
+  if (!map.has(n)) {
+    const found = find(n);
+    if (map.size > 1000) map.clear();
+    map.set(n, found);
+  }
+  return map.get(n);
+};
 
 export class Stage {
   /** rigs: { red, orange, qa } bind-pose skeletons. */
@@ -18,6 +37,8 @@ export class Stage {
     this.tl = tl;
     this.actors = Object.keys(tl.actors);
     this.humans = Object.fromEntries(this.actors.map((id) => [id, new Human(rigs[id] || rigs.red)]));
+    // The same people again, to try a moment other than the one on show, and what was found out that way.
+    this.trials = Object.fromEntries(this.actors.map((id) => [id, { human: new Human(rigs[id] || rigs.red), script: new Map(), sinks: new Map(), ways: new Map() }]));
     this.tools = {};
     for (const [id, p] of Object.entries(tl.props)) {
       const node = new THREE.Object3D();
@@ -44,7 +65,8 @@ export class Stage {
       keys.forEach((k, i) => {
         if (k.mode !== 'hand') return;
         const prev = keys[i - 1], next = keys[i + 1], stowed = (q) => q && (q.mode === 'pouch' || q.mode === 'hidden');
-        if (stowed(prev)) all.push({ actor: k.actor, side: k.hand, t: k.t, a: null, b: handle });
+        // On its way from the pouch to a shelf or a tote, handling.js has the hand on the handle from the start.
+        if (stowed(prev) && next?.mode !== 'at' && next?.mode !== 'in') all.push({ actor: k.actor, side: k.hand, t: k.t, a: null, b: handle });
         if (stowed(next)) all.push({ actor: k.actor, side: k.hand, t: next.t, a: handle, b: null });
       });
     }
@@ -78,53 +100,133 @@ export class Stage {
   }
 
   setTime(t) {
-    const held = {}, props = {}, tray = {}, contact = {};
-    for (const id of this.order) {
-      const st = propState(this.tl, id, t);
-      props[id] = st;
-      const { handle } = this.tools[id].userData;
-      if (st?.mode === 'hand' && handle) (held[st.actor] ??= {})[st.hand] = handle;
-      // A flashlight points at the work from a distance; every other hand tool has to touch it.
-      if (st?.mode === 'hand' && handle && this.tools[id].userData.kind !== 'flashlight') (contact[st.actor] ??= {})[st.hand] = true;
-      if (st?.mode === 'hand' && this.tools[id].userData.kind === 'tablet') tray[st.actor] = st.hand;
-    }
+    const props = Object.fromEntries(this.order.map((id) => [id, propState(this.tl, id, t)]));
     for (const id of this.actors) {
-      const s = samplePose(this.tl, id, t);
-      const root = { x: s.x, z: s.z };
-      s.contact = contact[id];
-      this.handling(s, id, t);
-      this.easeBody(s, id, t, root);
+      const s = this.body(id, t);
       this.easeLook(s, id, t);
+      s.ways = this.ways(id, t);
       this.samples[id] = s;
-      this.humans[id].update(s, held[id], t, tray[id], this.holds(id, t), this.bails(id, t), this.changing(id, t));
+      this.pose(this.humans[id], id, s, t);
     }
     this.placeTools(t, props);
     this.props = props;
     return this.samples;
   }
 
+  /** What someone has in each hand at t: the handle, whether it has to touch the work, and which hand has a tablet. */
+  inHand(id, t) {
+    const out = { held: undefined, contact: undefined, tray: undefined };
+    for (const tool of this.order) {
+      const st = propState(this.tl, tool, t), { handle, kind } = this.tools[tool].userData;
+      if (st?.mode !== 'hand' || st.actor !== id) continue;
+      if (handle) (out.held ??= {})[st.hand] = handle;
+      // A flashlight points at the work from a distance; every other hand tool has to touch it.
+      if (handle && kind !== 'flashlight') (out.contact ??= {})[st.hand] = true;
+      if (kind === 'tablet') out.tray = st.hand;
+    }
+    return out;
+  }
+
+  /** What someone's body is asked to do at t: by the script, by the things they take and put down, and by its own weight. */
+  plan(id, t) {
+    const s = this.script(id, t);
+    this.easeHands(s, id, t);
+    this.easeBody(s, id, t);
+    return s;
+  }
+
+  /** What the script asks for, taking and putting down included; as if the legs were long enough for any stride. */
+  script(id, t) {
+    const s = samplePose(this.tl, id, t);
+    s.inHand = this.inHand(id, t);
+    s.contact = s.inHand.contact;
+    this.handling(s, id, t);
+    // Steps drive the trunk of someone who walks.
+    let near = Infinity;
+    for (const seg of this.tl.actors[id].segs) if (seg.kind === 'walk') near = Math.min(near, Math.max(seg.t0 - t, t - seg.t1, 0));
+    s.still = THREE.MathUtils.smoothstep(near, 0, 0.5);
+    this.sink(s, 0);
+    return s;
+  }
+
+  /** Lower the hips by so much, and with them the hands that hang from the shoulders or carry something on a walk. */
+  sink(s, by) {
+    const down = by - (s.sink || 0);
+    for (const side of ['L', 'R']) s.hands[side] = { ...s.hands[side], y: s.hands[side].y - down * this.along(s, side) };
+    s.sink = by;
+  }
+
+  /** How far a hand goes along with the body, 0..1, rather than being somewhere in the world. */
+  along(s, side) { return Math.max(1 - s.still, hanging(s, side).w * (1 - (s.engaged?.[side] || 0))) * (1 - heldFast(s, side)); }
+
+  /** The script at a grid moment. */
+  scripted(id, n) { return kept(this.trials[id].script, n, () => this.script(id, n * TICK)); }
+
+  /** The same with the hips as low as the legs need them: on the way down before a leg runs out of length, and in no hurry up again. */
+  body(id, t) {
+    const s = this.plan(id, t), { human, sinks } = this.trials[id];
+    const sink = (n) => kept(sinks, n, () => human.shortfall(this.plan(id, n * FINE)));
+    // The least that is never less than the legs need, with nothing steeper in it than a body falls or rises on a stride.
+    let by = 0;
+    for (const [n, w] of bell(t, ROUND, FINE)) {
+      let most = 0;
+      for (let i = -REACH; i <= REACH; i++) most = Math.max(most, sink(n + i) - (HEAVE / 2) * Math.max(0, Math.abs(i * FINE) - ROUND / 2) ** 2);
+      by += w * most;
+    }
+    this.sink(s, by);
+    return s;
+  }
+
+  /** How the arms go round the body at t, eased between the moments around it: too many ways out lie close together to pick one anew each time. */
+  ways(id, t) {
+    const { human, ways } = this.trials[id], out = {}, pick = (list, size) => list.reduce((a, b) => (size(b) > size(a) ? b : a));
+    const way = (n) => kept(ways, n, () => { this.pose(human, id, this.body(id, n * TICK), n * TICK); return human.ways; });
+    for (const side of ['L', 'R']) {
+      const now = { hand: new THREE.Vector3(), turn: 0, loose: 0 };
+      for (const [n, w] of bell(t, 0.14, TICK)) now.loose += w * way(n)[side].loose;
+      for (const [n, w] of bell(t, 0.1, TICK)) {
+        const near = [-2, -1, 0, 1, 2].map((i) => way(n + i)[side]);
+        now.hand.addScaledVector(pick(near.map((q) => q.hand), (v) => v.length()), w);
+        now.turn += w * pick(near.map((q) => q.turn), Math.abs);
+      }
+      out[side] = now;
+    }
+    return out;
+  }
+
+  pose(human, id, s, t) {
+    human.update(s, s.inHand.held, t, s.inHand.tray, this.holds(id, t), this.bails(id, t), this.changing(id, t));
+  }
+
   /**
    * A body has weight. The trunk gathers speed and slows down over about half a second, and the fingers
    * open and close over a few frames, even where a script changes from one instant to the next.
    */
-  easeBody(s, id, t, root) {
-    const W = [1, 0.88, 0.58, 0.24], grip = { L: 0, R: 0 }, mean = Object.fromEntries(TRUNK.map((k) => [k, 0]));
-    let sum = 0, dx = 0, dz = 0;
-    for (let i = -3; i <= 3; i++) {
-      const at = t + i * 0.08, q = i ? samplePose(this.tl, id, at) : s, w = W[Math.abs(i)];
-      const x = i ? q.x : root.x, z = i ? q.z : root.z;
-      if (i) this.handling(q, id, at);
-      for (const side of ['L', 'R']) grip[side] += (q.grip?.[side] || 0) * w;
+  easeBody(s, id, t) {
+    const mean = Object.fromEntries(TRUNK.map((k) => [k, 0]));
+    s.fingers = { L: 0, R: 0 };
+    for (const [n, w] of bell(t, 0.35, TICK)) {
+      const q = this.scripted(id, n);
+      for (const side of ['L', 'R']) s.fingers[side] += (q.grip?.[side] || 0) * w;
       for (const k of TRUNK) mean[k] += (q[k] || 0) * w;
-      dx += (q.x - x) * w; dz += (q.z - z) * w; sum += w;
     }
-    s.fingers = { L: grip.L / sum, R: grip.R / sum };
-    // Steps drive the trunk of someone who walks.
-    let near = Infinity;
-    for (const seg of this.tl.actors[id].segs) if (seg.kind === 'walk') near = Math.min(near, Math.max(seg.t0 - t, t - seg.t1, 0));
-    const still = THREE.MathUtils.smoothstep(near, 0, 0.5);
-    for (const k of TRUNK) s[k] = lerp(s[k] || 0, mean[k] / sum, still);
-    s.x = lerp(s.x, root.x + dx / sum, still); s.z = lerp(s.z, root.z + dz / sum, still);
+    const { x, z, still } = s, loose = { L: this.along(s, 'L'), R: this.along(s, 'R') };
+    for (const k of TRUNK) s[k] = lerp(s[k] || 0, mean[k], still);
+    // Arms that just hang go along with the body.
+    for (const side of ['L', 'R']) s.hands[side] = { ...s.hands[side], x: s.hands[side].x + (s.x - x) * loose[side], z: s.hands[side].z + (s.z - z) * loose[side] };
+  }
+
+  /** A hand on its way has weight as well: seen from the body, its path has no corners. One that has to be somewhere exactly, is there. */
+  easeHands(s, id, t) {
+    const mean = { L: new THREE.Vector3(), R: new THREE.Vector3() }, turn = (v, yaw) => v.applyAxisAngle(UP, yaw);
+    for (const [n, w] of bell(t, 0.12, TICK)) {
+      const q = this.scripted(id, n);
+      for (const side of ['L', 'R']) mean[side].addScaledVector(turn(new THREE.Vector3(q.hands[side].x - q.x, q.hands[side].y - q.y, q.hands[side].z - q.z), -q.yaw), w);
+    }
+    for (const side of ['L', 'R']) {
+      const free = (1 - heldFast(s, side)) * (1 - (s.typing?.w || 0));
+      s.hands[side] = new THREE.Vector3().copy(s.hands[side]).lerp(turn(mean[side], s.yaw).add(s), free);
+    }
   }
 
   /** Attention moves from one thing to the next over about half a second; it does not teleport. */

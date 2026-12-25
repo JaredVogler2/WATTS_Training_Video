@@ -104,11 +104,14 @@ function heldFrom(tl, actor, t, rest) {
   return (s) => ({ center: rel.clone().applyAxisAngle(turn, s.yaw - at.yaw).add(new Vector3(s.x, rest.center.y, s.z)), yaw: rest.yaw + s.yaw - at.yaw });
 }
 
-function transfer(s, t, event) {
+/** How far a hand is at the thing it takes or gives: 0 before and after, 1 from the grasp to the release. */
+const grasp = (t, { t0, t1, start, end }) => (t < t0 ? ease(t, start, t0) : t >= t1 ? 1 - ease(t, t1, end) : 1);
+
+function transfer(s, t, event, busy) {
   const { side, a, b, t0, t1, start, end, handle, tote, tablet, prep } = event;
   const u = clamp((t - t0) / (t1 - t0), 0, 1);
   const inHand = t >= t0 && t < t1;
-  const weight = t < t0 ? ease(t, start, t0) : t >= t1 ? 1 - ease(t, t1, end) : 1;
+  const weight = grasp(t, event);
   const trunk = t < t0 ? ease(t, start - (start < t0 ? LEAD : 0), t0) : t >= t1 ? 1 - ease(t, t1, end + (end > t1 ? FOLLOW : 0)) : 1;
   // Lifted straight up before it goes across, and across before it goes down. The end that is
   // carried follows the body, which may still be walking.
@@ -130,17 +133,24 @@ function transfer(s, t, event) {
   const rotation = a.rotation.clone().slerp(b.rotation, u < 0.5 ? turn : 1 - turn);
   // Clear the cart and tote rim before moving laterally.
   const arc = event.down ? 0 : ease(u, 0, 0.47) * (1 - ease(u, 0.53, 1));
-  const peak = Math.max(a.center.y, b.center.y, event.clearance);
+  // Over the rim, but not past the face: what comes from low down stays in front of the chest until the trunk is up.
+  const chest = skeleton(s).shoulderC.y - 0.05, over = (event.clearance + chest - Math.hypot(event.clearance - chest, 0.03)) / 2;
+  const peak = Math.max(a.center.y, b.center.y, over);
   center.y = lift ? lerp(lerp(p.center.y, event.clearance, a.rest ? ease(u, 0, 0.26) : ease(u, 0, 0.44)), q.center.y, a.rest ? ease(u, 0.5, 1) : ease(u, 0.8, 1)) : lerp(center.y, peak, arc);
   const through = tote || tablet ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
   s.handling = Math.max(s.handling || 0, weight * through);
+  // An arm with nothing to do goes where its shoulder goes.
+  const other = side === 'R' ? 'L' : 'R', from = skeleton(s)['shoulder' + other];
   reach(s, side, center, trunk * through);
-  if (event.down) {
-    // Going down to the floor the free hand comes along, over the thigh.
-    const other = side === 'R' ? 'L' : 'R', k = skeleton(s), knee = vec(k['shoulder' + other]).addScaledVector(up, -0.46).addScaledVector(vec(k.fwdT), 0.2);
-    s.hands[other] = vec(s.hands[other]).lerp(knee, trunk * through);
-  }
+  const idle = (1 - busy[other]) * (1 - (s.brace?.[other] || 0)) * (1 - (s.typing?.w || 0));
+  s.hands[other] = vec(s.hands[other]).add(vec(skeleton(s)['shoulder' + other]).sub(from).multiplyScalar(idle));
+  // Going down to the floor it takes some of the weight, on the knee.
+  if (event.down) (s.knee ??= {})[other] = trunk * through;
+  // At the shelf the hand is where the thing is; only on the way does it give way to the body.
+  const still = Math.max(a.rest ? (t < t0 ? weight : 1 - ease(t, t0, t0 + 0.4)) : 0, b.rest ? (t >= t1 ? weight : ease(t, t1 - 0.4, t1)) : 0);
+  if (still) (s.anchor ??= {})[side] = Math.max(s.anchor?.[side] || 0, still);
   if (!weight) return;
+  (s.engaged ??= {})[side] = weight;
   if (inHand || !handle) {
     s.hands[side] = vec(s.hands[side]).lerp(center, weight);
     if (tote) s.toteYaw = lerp(p.yaw, q.yaw, move);
@@ -224,11 +234,12 @@ export function buildHandling(tl, tools, slots) {
       const h = s.hands[load.hand], x = h.x - s.x, z = h.z - s.z, r = Math.hypot(x, z), out = (r + CLEAR + Math.sqrt((r - CLEAR) ** 2 + 4e-4)) / 2 / Math.max(r, 1e-3);
       s.hands[load.hand] = { x: s.x + x * out, y: h.y, z: s.z + z * out };
     }
-    for (const event of events) {
-      if (event.actor !== actor || t < event.start - LEAD || t >= event.end + FOLLOW) continue;
+    const now = events.filter((e) => e.actor === actor && t >= e.start - LEAD && t < e.end + FOLLOW), busy = { L: 0, R: 0 };
+    for (const event of now) if (!event.test) busy[event.side] = Math.max(busy[event.side], grasp(t, event));
+    for (const event of now) {
       if (event.test && (t < event.start || t >= event.end)) continue;
       if (event.test) assemble(s, t, event);
-      else transfer(s, t, event);
+      else transfer(s, t, event, busy);
     }
   };
 }

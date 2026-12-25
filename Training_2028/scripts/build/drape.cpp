@@ -63,9 +63,9 @@ struct Cloud {                       // points that move from frame to frame: sk
     for (int i = 0; i < m; i++) o[i] = p[i] * b[0] + q[i] * b[1] + r[i] * b[2] + s[i] * b[3];
     for (int i = 0; i < m; i++) nn[i] = n0[i] * (1 - u) + n1[i] * u; }
   void hash() { std::fill(head.begin(), head.end(), -1); for (int i = 0; i < m; i++) { uint32_t h = key((int)std::floor(y[i].x / cell), (int)std::floor(y[i].y / cell), (int)std::floor(y[i].z / cell)); next[i] = head[h]; head[h] = i; } }
-  template <class F> void near(V q, Near& o, F use) const {
-    o.c = 0; float best[NN]; const float R2 = cell * cell; int cx = (int)std::floor(q.x / cell), cy = (int)std::floor(q.y / cell), cz = (int)std::floor(q.z / cell);
-    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) for (int j = head[key(cx + a, cy + b, cz + c)]; j >= 0; j = next[j]) {
+  template <class F> void near(V q, Near& o, F use, int far = 1) const {
+    o.c = 0; float best[NN]; const float R2 = cell * cell * far * far; int cx = (int)std::floor(q.x / cell), cy = (int)std::floor(q.y / cell), cz = (int)std::floor(q.z / cell);
+    for (int a = -far; a <= far; a++) for (int b = -far; b <= far; b++) for (int c = -far; c <= far; c++) for (int j = head[key(cx + a, cy + b, cz + c)]; j >= 0; j = next[j]) {
       V d = q - y[j]; float r = dot(d, d); if (r >= R2 || (o.c == NN && r >= best[NN - 1]) || !use(j)) continue;
       bool twice = false; for (int k = 0; k < o.c; k++) twice |= o.j[k] == j; if (twice) continue;      // two cells may share a slot
       int k = o.c < NN ? o.c++ : NN - 1; while (k > 0 && best[k - 1] > r) { best[k] = best[k - 1]; o.j[k] = o.j[k - 1]; k--; } best[k] = r; o.j[k] = j;
@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < n; i++) blend(B, &gs.i[i * NW], &gs.w[i * NW], A[i]);
     if (un) { under.n0.swap(under.n1); auto& K = under.n1; const auto& q = under.f[2]; std::fill(K.begin(), K.end(), V{0, 0, 0}); for (size_t t = 0; t < UT.size(); t += 3) { V c = cross(q[UT[t + 1]] - q[UT[t]], q[UT[t + 2]] - q[UT[t]]); for (int k = 0; k < 3; k++) K[UT[t + k]] += c; } for (auto& k : K) k = k * (1 / std::max(1e-12f, len(k))); }
   };
-  std::vector<Near> own(n), oth(n), und(un ? n : 0);
+  std::vector<Near> own(n), far(n), oth(n), und(un ? n : 0);
   const float kc = 1 - std::exp(-dt / env("CONTACT", 0.004f)), kl = 1 - std::exp(-dt / 0.012f), kd = std::exp(-drag * dt), ki = 1 - std::exp(-visc * dt * 2), kq = squash;
   const int look = std::max(1, S / (int)env("LOOK", 3));
   double tm[6] = {0}; auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }; double t0 = now(); auto lap = [&](int k) { double t = now(); tm[k] += t - t0; t0 = t; };
@@ -177,7 +177,10 @@ int main(int argc, char** argv) {
       if (sub % look == 0) {
         body.hash(); if (un) under.hash();
         for (int i = 0; i < n; i++) { if (wi[i] == 0) continue; int pt = part[i];
-          body.near(x[i], own[i], [&](int j) { int bp = bpart[j] > 4 ? bpart[j] - 4 : bpart[j]; return bp == pt || pt < 0; });
+          auto mine = [&](int j) { int bp = bpart[j] > 4 ? bpart[j] - 4 : bpart[j]; return bp == pt || pt < 0; };
+          body.near(x[i], own[i], mine);
+          // Nothing near: it hangs free, or it was pressed deep into the limb. Then bring it back out.
+          if (!own[i].c) { if (sub == 0) { float h; V a, b; Near& o = far[i]; body.near(x[i], o, mine, 2); if (o.c && !(body.height(x[i], o, bthick.data(), h, a, b) && h < 0)) o.c = 0; } own[i] = far[i]; } else far[i].c = 0;
           // A hand presses cloth against the body; it never lifts it from behind (a hem does not hook over a hand).
           V no{0, 0, 0}; for (int k = 0; k < own[i].c; k++) no += body.nn[own[i].j[k]]; no = no * (1 / std::max(1e-6f, len(no))); bool any = own[i].c > 0;
           if (pt >= 0) body.near(x[i], oth[i], [&](int j) { int bp = bpart[j] > 4 ? bpart[j] - 4 : bpart[j]; if (bp == pt) return false; return bpart[j] <= 4 || (any && dot(body.nn[j], no) < -0.25f); });
@@ -210,11 +213,14 @@ int main(int argc, char** argv) {
         V d = x[i] - sP[i]; float l = len(d), L = leash[i];
         if (l > L * 0.7f) { float t = L * 0.7f + L * 0.3f * (1 - std::exp(-(l - L * 0.7f) / (L * 0.3f))); x[i] += d * ((t / l - 1) * kl); }
         V push{0, 0, 0}, N{0, 0, 0}, mv{0, 0, 0}; float force = 0; int c = 0; float h; V nn, mm;
-        auto touch = [&](const Cloud& cl, const Near& o, const float* th, float t, float deep) {
-          if (!o.c || !cl.height(x[i], o, th, h, nn, mm)) return; float pen = t - h; if (pen <= 0 || pen > deep) return;
+        auto touch = [&](const Cloud& cl, const Near& o, const float* th, float t, float deep, float give) {
+          if (!o.c || !cl.height(x[i], o, th, h, nn, mm)) { h = 1; return; } float pen = t - h; if (pen <= 0 || pen > deep) return; pen *= give;
           push += nn * (pen * kc); force += pen * kc; N += nn; mv += mm; c++;
         };
-        touch(body, own[i], bthick.data(), thick[i], 0.07f); if (part[i] >= 0) touch(body, oth[i], bthick.data(), thick[i], 0.03f); if (un) touch(under, und[i], nullptr, over, 0.045f);
+        h = 1; touch(body, own[i], bthick.data(), thick[i], 0.07f, 1);
+        // Where arm and chest meet, each keeps its own cloth: the other presses it on, never in. A hand may press a little deeper, as flesh gives.
+        if (part[i] >= 0 && oth[i].c) { float give = std::min(1.f, std::max(0.f, (h + (bpart[oth[i].j[0]] > 4 ? 0.010f : 0.001f)) / 0.004f)); if (give > 0) touch(body, oth[i], bthick.data(), thick[i], 0.03f, give); }
+        if (un) touch(under, und[i], nullptr, over, 0.045f, 1);
         if (!c) continue;
         x[i] += push; mv = mv * (1.f / c); float nl = len(N); hold[i] = nl < 0.45f ? 2 : 1; cn[i] = nl < 1e-4f ? V{0, 0, 0} : N * (1 / nl); cv[i] = mv * (1 / dt);
         V rel = (x[i] - p[i]) - mv, tan = rel - cn[i] * dot(rel, cn[i]); float tl = len(tan); if (tl > 1e-9f) x[i] -= tan * std::min(1.f, fric * force / tl);
