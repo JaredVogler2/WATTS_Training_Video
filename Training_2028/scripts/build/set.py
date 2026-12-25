@@ -463,6 +463,7 @@ def qa_desk():
         K.box(m, at(-.1284, hh / 2, 0), (.0032, hh, .05), .0014, T); K.box('paper', at(.006, .012 + .1485, -.002), (.214, .297, .034 - .004 * (i % 3)), .0015, T, tint=.93)
         for k in range(3): K.box('paper', at(.112 + .004 * k, .012 + .11 + .06 * k, -.012 + .011 * k), (.022, .04, .0008), .0002, T, tint=(.8, .95, .7)[k])
         K.lathe('steel', [(.0135, -.001), (.0135, .0022), (.0105, .0022), (.0105, -.001)], at(-.13, .055, 0), T @ np.array([-1., 0, 0]), 24); K.lathe('rubber', [(.0005, .0004), (.0106, .0004)], at(-.13, .055, 0), T @ np.array([-1., 0, 0]), 20); sign(f'label{i}', at(-.1302, hh * .62, 0), T @ np.array([0, 1., 0]), T @ np.array([0, 0, -1.]), .1, .034, None)
+    sign('cover', at(.004, hh / 2, .0255), T @ np.array([1., 0, 0]), (0, 1, 0), .216, .279, None)      # the sheet in the cover pocket of the last one
     printer(x + .085, z - .502); K.box('paper', (x - .262, 1.024, z - .43), (.279, .006, .216), .001, rotY(.12)); fr = (np.sin(.12 - .18), 0, np.cos(.12 - .18)), (np.cos(.12 - .18), 0, -np.sin(.12 - .18)); sign('sheet', (x - .292, 1.0302, z - .406), *fr, .216, .279, None)
     K.lathe('plastic_blue', [(.0005, .004), (.030, .004), (.031, 0), (.036, .001), (.0395, .012), (.041, .092), (.0405, .095), (.0385, .095), (.0375, .09), (.036, .012), (.03, .008), (.0005, .008)], (x - .2, 1.02, z + .58), seg=40); K.lathe('rubber', [(.0005, .078), (.0374, .078)], (x - .2, 1.02, z + .58), seg=30)
     K.pipe('plastic_blue', [(x - .2 + .038 * np.cos(.5), 1.02 + .078, z + .58 + .038 * np.sin(.5)), (x - .2 + .068 * np.cos(.5), 1.02 + .076, z + .58 + .068 * np.sin(.5)), (x - .2 + .066 * np.cos(.5), 1.02 + .032, z + .58 + .066 * np.sin(.5)), (x - .2 + .037 * np.cos(.5), 1.02 + .022, z + .58 + .037 * np.sin(.5))], .0046, 10, bend=.014)
@@ -535,7 +536,7 @@ def equipment():
     for x, z, y in ((-44, 24.8, np.pi), (-33, 24.8, np.pi), (-22, 24.8, np.pi), (-11, 24.8, np.pi), (2, 24.8, np.pi), (13, 24.8, np.pi), (24, 24.8, np.pi), (35, 24.8, np.pi)): stock.shelving(K, sign, x, z, y)
     for x, z, y in ((-31.4, 3.4, np.pi / 2), (-34.4, 10.6, np.pi / 2)): stock.shelving(K, sign, x, z, y, 2, 4.35)
     # Extinguisher point, waste drums, FOD bins, cones, signage.
-    extinguisher(-23.35, 11.35, -.25); extinguisher(-8.3, 5.9, .35); extinguisher(20, 15.4, np.pi)
+    extinguisher(-23.35, 11.35, -1.42); extinguisher(-8.3, 5.9, .35); extinguisher(20, 15.4, np.pi)
     for i, (x, z) in enumerate(((-9.3, 5.95), (-9.3, 6.52), (-31.8, 14.0), (-31.8, 14.6), (6, 15.5))): bin_(x, z, *(('plastic_blue', 'fod'), ('plastic_yellow', 'waste'))[i % 2])
     for x, z in ((-23.4, 4.3), (-28.9, 3.7), (-10.4, 9.2), (-3.4, 12.0)): K.lathe('orange', [(.145, .03), (.13, .035), (.03, .68), (.022, .7), (.0005, .7)], (x, 0, z), seg=22); K.box('orange', (x, .015, z), (.36, .03, .36), .01); K.lathe('white_paint', [(.0966, .26), (.0811, .36)], (x, 0, z), seg=22); K.lathe('white_paint', [(.0703, .43), (.061, .49)], (x, 0, z), seg=22)
     for x in (-19.6, -13.2): K.push(t=(x, 0, 12.0)); K.box('gray_dark', (0, .02, 0), (.5, .04, .4), .01); K.rtube('gray_dark', (0, .04, 0), (0, 1.75, 0), .04, .04, .004, up=(1, 0, 0)); sign('safety' if x < -15 else 'standards', (0, 1.35, .03), (1, 0, 0), (0, 1, 0), .62, .84, 'gray', .02); sign('safety' if x < -15 else 'standards', (0, 1.35, -.03), (-1, 0, 0), (0, 1, 0), .62, .84, 'gray', .02); K.pop()
