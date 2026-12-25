@@ -50,7 +50,8 @@ for (const scn of SCENARIOS) {
   test(`${scn.id}: actor tracks are contiguous and poses are finite and reachable`, () => {
     const tl = getTimeline(scn.id);
     for (const [id, a] of Object.entries(tl.actors)) {
-      for (let i = 1; i < a.segs.length; i++) assert.ok(Math.abs(a.segs[i].t0 - a.segs[i - 1].t1) < 1e-6, `${id} gap at seg ${i}`);
+      // The last step of a short hop may run on into the job it leads to.
+      for (let i = 1; i < a.segs.length; i++) assert.ok(Math.abs(a.segs[i].t0 + (a.segs[i].params?.arrive || 0) - a.segs[i - 1].t1) < 1e-6, `${id} gap at seg ${i}`);
       const reach = BODY.upperArm + BODY.foreArm + 0.6; // IK clamps; this only catches gross errors
       for (let t = -tl.preroll; t < tl.duration + tl.postroll; t += 0.25) {
         const s = samplePose(tl, id, t);

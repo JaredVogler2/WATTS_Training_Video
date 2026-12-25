@@ -199,16 +199,16 @@ function pushIdle(ctx, actorId, until) {
 }
 
 /**
- * The study gives a short hop across the platform one second. Whoever makes it sets off a little
- * before the element starts, or is still settling just after it ends, if he is only standing there.
+ * The study gives a short hop across the platform one second. It starts on the tick, since that is what
+ * the trainee times, but takes the seconds it needs: whoever makes it still settles where he then stands,
+ * or takes the last step while his hands already change tools for the next job.
  */
 function unhurry(segs) {
   segs.forEach((s, i) => {
     if (s.kind !== 'walk' || s.t1 - s.t0 > 1.5) return;
-    const prev = segs[i - 1], next = segs[i + 1], idle = (o) => o?.pose === 'stand' && o.t1 - o.t0 > 4;
-    s.at = s.t0;
-    if (idle(prev)) { s.t0 -= 1.1; prev.t1 = s.t0; prev.params.dur = prev.t1 - prev.t0; }
-    if (idle(next)) { s.t1 += 1.3; next.t0 = s.t1; next.params.dur = next.t1 - next.t0; }
+    const next = segs[i + 1];
+    if (next?.pose === 'stand' && next.t1 - next.t0 > 4) { s.t1 += 1.3; next.t0 = s.t1; next.params.dur = next.t1 - next.t0; }
+    else if (next?.params?.swap) { s.t1 += 1.1; next.params.arrive = 1.1; }
   });
 }
 
@@ -265,7 +265,7 @@ function runAction(ctx, actorId, a, start) {
   const actor = ctx.tl.actors[actorId];
   if (!actor) throw new Error(`Unknown actor ${actorId}`);
   if (a.type === 'walk') {
-    const w = buildWalk(actor.node, a.to);
+    const w = buildWalk(actor.node, a.to, a.to === 'kiosk' && carriesTote(ctx.tl, actorId, start) ? AT_READER : undefined);
     const dur = a.dur ?? Math.max(1, Math.round(w.natural));
     const end = start + dur;
     const node = NODES[a.to];
@@ -313,10 +313,19 @@ function holdAt(tl, actorId, t) {
 
 // ── Activities ────────────────────────────────────────────────────────────────
 
+/** Whether an actor has the tote in the hand at time t. */
+function carriesTote(tl, actorId, t) {
+  const at = tl.props.tote?.keys.reduce((a, k) => (k.t <= t && k.t >= a.t ? k : a));
+  return at?.mode === 'hand' && at.actor === actorId;
+}
+
 const toteSlots = [
   { x: -0.13, y: 0.06, z: -0.07 }, { x: 0.12, y: 0.06, z: -0.07 }, { x: -0.12, y: 0.06, z: 0.08 },
   { x: 0.12, y: 0.06, z: 0.08 }, { x: 0, y: 0.1, z: 0 }, { x: 0, y: 0.12, z: 0.02 },
 ];
+
+/** With a tote in the right hand a mechanic stops at the kiosk in front of the badge reader, off the node by this much. */
+const AT_READER = { x: 0, z: -0.28 };
 
 /** Where along the crib to stand for a reach: to one side of the pull-out shelf in the middle, never against it. */
 const besideShelf = (z) => Math.abs(z) < 0.5 ? 0.5 * (Math.sign(z) || 1) : z;
@@ -332,17 +341,18 @@ const ACTIVITIES = {
     const prog = KIOSK[p.program];
     if (!prog) throw new Error(`Unknown kiosk program ${p.program}`);
     let acc = 0;
-    // Nobody badges and types with a full tote in the hand: it goes on the floor first.
-    const tote = ctx.tl.props.tote?.keys.reduce((a, k) => (k.t <= start && k.t >= a.t ? k : a));
-    const late = tote?.mode === 'hand' && tote.actor === actorId ? 1.75 : 0, at = (f) => late + f * (dur - late);
-    if (late) ctx.prop('tote', start + late, { mode: 'at', pos: FIX.kioskFloor, rotY: 0 });
-    seg.params.late = late;
-    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: at(acc), t1: at(acc + f) }; acc += f; return it; });
-    for (const [f, state] of prog.screens) ctx.screen(start + (f && at(f)), state, p.inspection);
+    seg.params.items = prog.items.map(([a, f]) => { const it = { a, t0: acc * dur, t1: (acc + f) * dur }; acc += f; return it; });
+    for (const [f, state] of prog.screens) ctx.screen(start + f * dur, state, p.inspection);
     acc = 0;
     for (const [label, f] of p.subs || prog.subs) { ctx.sub(label, start + acc * dur, start + (acc + f) * dur); acc += f; }
-    for (const [f, kind] of prog.sfx) ctx.sfx(start + at(f), kind);
-    for (const it of seg.params.items) if (it.a === 'type') ctx.loop(start + it.t0 + 0.3, start + it.t1 - 0.2, 'typing');
+    for (const [f, kind] of prog.sfx) ctx.sfx(start + f * dur, kind);
+    // Whoever comes with a full tote badges with the free hand. The tote goes on the floor before he types.
+    if (carriesTote(ctx.tl, actorId, start)) {
+      seg.params.tote = 4.1;
+      seg.params.spot = AT_READER;
+      ctx.prop('tote', start + seg.params.tote, { mode: 'at', pos: FIX.kioskFloor, rotY: 0 });
+    }
+    for (const it of seg.params.items) if (it.a === 'type') ctx.loop(start + Math.max(it.t0 + 0.3, (seg.params.tote ?? -9) + 1.4), start + it.t1 - 0.2, 'typing');
     seg.params.dur = dur;
     seg.params.program = p.program;
     seg.params.inspection = p.inspection;
@@ -641,7 +651,7 @@ export function phaseSummary(elements) {
   return phases;
 }
 
-/** Work-area presence intervals of an actor, from its walk segments. */
+/** Work-area presence intervals of an actor, from its walk segments and their routes in the study. */
 export function presenceIntervals(tl, actorId) {
   const a = tl.actors[actorId];
   const out = [];
@@ -668,7 +678,7 @@ function rootAt(actor, t) {
   for (const s of segs) { if (s.t0 <= t) seg = s; else break; }
   if (seg.kind === 'walk') {
     const tau = Math.min(seg.t1 - seg.t0, Math.max(0, t - seg.t0));
-    return pointAt(seg.walk, distanceAt(seg.walk, tau, seg.t1 - seg.t0));
+    return pointAt(seg.walk.study, distanceAt(seg.walk.study, tau, seg.t1 - seg.t0));
   }
   return { x: seg.x, z: seg.z };
 }

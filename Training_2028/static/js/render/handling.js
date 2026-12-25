@@ -197,7 +197,7 @@ export function buildHandling(tl, tools, slots) {
       if (id === 'tote' || kind === 'tablet') {
         // The carry bar meets the palm at both ends of a walk. Do not
         // interpolate across the intervening walking segment.
-        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 1.6 : a ? 1.3 : 1.9;
+        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 2 : a ? 1.3 : 1.9;
         const load = (from, to, start, rest, at) => { stage(from, to, start, start + hold, rest.center.y + 0.055); events.at(-1).held = heldFrom(tl, actor, start + at * hold, { ...rest, yaw: 0 }); };
         if (a) load({ ...a, yaw: 0 }, base(actor, side, t0 + hold), t0, a, OFF);
         if (b) load(base(actor, side, next.t - hold), { ...b, yaw: 0 }, next.t - hold, b, ON);

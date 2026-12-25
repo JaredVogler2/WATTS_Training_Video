@@ -443,14 +443,16 @@ const POSES = {
 
   /** At the job kiosk: badge, type, read, use the mouse. */
   kiosk(seg, tau) {
-    const s = base(seg.x, seg.z, seg.yaw);
+    const s = base(seg.x, seg.z, seg.yaw), { tote, spot } = seg.params;
+    // With a tote he stops in front of the reader, and steps across to the keys once it is on the floor.
+    if (tote) shuffle(s, [{ t: 0, p: { ...spot, y: 0 } }, { t: tote + 0.35, p: { ...spot, y: 0 } }, { t: tote + 1.15, p: v3() }], tau);
     s.lean = 0.16;
     s.crouch = 0.01;
     breathe(s, tau, 0.4);
     const r = rightOf(s.yaw);
     leanBack(s, 0.075, tau, seg.params.dur);
     // Down to the floor with the tote the hips go well back, or the chin would meet the keyboard tray.
-    if (seg.params.late) leanBack(s, 0.17 * smooth((tau - 0.1) / 0.9) * (1 - smooth((tau - seg.params.late) / 1.1)), tau, seg.params.dur);
+    if (tote) leanBack(s, 0.17 * smooth((tau - tote + 2) / 1.2) * (1 - smooth((tau - tote) / 1.1)), tau, seg.params.dur);
     const kb = FIX.keyboard;
     const keyL = v3(kb.x - r.x * 0.1, kb.y, kb.z - r.z * 0.1);
     const keyR = v3(kb.x + r.x * 0.1, kb.y, kb.z + r.z * 0.1);
@@ -474,18 +476,20 @@ const POSES = {
       s.hands.R = madd(FIX.mouse, UP, 0.0);
       s.look = add(FIX.monitor, v3(0, Math.sin(tau * 0.8) * 0.06, Math.sin(tau * 1.3) * 0.12));
     }
-    if (seg.params.late && tau < seg.params.late + 1.6) {
-      // On the way down to the floor with the tote the free hand goes to the knee, clear of the tray.
-      const k = skeleton(s), w = 1 - smooth((tau - seg.params.late - 0.2) / 0.8);
-      s.hands.L = lerp(s.hands.L, madd(madd(k.shoulderL, UP, -0.52), k.fwdT, 0.06), w);
-      s.look = lerp(s.look, FIX.kioskFloor, w * smooth(tau / 1.1));
-      // The working hand lets go and stays by the thigh until he is nearly up, then goes to the reader.
-      s.hands.R = arcLerp(toteAt(k), s.hands.R, smooth((tau - seg.params.late - 0.15) / 1.35), k.shoulderR);
-      if (tau < seg.params.late) s.grip.R = 1;
-      s.typing.w *= 1 - w;
-    }
-    // Travel between keyboard and mouse within the current action.
-    if (i && tau - it.t0 < 0.28) {
+    if (tote && tau < tote + 1.6) {
+      // The free hand holds the badge to the reader, with the left shoulder turned to it.
+      const badge = smooth((tau - 0.35) / 1.05) * (1 - smooth((tau - 2) / 0.7)), up = smooth((tau - tote - 0.3) / 0.9);
+      s.twist -= 0.36 * badge;
+      const k = skeleton(s), hang = madd(madd(k.shoulderL, UP, -0.54), k.fwdT, 0.06);
+      s.hands.L = arcLerp(lerp(hang, s.hands.L, up), madd(FIX.badge, r, -0.03), badge, k.shoulderL);
+      s.grip.L = lerpN(0.24, 0.5, badge);
+      // His eyes go from the reader to the screen that answers it, then down to the floor with the tote.
+      s.look = lerp(lerp(FIX.monitor, FIX.badge, smooth((tau + 0.1) / 0.7) * (1 - smooth((tau - 1.95) / 0.35))), FIX.kioskFloor, smooth((tau - tote + 1.7) / 0.6) * (1 - smooth((tau - tote - 0.1) / 0.7)));
+      // The working hand lets go and stays by the thigh until he is nearly up, then goes to the keys.
+      s.hands.R = arcLerp(toteAt(k), s.hands.R, smooth((tau - tote - 0.15) / 1.35), k.shoulderR);
+      if (tau < tote) s.grip.R = 1;
+      s.typing.w *= up;
+    } else if (i && tau - it.t0 < 0.28) { // travel between keyboard and mouse within the current action
       const previous = seg.params.items[i - 1].a;
       const w = smooth((tau - it.t0) / 0.28);
       const from = previous === 'mouse' || previous === 'read' ? FIX.mouse : keyR;
@@ -868,7 +872,7 @@ function workKeys(seg, kind, link) {
   aim.push({ t: t0, p: mul(first.n, -1) });
   // The first item's stance: with a tool to change on the way, there is time to stroll over.
   const opening = P.items[0], arrive = opening.t0 + (opening.t1 - opening.t0) * 0.22;
-  root.push({ t: P.swap ? P.swap[0] + 0.25 : opening.t0 + (opening.t1 - opening.t0) * 0.05, p: startOffset }, { t: arrive, p: rootFor(opening.i) });
+  root.push({ t: P.swap ? Math.max(P.swap[0] + 0.25, P.arrive || 0) : opening.t0 + (opening.t1 - opening.t0) * 0.05, p: startOffset }, { t: arrive, p: rootFor(opening.i) });
   if (P.swap) {
     const [a, b] = P.swap, drop = a + (b - a) * 0.35;
     const so = keyLerp(root, drop);
@@ -1320,6 +1324,17 @@ function startWalk(previous, walk, t, ctx) {
   return pose;
 }
 
+/**
+ * Still on the last step when the next job starts: the legs and the hips finish the walk, while the arms and the
+ * trunk already do what the job asks of them, as seen from the body on its way.
+ */
+function arrive(walk, seg, t, ctx) {
+  const a = sampleWalk(walk, t - walk.t0, ctx), b = sampleSeg(seg, t, ctx), turn = a.yaw - b.yaw, c = Math.cos(turn), n = Math.sin(turn);
+  const along = (p) => v3(a.x + (p.x - b.x) * c + (p.z - b.z) * n, p.y - b.y + a.y, a.z + (p.z - b.z) * c - (p.x - b.x) * n);
+  const { x, y, z, yaw, bob, feet, hipYaw, hipRoll } = a;
+  return blendSamples(a, { ...b, x, y, z, yaw, bob, feet, hipYaw, hipRoll, hands: { L: along(b.hands.L), R: along(b.hands.R) } }, smooth((t - seg.t0) / 0.7));
+}
+
 /** Full pose of an actor at time t. */
 export function samplePose(tl, actorId, t) {
   const actor = tl.actors[actorId];
@@ -1334,9 +1349,11 @@ export function samplePose(tl, actorId, t) {
   if (previous?.kind === 'pose' && walk?.kind === 'walk' && walk.blend !== false &&
       t >= walk.t0 - TURN_LEAD && t < walk.t0 + TURN_END) {
     pose = startWalk(previous, walk, t, ctx);
+  } else if (segs[i - 1]?.kind === 'walk' && t < segs[i - 1].t1) {
+    pose = arrive(segs[i - 1], seg, t, ctx);
   } else {
     pose = sampleSeg(seg, t, ctx);
-    if (i > 0 && tau < BLEND && seg.blend !== false) {
+    if (i > 0 && tau < BLEND && seg.blend !== false && !seg.params?.arrive) {
       const prev = sampleSeg(segs[i - 1], segs[i - 1].t1, ctx);
       pose = blendSamples(prev, pose, smooth(tau / BLEND));
     }

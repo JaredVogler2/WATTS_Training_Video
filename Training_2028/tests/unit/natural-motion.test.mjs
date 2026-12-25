@@ -71,7 +71,7 @@ for (const { id } of SCENARIOS) {
             assert.ok(Math.hypot(dy, current.pitch - previous.pitch) < 0.125, `${actor} head snapped at ${t}`);
           }
           previous = current;
-          if (t < seg.t0 + 0.6 || t >= seg.t1) continue;
+          if (t < seg.t0 + 0.6 || t >= seg.t1 || track.segs.some(s => t >= s.t0 && s.t0 > seg.t0)) continue; // on his way, and not yet at the next job
           if (current.pitch < -0.3) checkedTreads = true;
           if (seg.hold?.R === 'tote') {
             assert.ok(dist(s.hands.R, k.shoulderR) < BODY.upperArm + BODY.foreArm, 'Locked carrying arm');

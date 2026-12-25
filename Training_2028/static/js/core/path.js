@@ -54,15 +54,24 @@ function isStairs(a, b) {
 
 /**
  * Build a walk: polyline points with cumulative "time-distance" so stair legs take longer.
- * Corners are softened with a short fillet so heading changes read naturally.
+ * Corners are softened with a short fillet so heading changes read naturally. `end` moves the last
+ * point a little off its node. `study` is the plain route over the graph, which the times come from.
  */
-export function buildWalk(from, to) {
+export function buildWalk(from, to, end = { x: 0, z: 0 }) {
   const names = route(from, to);
-  const poly = filletCorners(floorPath(names), 0.55);
+  const way = floorPath(names), last = way[way.length - 1];
+  way[way.length - 1] = { ...last, x: last.x + end.x, z: last.z + end.z };
+  const plain = filletCorners(names.map((n, i) => ({ x: NODES[n].x, z: NODES[n].z, stairs: i > 0 && isStairs(names[i - 1], n) })), 0.55);
+  const poly = filletCorners(way, 0.55);
   // Going round something takes no longer than the straight line of the study: every stretch of
   // floor between stairs is mapped to its original distance, so travel time, step count and the
   // sound of each landing stay as they were.
-  const drawn = stretches(poly), studied = stretches(filletCorners(names.map((n, i) => ({ x: NODES[n].x, z: NODES[n].z, stairs: i > 0 && isStairs(names[i - 1], n) })), 0.55));
+  return { from, to, nodes: names, ...measure(poly, stretches(plain)), study: measure(plain, stretches(plain)) };
+}
+
+/** Distance, time and gait phase along a path whose stretches count as long as `studied` says. */
+function measure(poly, studied) {
+  const drawn = stretches(poly);
   let length = 0;
   let natural = 0;
   let phase = 0;
@@ -76,7 +85,7 @@ export function buildWalk(from, to) {
     phase += seg / (poly[i].stairs ? STAIR_STRIDE : STRIDE);
     cum.push({ s: length, tn: natural, ph: phase });
   }
-  return { from, to, nodes: names, points: poly, cum, length, natural, phase };
+  return { points: poly, cum, length, natural, phase };
 }
 
 /** Lengths of the alternating floor and stair parts of a path. */

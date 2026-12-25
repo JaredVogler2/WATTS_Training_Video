@@ -164,7 +164,7 @@ export const FIX = {
   // Where the palm hovers: the fingertips reach down to the keys from there.
   keyboard: { x: -22.07, y: 1.088, z: 9.4 },
   mouse: { x: -22.05, y: 1.07, z: 9.08 },
-  kioskFloor: { x: -21.44, y: 0.016, z: 9.0 },
+  kioskFloor: { x: -21.44, y: 0.016, z: 8.72 },
   badge: { x: -22.22, y: 1.2, z: 8.96 },
   monitor: { x: -22.4, y: 1.45, z: 9.4 },
   qaKeyboard: { x: -6.71, y: 1.096, z: 10.4 },
