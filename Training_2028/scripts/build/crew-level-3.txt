@@ -6,10 +6,10 @@ red    2 loop    34 1690 1400  -36 13.6    0        -44 0 -11.1
 red    1 loop    34 1690  130  -36 13.6    0         12 0 13.1
 red    0 loop    34 1690  1270  -36 13.6    3.1416    55 0 14.2
 # at the shelves west of the crib, at a harness rack, on the docks
-orange 2 swing  120 2300    2900  -21.75 9.4  0        -30.42 0 1.7
-orange 1 swing  400 2300  1700  -21.75 9.4 -1.5708     6.7 0 9.05
-orange 0 swing  200 2200  1100  -21.75 9.4 -1.5708    -7.5 2.3 3.46
-orange 0 swing  300 2300 3200  -21.75 9.4 -1.5708    24.3 2.6 3.6
+orange 2 loop  1120 1982  600  -26.75 7.6  0         -30.42 0 1.7
+orange 1 swing  300  980  100  -21.75 9.4  -1.5708   6.7 0 9.05
+orange 0 swing  160  960  700  -21.75 9.4  -1.5708   -7.5 2.3 3.46
+orange 0 swing  240  980 1200  -21.75 9.4  -1.5708   24.3 2.6 3.6
 # talking by the carts at the west end
 red    1 swing 1600 2640  700  -36 13.6    4.0708      -30.4 0 -8.9
 qa     1 swing   60 2600  3400  -7.05 10.4  1.5708   -18.0 0 -7.6
