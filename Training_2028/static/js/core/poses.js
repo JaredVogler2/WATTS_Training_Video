@@ -744,12 +744,17 @@ const POSES = {
     s.x += 0.04 * over; s.twist += 0.15 * over; s.side = 0.08 * over;
     relaxHands(s);
     const letGo = Math.max(released, aside);
-    s.hands.L = lerp(holdL, s.hands.L, letGo);
+    // The left arm comes down along the skin, where it curves away, and only then back to the side: straight across there is no room for the elbow.
+    const under = add(s.hands.L, v3(0.3, -0.16, -0.12));
+    s.hands.L = lerp(lerp(holdL, under, letGo), lerp(under, s.hands.L, letGo), letGo);
     // The arm draws back toward its own shoulder before it drops, clear of red's.
     const via = add(holdR, v3(-0.33, -0.02, 0.2));
     s.hands.R = lerp(lerp(holdR, via, released), lerp(via, s.hands.R, released), released);
     const brace = smooth((tau - settle + 0.4) / 0.8) * (1 - released);
     s.brace = { up: fr.up, normal: fr.n, L: brace * (1 - aside), R: brace };
+    // From the edge to the flat of the panel the hands never leave it.
+    const kept = 1 - released;
+    s.anchor = { L: kept * (1 - aside), R: kept };
     // With the palm up at the corner the elbow hangs on its own side, out of the way of the hands at the last screw.
     const own = add(add(mul(fr.up, -1), mul(rightOf(s.yaw), -1.3)), mul(fr.n, 0.5));
     s.pose = { ...s.pose, R: { along: fr.up, normal: mul(fr.n, -1), elbow: own, w: higher * (1 - released) } };
@@ -1192,10 +1197,18 @@ function cribPose(seg, tau, keys) {
   }
   const side = engaged.L > engaged.R ? 'L' : 'R';
   s.look = keyLerp(keys.look, tau);
-  const target = lerp(s.look, hands[side], engaged[side]);
+  // With a thing in his hand he comes up at once to where it goes, not at the height the hand happens to pass.
+  const aim = { ...hands[side] };
+  for (const { hand, t0, t1, from, to, pick = 0.5, put = 0.9 } of keys.moves) {
+    const way = (tau - lerpN(t0, t1, pick)) / ((put - pick) * (t1 - t0));
+    if (hand !== side || !to || way <= 0 || way > 1) continue;
+    const up = smooth(way * 2);
+    Object.assign(aim, { y: Math.max(aim.y, lerpN(from.y, to.y, up)), z: lerpN(from.z, to.z, up) });
+  }
+  const target = lerp(s.look, { ...hands[side], y: aim.y }, engaged[side]);
   leanBack(s, 0.055, tau, seg.params.dur);
   // Under the tool board and under a shelf edge he sinks at the knees rather than bows: both are right in front of his face.
-  const aside = target.z - FIX.cribTote.z;
+  const aside = lerpN(s.look.z, aim.z, engaged[side]) - FIX.cribTote.z;
   const low = smooth((s.y + 1.25 - target.y) / 0.25) * engaged[side] * smooth((aside - 0.1) / 0.3);
   const under = smooth((s.y + 1.3 - target.y) / 0.2) * engaged[side] * smooth((-aside - 0.2) / 0.2);
   // In front of the tote his back stays up: a belly over its rim would be a belly in the tote.
@@ -1205,18 +1218,18 @@ function cribPose(seg, tau, keys) {
   // For a thing on the other arm's side the shoulder comes round with the hand.
   const own = skeleton(s), over = dot(sub(hands[side], own['shoulder' + side]), own.right) * (side === 'R' ? -1 : 1);
   s.twist = clamp(s.twist + (side === 'R' ? 1 : -1) * 1.5 * Math.max(0, over - 0.12) * engaged[side], -0.6, 0.6);
-  // Whatever the arm still lacks comes from the back and the knees.
+  // Whatever the arm still lacks comes from the back and the knees; in front of the tote from the knees alone.
   for (let i = 0; i < 2; i++) {
     const { shoulderL, shoulderR } = skeleton(s), from = side === 'L' ? shoulderL : shoulderR;
-    const lack = Math.max(0, dist(from, hands[side]) - BODY.upperArm - BODY.foreArm + 0.02) * engaged[side];
-    s.lean += Math.min(0.12, lack) * 0.9 * (1 - low) * (1 - under);
-    s.crouch += Math.min(0.1, lack) * smooth((from.y - hands[side].y - 0.15) / 0.2) * 0.8;
+    const lack = Math.max(0, dist(from, { ...hands[side], y: aim.y }) - BODY.upperArm - BODY.foreArm + 0.02) * engaged[side];
+    s.lean += Math.min(0.12, lack) * 0.9 * (1 - low) * (1 - under) * (1 - tote);
+    s.crouch += Math.min(0.1, lack) * smooth((from.y - aim.y - 0.15) / 0.2) * 0.8;
   }
   relaxHands(s);
   for (const hand of ['L', 'R']) {
     const at = lerp(clearShelf(s.hands[hand], 1), hands[hand], engaged[hand]);
     // Up in front of a high shelf first, then in.
-    at.y = lerpN(at.y, Math.max(at.y, hands[hand].y), smooth((hands[hand].y - 1.35) / 0.1) * smooth(engaged[hand] / 0.6));
+    at.y = lerpN(at.y, Math.max(at.y, hands[hand].y), smooth((hands[hand].y - 1.05) / 0.5) * smooth(engaged[hand] / 0.6));
     s.hands[hand] = lerp(at, clearShelf(at, 0), smooth(engaged[hand] / 0.25));
     s.grip[hand] = engaged[hand] * 0.7;
   }

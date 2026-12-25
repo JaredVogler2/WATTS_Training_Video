@@ -4,7 +4,7 @@
  * Only pose samples are modified, so the same frame works after a backward seek.
  */
 import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from '../../vendor/three.min.js';
-import { BENCH, FIX } from '../core/layout.js';
+import { BENCH, FIX, LEDGES } from '../core/layout.js';
 import { propState, samplePose, skeleton, toteAt } from '../core/poses.js';
 import { angleLerp } from '../core/vec.js';
 import { HOLDS, ROOM, ridesAt, wayOut } from './toolmeta.js';
@@ -29,11 +29,27 @@ export function placeTool(mesh, id, st) {
 }
 
 /** The front edge of the shelves in the crib, and how far a thing has to come before it is clear of a shelf, a board, a table top or the tote. */
-const SHELF = -27.42, OFF_BOARD = 0.1, OFF_TOP = 0.07;
+const SHELF = -27.395, OFF_BOARD = 0.1, OFF_TOP = 0.07;
 /** So far a box or a wrench goes up once more over the rim of the tote and what lies in there, before it goes across. The long tools come in from the front, lower down. */
 const OVER = 0.12;
 /** What is drawn off a high shelf slides over its edge, the end in the hand going down first: by so much, tipped so far. */
 const SLIDE = { down: 0.13, tip: 0.42 };
+
+/** How much higher a thing has to be for all of it to pass over the edge of the bench or of the shelf the tote stands on. */
+export function overEdge(kind, origin, rotation) {
+  const at = new Vector3();
+  let sum = 0;
+  for (const { y, lip, edge, axis, out, from, to } of LEDGES) if (lip !== undefined) for (const [bx, by, bz, r] of ROOM[kind] || []) {
+    at.set(bx, by, bz).applyQuaternion(rotation).add(origin);
+    const past = (edge - at[axis]) * out, along = at[axis === 'x' ? 'z' : 'x'], low = y + lip + 0.012 + r - at.y;
+    // What is well below the top and not over it yet goes by in front of it.
+    const deep = lerp(0.14, 0.35, ease(past, -r - 0.02, r));
+    if (low < 0 || low > deep) continue;
+    const w = ease(past, -r - 0.09, -r - 0.01) * (1 - ease(past, r + 0.03, r + 0.12)) * ease(along, from - r - 0.06, from - r) * (1 - ease(along, to + r, to + r + 0.06)) * (1 - ease(low, deep * 0.6, deep));
+    sum += (w * low) ** 6;
+  }
+  return sum ** (1 / 6);
+}
 
 function restFrame(tl, tools, id, st, t) {
   if (!st || (st.mode !== 'at' && st.mode !== 'in')) return;
@@ -42,7 +58,7 @@ function restFrame(tl, tools, id, st, t) {
   if (st.mode === 'at') {
     ref.userData = tools[id].userData;
     placeTool(ref, id, st);
-    if (st.pos === FIX.shadow[id]) clear.set(OFF_BOARD, 0.02, 0);
+    if (st.pos === FIX.shadow[id]) clear.set(handle ? OFF_BOARD : OFF_BOARD + 0.05, 0.02, 0);
     else if (st.pos.x < SHELF) {
       // Off a shelf it comes straight out, all of it.
       const back = (ROOM[tl.props[id].kind] || []).map(([x, y, z, r]) => new Vector3(x, y, z).applyQuaternion(ref.quaternion).x - r);
@@ -66,19 +82,19 @@ function restFrame(tl, tools, id, st, t) {
   return { center: ref.position, rotation: ref.quaternion, yaw: st.rotY || 0, clear, slides, over: st.mode === 'in', high: !handle || id === 'wrench' };
 }
 
-// How far the hand goes from the shoulder before the trunk has to follow: an arm is nearly straight by then.
-const REACH = 0.57;
+// How far the hand goes from the shoulder before the trunk has to follow. Over the tote the arm is nearly straight by then, or the chest would hang over the tools in it.
+const REACH = 0.57, OVER_TOTE = 0.66;
 // The trunk starts down before the hand goes, and comes back up well after it has let go.
 const LEAD = 0.4, FOLLOW = 0.65;
 
-// To the belt and from it a tool passes beside the hip, not through the chest.
-const atSide = (yaw) => new Vector3(-0.15, 0.26, 0.02).applyAxisAngle(up, yaw);
+// To the belt and from it a tool passes beside the hip, not through the chest: a long one further out and back, or its nose would dip into the bench.
+const atSide = (yaw, long) => new Vector3(...(long ? [-0.25, 0.26, -0.1] : [-0.15, 0.26, 0.02])).applyAxisAngle(up, yaw);
 
 // Take up the reach through the trunk and knees. Keep each boot planted,
 // the elbow bent and both arm segments at their original lengths.
-function reach(s, hand, goal, weight) {
+function reach(s, hand, goal, weight, far = REACH) {
   const front = BENCH.z - BENCH.d / 2, cart = Math.abs(s.x - BENCH.x) < BENCH.w / 2 + 0.25 && s.z < front && s.z > front - 0.5;
-  const lack = () => { const d = vec(goal).sub(skeleton(s)['shoulder' + hand]); return [d, d.length() - REACH]; };
+  const lack = () => { const d = vec(goal).sub(skeleton(s)['shoulder' + hand]); return [d, d.length() - far]; };
   // The back eases into its share before the arm is out straight, and out of it after.
   const soft = 0.05, first = lack()[1], share = first > soft ? first : first < -soft ? 0 : (first + soft) ** 2 / (4 * soft);
   const wanted = first - share * weight;
@@ -180,6 +196,11 @@ function transfer(s, t, event, busy) {
     if (!a.low) from.y = Math.max(from.y, rim);
     if (!b.low) to.y = Math.max(to.y, rim);
     center.copy(a.center).addScaledVector(from.clone().sub(a.center), out).addScaledVector(to.clone().sub(from), across).addScaledVector(b.center.clone().sub(to), near);
+    // A box for the far end of the tote on its shelf passes in front of the uprights first; then it goes in under the board above, and over the bar.
+    if (hold && a.rest && b.over && b.center.x < SHELF + 0.4) {
+      center.x += (to.x - from.x) * (ease(u, 0.46, 0.76) - across);
+      center.y += 0.03 * ease(u, 0.4, 0.6) * (1 - ease(u, 0.72, 0.9));
+    }
     // Between belt and tote the long gun is up before it comes over the end of the tote, and down only after.
     if (a.low || b.low) center.y += (to.y - from.y) * ((b.low ? ease(u, 0.52, 0.84) : ease(u, 0.12, 0.44)) - across);
     else if (rim && (a.high || b.high)) center.y += (Math.max(rim, below(rim + OVER)) - rim) * ease(u, 0.24, 0.44) * (1 - ease(u, 0.54, 0.74));
@@ -196,7 +217,7 @@ function transfer(s, t, event, busy) {
   s.handling = Math.max(s.handling || 0, weight * through);
   // An arm with nothing to do goes where its shoulder goes.
   const other = side === 'R' ? 'L' : 'R', from = skeleton(s), free = 1 - (s.typing?.w || 0);
-  reach(s, side, center, trunk * through);
+  reach(s, side, center, trunk * through, lerp(REACH, OVER_TOTE, Math.max(a.over ? 1 - ease(u, 0.4, 0.85) : 0, b.over ? ease(u, 0.15, 0.6) : 0)));
   const along = (hand, part) => { s.hands[hand] = vec(s.hands[hand]).add(vec(skeleton(s)['shoulder' + hand]).sub(from['shoulder' + hand]).multiplyScalar(part * free)); };
   along(other, (1 - busy[other]) * (1 - (s.brace?.[other] || 0)));
   // Coming up from the floor so does the hand that has let go.
@@ -257,7 +278,7 @@ export function buildHandling(tl, tools) {
     return { center: vec(s.hands[side]), rotation: new Quaternion().setFromAxisAngle(up, s.yaw), yaw: s.yaw + quarter };
   };
   /** How a thing is held where it comes from the belt or goes there. */
-  const atHip = (actor, side, t, id, hold) => { const { hands, yaw } = samplePose(tl, actor, t); return { center: vec(hands[side]), rotation: hold ? facing(yaw) : atBelt(yaw, id), yaw: yaw + quarter, clear: atSide(yaw), belt: true, low: id === 'sealgun' }; };
+  const atHip = (actor, side, t, id, hold) => { const { hands, yaw } = samplePose(tl, actor, t); return { center: vec(hands[side]), rotation: hold ? facing(yaw) : atBelt(yaw, id), yaw: yaw + quarter, clear: atSide(yaw, id === 'sealgun'), belt: true, low: id === 'sealgun' }; };
   // Whether a box stands with its front away from whoever takes it. (What comes out of a drawer, or goes into a hand, has it toward them.)
   const front = (rest, actor, t) => { const { yaw } = samplePose(tl, actor, t); return new Vector3(0, 0, 1).applyQuaternion(rest.rotation).dot(new Vector3(Math.sin(yaw), 0, Math.cos(yaw))) > 0.5; };
   for (const [id, { keys, kind }] of Object.entries(tl.props)) {
@@ -273,7 +294,7 @@ export function buildHandling(tl, tools) {
       if (next?.mode === 'pouch' && a && !tried) {
         // From the tote or the bench to the belt; what goes along on a walk is there before it starts.
         const seg = tl.actors[actor].segs.find((g) => g.kind !== 'walk' && t0 >= g.t0 && t0 < g.t1), last = Math.min(next.t, seg?.t1 ?? next.t);
-        events.push({ actor, side, a: { ...a, rest: true }, b: atHip(actor, side, last - 1e-3, id, hold), t0, t1: last, handle, prep: false, hold: HOLDS[hold], away: false, start: t0 - 0.55, release: next.t, end: next.t + 0.35, tote: false, tablet: false });
+        events.push({ actor, side, a: { ...a, rest: true }, b: atHip(actor, side, last - 1e-3, id, hold), t0, t1: last, handle, prep: false, hold: HOLDS[hold], away: false, start: t0 - 0.45, release: next.t, end: next.t + 0.35, tote: false, tablet: false });
         continue;
       }
       const own = [keys[i - 1]?.mode === 'at' && a, next?.mode === 'at' && b].find(Boolean);
@@ -332,6 +353,8 @@ export function buildHandling(tl, tools) {
       if (event.test) assemble(s, t, event);
       else transfer(s, t, event, busy);
     }
+    // Where a thing lies it lies: how far each hand is from there, and free to lift it over an edge.
+    s.away = Object.fromEntries(['L', 'R'].map((side) => [side, Math.min(1, ...now.flatMap((e) => (e.side === side && !e.test ? [e.a, e.b] : [])).map((q) => (q.rest ? ease(vec(s.hands[side]).distanceTo(q.center), 0.02, 0.08) : 1)))]));
     for (const side of ['L', 'R']) slide(s, side);
   };
 }

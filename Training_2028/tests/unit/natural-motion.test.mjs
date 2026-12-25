@@ -47,7 +47,7 @@ test('at the crib the head stays off the tool board, the hips off the pull-out s
         for (const [hand, shoulder] of [[pose.hands.L, shoulderL], [pose.hands.R, shoulderR]]) assert.ok(dist(shoulder, hand) > 0.22, `${id}: hand folded through the shoulder at ${t.toFixed(2)}`);
       }
       for (const m of seg.params.picks || seg.params.moves) {
-        const pose = samplePose(tl, tl.primary, seg.t0 + (m.t0 + m.t1) / 2), k = skeleton(pose);
+        const pose = samplePose(tl, tl.primary, seg.t0 + m.t0 + (m.t1 - m.t0) * (m.pick ?? 0.5)), k = skeleton(pose); // as the hand closes on it
         const short = dist(k['shoulder' + m.hand], pose.hands[m.hand]) - arm;
         assert.ok(short < 0.02, `${id}: ${m.prop || 'search'} is ${(short * 1000).toFixed(0)} mm out of reach`);
       }

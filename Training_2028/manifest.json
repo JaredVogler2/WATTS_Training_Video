@@ -403,7 +403,7 @@
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "5bda9371033ca095486cb4e09c1548d6"
+      "checksum": "13a8c2ee72e29d820bfc8cc2751787d6"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
@@ -412,7 +412,7 @@
       "checksum": "23e27381d8e31f4c5ddcd7a41bd22a29"
     },
     "static/js/core/poses.js": {
-      "checksum": "a4e03b4d1a8092cee2189b1e24f505fc"
+      "checksum": "160e85688fff97e75dfa237e504c7c9d"
     },
     "static/js/core/timeline.js": {
       "checksum": "e56a3e41e17b4550509bc698535660e0"
@@ -427,19 +427,19 @@
       "checksum": "fe72710638d3201dab5197b05a68134d"
     },
     "static/js/render/crew.js": {
-      "checksum": "aae82f778f1d317046a4a7e50e936ecc"
+      "checksum": "c8ff848b235f907b68983e02f6b80a9f"
     },
     "static/js/render/glsl.js": {
-      "checksum": "d5f75db1d23a4a738bf6fed3c2a74cdd"
+      "checksum": "3741b73722cc3f5cc1f283b352d282ee"
     },
     "static/js/render/hand.js": {
       "checksum": "40cdfdde08059b346e2479867eceb539"
     },
     "static/js/render/handling.js": {
-      "checksum": "ccd0ffc1d6e8e5bc2905ad6151337fc5"
+      "checksum": "cd0f538e2e1b11128cd2d6b79e176561"
     },
     "static/js/render/human.js": {
-      "checksum": "43ccae92ae17ac52743ef12d19429b08"
+      "checksum": "9727e5c9cda38fb32142c3ef7ae12120"
     },
     "static/js/render/scene3d.js": {
       "checksum": "537a0319360507aaacbdf0405c85564b"
@@ -451,7 +451,7 @@
       "checksum": "aa5a88ed22a36cf3ac5a65cac61c81b6"
     },
     "static/js/render/stage.js": {
-      "checksum": "83650580c344c09aa0bc5258159029bd"
+      "checksum": "1614712500b0d771cc8ff2f33af20274"
     },
     "static/js/render/toolmeta.js": {
       "checksum": "f02be44dbf60c1560677e9224e21d87d"

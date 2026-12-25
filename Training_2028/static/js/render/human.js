@@ -370,7 +370,7 @@ export class Human {
       // A tool on its hole, or a palm on the panel, stays where the work is.
       const from = target.clone().sub(rest), len = from.length(), pinned = heldFast(s, side), empty = 1 - smoothstep(s.grip?.[side] || 0, 0.4, 0.8);
       const room = 0.36 + 0.11 * empty * smoothstep(-from.dot(zT) / Math.max(len, 1e-3), -0.45, 0.15), near = 1 - len / room;
-      if (near > 0 && pinned < 1) target.lerp(from.multiplyScalar(1 / Math.max(len, 1e-3)).addScaledVector(zT, 2.2 * near * near / (near + 0.12)).normalize().multiplyScalar(room / 2 + (len * len) / (2 * room)).add(rest), 1 - pinned);
+      if (near > 0 && pinned < 1) target.lerp(from.multiplyScalar(1 / Math.max(len, 1e-3)).addScaledVector(zT, 2.7 * near * near / (near + 0.2)).normalize().multiplyScalar(room / 2 + (len * len) / (2 * room)).add(rest), 1 - pinned);
       let shoulder = rest.clone(), res, qCollar = qChest.clone(), solve;
       const give = new V3(); // how far the hand is off its way, for the body's sake
       const pole = new V3(), swap = change?.[side];
@@ -518,7 +518,8 @@ export class Human {
       angle += STEP * blocked * Math.exp(-open / 0.08);
       open += STEP * (1 - blocked);
     }
-    return angle * (x / Math.hypot(x, 0.14)) * smoothstep(h, 0.004, 0.04);
+    // Where every way round is blocked, none of them is better than staying.
+    return angle * smoothstep(open, 0, 0.2) * (x / Math.hypot(x, 0.14)) * smoothstep(h, 0.004, 0.04);
   }
 
   /** Depth of a round point inside the trunk and legs, melted together, and for an elbow also inside what stands around; `out`, if given, receives the push that brings it out. */
@@ -629,7 +630,9 @@ export class Human {
       const { hold, rotation, w } = box, u = arm.palmLen / PALM, f = box.away ? -1 : 1, to = (v) => new V3(v[0] * out * f, v[1], v[2] * f).applyQuaternion(rotation), near = smoothstep(w, 0, 0.85);
       const at = to(hold.at), inPalm = (a, n) => a.clone().multiplyScalar(hold.palm[0] * u).addScaledVector(new V3().crossVectors(a, n), out * hold.palm[1] * u).addScaledVector(n, hold.palm[2] * u);
       const a = to(hold.along), n = to(hold.normal);
-      turnPalm(along, normal, a, n, near);
+      // Half a turn away the shorter way round would change from one moment to the next. By a side wall it always goes with the fingers ahead, palm down and in.
+      const via = hold.grip.web && [new V3().crossVectors(Y, right).addScaledVector(Y, -0.3).normalize(), inward.clone().sub(Y)];
+      turnPalm(along, normal, a, n, near, via);
       center.lerp(target.clone().add(at).sub(inPalm(a, n)).addScaledVector(a, arm.palmLen * 0.84), near);
       place = () => inPalm(along, normal).sub(at);
     }

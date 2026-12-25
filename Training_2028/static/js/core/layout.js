@@ -205,11 +205,12 @@ export function inTote(id, tote, rotY = 0) {
 /** How a hand lies on a mouse: from the wrist to the middle of the mouse, how high the bones of the wrist are over the pad, how the hand rises to the knuckles. */
 export const MOUSE = { ahead: 0.122, wrist: 0.03, slope: 0.28 };
 
-/** Boards and tops a hand has to go round: the height of each, the edge people stand at, which way it faces, and how far it runs. */
+/** Boards and tops a hand has to go round: the height of each, the edge people stand at, which way it faces, and how far it runs.
+ * Over some of them things are carried: how far their edging stands up. */
 export const LEDGES = [
-  { y: BENCH.h, edge: BENCH.z - BENCH.d / 2, axis: 'z', out: -1, from: BENCH.x - BENCH.w / 2, to: BENCH.x + BENCH.w / 2 },
+  { y: BENCH.h, lip: 0.02, edge: BENCH.z - BENCH.d / 2, axis: 'z', out: -1, from: BENCH.x - BENCH.w / 2, to: BENCH.x + BENCH.w / 2 },
   ...[0.95, 1.45].map((y) => ({ y, edge: -27.44, axis: 'x', out: 1, from: 5.9, to: 8.3 })),
-  { y: 0.95, edge: -27.005, axis: 'x', out: 1, from: 7.33, to: 7.87 },
+  { y: 0.95, lip: 0, edge: -27.005, axis: 'x', out: 1, from: 7.33, to: 7.87 },
   { y: 0.75, edge: -27.45, axis: 'x', out: 1, from: 8.3, to: 9.3 },
 ];
 

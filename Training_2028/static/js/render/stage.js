@@ -4,7 +4,7 @@
  */
 import * as THREE from '../../vendor/three.min.js';
 import { heldFast, Human } from './human.js';
-import { buildHandling, placeTool } from './handling.js';
+import { buildHandling, overEdge, placeTool } from './handling.js';
 import { HOLDS, RIM, ROOM, TOOL_META, ridesAt } from './toolmeta.js';
 import { clearLedges, hanging, samplePose, propState, panelFrame } from '../core/poses.js';
 import { FUSELAGE } from '../core/layout.js';
@@ -109,6 +109,11 @@ export class Stage {
       const s = this.body(id, t);
       this.easeLook(s, id, t);
       s.ways = this.ways(id, t);
+      for (const side of ['L', 'R']) {
+        const lift = s.ways[side].up * s.away[side], given = s.release?.[side];
+        s.hands[side] = { ...s.hands[side], y: s.hands[side].y + lift };
+        if (given) given.center.y += lift; // the same for the handle an empty hand comes to or leaves
+      }
       this.samples[id] = s;
       this.pose(this.humans[id], id, s, t);
     }
@@ -187,6 +192,18 @@ export class Stage {
   /** Hands with no business there keep clear of benches and shelves. */
   clear(s) { clearLedges(s, (side) => this.busy(s, side)); }
 
+  /** How much higher each hand has to be for what it holds, as it holds it, to pass over the edge of the bench or the tote's shelf. */
+  edges(human, s, id, t) {
+    const out = { L: 0, R: 0 };
+    for (const tool of this.order) {
+      const st = propState(this.tl, tool, t);
+      if (st?.mode !== 'hand' || st.actor !== id) continue;
+      const { pos, quat } = human.hands[st.hand];
+      out[st.hand] = overEdge(this.tools[tool].userData.kind, pos, tool === 'tote' ? new THREE.Quaternion().setFromAxisAngle(UP, s.toteYaw) : quat);
+    }
+    return out;
+  }
+
   /** The script at a grid moment. */
   scripted(id, n) { return kept(this.trials[id].script, n, () => this.script(id, n * TICK)); }
 
@@ -224,15 +241,21 @@ export class Stage {
   /** How the arms go round the body at t, eased between the moments around it: too many ways out lie close together to pick one anew each time. */
   ways(id, t) {
     const { human, ways } = this.trials[id], out = {}, pick = (list, size) => list.reduce((a, b) => (size(b) > size(a) ? b : a));
-    const way = (n) => kept(ways, n, () => { this.pose(human, id, this.body(id, n * TICK), n * TICK); return human.ways; });
+    const way = (n) => kept(ways, n, () => {
+      const at = n * TICK, s = this.body(id, at);
+      this.pose(human, id, s, at);
+      return { L: human.ways.L, R: human.ways.R, up: this.edges(human, s, id, at) };
+    });
     for (const side of ['L', 'R']) {
-      const now = { hand: new THREE.Vector3(), turn: 0, loose: 0, lift: 0 };
+      const now = { hand: new THREE.Vector3(), turn: 0, loose: 0, lift: 0, up: 0 };
       for (const [n, w] of bell(t, 0.14, TICK)) for (const k of ['loose', 'lift']) now[k] += w * way(n)[side][k];
       for (const [n, w] of bell(t, 0.1, TICK)) {
         now.hand.addScaledVector(pick([-2, -1, 0, 1, 2].map((i) => way(n + i)[side].hand), (v) => v.length()), w);
       }
       // An elbow has further to go.
       for (const [n, w] of bell(t, 0.17, TICK)) now.turn += w * pick([-3, -2, -1, 0, 1, 2, 3].map((i) => way(n + i)[side].turn), Math.abs);
+      // Up in good time before an edge, and down only behind it.
+      for (const [n, w] of bell(t, 0.27, TICK)) now.up += w * Math.max(...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map((i) => way(n + i).up[side]));
       out[side] = now;
     }
     return out;
