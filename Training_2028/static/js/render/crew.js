@@ -104,24 +104,33 @@ const SHADE_VS = COMMON + /* glsl */`
 uniform sampler2D tPos; uniform mat4 view[DIRS]; in vec3 position; void main() { vec4 p = texelFetch(tPos, ivec2(gl_VertexID & 255, gl_VertexID >> 8), 0); vec4 q = view[gl_InstanceID] * vec4(p.xyz, 1.); gl_Position = vec4(q.xyz * 2. - 1., 1.); }`;
 
 const HAIR_VS = COMMON + /* glsl */`
-uniform mat4 viewMatrix, projectionMatrix, head; uniform vec3 cameraPosition, hlo, hspan; uniform highp usampler2D tHP; uniform sampler2D tHN; uniform highp usampler2D tHS; uniform sampler2D tLit; uniform float radMax, pixel, thick; uniform ivec2 grid; in vec3 position;
+uniform mat4 viewMatrix, projectionMatrix, head; uniform vec3 cameraPosition, hlo, hspan; uniform highp usampler2D tHP; uniform sampler2D tHN; uniform highp usampler2D tHS; uniform sampler2D tLit, tPos, tRest; uniform float radMax, pixel, thick; uniform ivec2 grid; uniform int first; in vec3 position;
 out vec3 vP, vN, vT, vE; out vec4 vH;
-vec3 pt(int s, int j) { int i = s * grid.y + j; return (head * vec4(hlo + vec3(texelFetch(tHP, ivec2(i & 511, i >> 9), 0).xyz) / 65535. * hspan, 1.)).xyz; }
+vec3 foot, slip;
+vec3 rest(int s, int j) { int i = s * grid.y + j; return hlo + vec3(texelFetch(tHP, ivec2(i & 511, i >> 9), 0).xyz) / 65535. * hspan; }
+vec3 pt(int s, int j) { vec3 p = rest(s, j); return (head * vec4(p, 1.)).xyz + slip * exp(-14. * distance(p, foot)); }
 void main() {
-  int j = gl_VertexID >> 1, s = gl_InstanceID * grid.x, i = s * grid.y + j; float side = float(gl_VertexID & 1) * 2. - 1.; vec3 p = pt(s, j), a = pt(s, max(0, j - 1)), b = pt(s, min(grid.y - 1, j + 1)); vec3 T = normalize(b - a + 1e-7), v = normalize(cameraPosition - p), w = normalize(cross(T, v) + 1e-7);
-  uvec4 h = texelFetch(tHS, ivec2(s & 255, s >> 8), 0); float r = float(h.y) / 65535. * radMax * thick * (1. - .55 * float(j) / float(grid.y - 1)), px = pixel * distance(cameraPosition, p), R = max(r, px); vec4 q = texelFetch(tHN, ivec2(i & 511, i >> 9), 0); vec3 n = normalize(mat3(head) * (q.xyz * 2. - 1.0039));
-  vP = p; vT = T; vN = normalize(n + w * side * .35); vE = texelFetch(tLit, ivec2(int(h.x) & 255, int(h.x) >> 8), 0).rgb; vH = vec4(1., float(h.z) / 65535. * 2., q.w, float(s)); gl_Position = projectionMatrix * viewMatrix * vec4(p + w * (side * R), 1.);
+  int j = gl_VertexID >> 1, s = first + gl_InstanceID * grid.x, i = s * grid.y + j; float side = float(gl_VertexID & 1) * 2. - 1.;
+  // The skull carries the hair, but a strand on the neck stays where the skin takes its root.
+  uvec4 h = texelFetch(tHS, ivec2(s & 255, s >> 8), 0); ivec2 at = ivec2(int(h.x) & 255, int(h.x) >> 8); slip = h.w > 0u ? (texelFetch(tPos, at, 0).xyz - (head * vec4(texelFetch(tRest, at, 0).xyz, 1.)).xyz) * (float(h.w) / 65535.) : vec3(0); foot = rest(s, 0); vec3 p = pt(s, j), a = pt(s, max(0, j - 1)), b = pt(s, min(grid.y - 1, j + 1)); vec3 T = normalize(b - a + 1e-7), v = normalize(cameraPosition - p), w = normalize(cross(T, v) + 1e-7);
+  float r = float(h.y) / 65535. * radMax * thick * (1. - .55 * float(j) / float(grid.y - 1)), px = pixel * distance(cameraPosition, p), R = max(r, px); vec4 q = texelFetch(tHN, ivec2(i & 511, i >> 9), 0); vec3 n = normalize(mat3(head) * (q.xyz * 2. - 1.0039));
+  vP = p; vT = T; vN = normalize(n + w * side * .35); vE = texelFetch(tLit, at, 0).rgb; vH = vec4(pow(min(1., r / px), .75), float(h.z) / 65535. * 2., q.w, float(s)); gl_Position = projectionMatrix * viewMatrix * vec4(p + w * (side * R), 1.);
 }`;
 const HAIR_FS = COMMON + ENV + /* glsl */`
 in vec3 vP, vN, vT, vE; in vec4 vH; out vec4 o; uniform vec3 cameraPosition, col; uniform float haze; uniform vec3 bodySH[9];
 void main() {
-  vec3 v = normalize(cameraPosition - vP), T = normalize(vT), n = normalize(vN); float nv0 = dot(n, v); if (nv0 < .05) n = normalize(n + v * (.05 - nv0)); vec3 base = col * (vH.y * (.35 + .65 * vH.z));
+  vec3 v = normalize(cameraPosition - vP), T = normalize(vT), n = normalize(vN); float nv0 = dot(n, v); if (nv0 < .05) n = normalize(n + v * (.05 - nv0)); vec3 base = col * (vH.y * (.12 + .95 * vH.z));
+  // Strands shade each other: hair in full light stays darker than the skin beside it.
+  vec3 E = vE * (1.6 / (1. + 1.2 * lum(vE) / max(.001, lum(shIrr(bodySH, n) + shIrr(bodySH, -n)))));
   // Two highlights along the strand, one from its surface and a wider coloured one from inside it.
-  vec3 L1 = vec3(bodySH[3].y, bodySH[1].y, bodySH[2].y) + vec3(0, .35, 0); vec3 l = normalize(L1); vec3 L = base * vE * (.75 * 1.25 / PI);
-  for (int i = 0; i < 3; i++) { vec3 d = normalize(l + (i == 0 ? vec3(0) : i == 1 ? vec3(.7, .1, .5) : vec3(-.6, .15, .6))); vec3 h = normalize(d + v); float th = dot(T, h), a = th + .10, b = th - .14, k = clamp(dot(n, d) * .7 + .45, 0., 1.), s1 = pow(max(0., 1. - a * a), 40.), s2 = pow(max(0., 1. - b * b), 12.); L += vE * k * (base * 1.6 * s2 * .20 + s1 * .016); }
+  vec3 L1 = vec3(bodySH[3].y, bodySH[1].y, bodySH[2].y) + vec3(0, .35, 0); vec3 l = normalize(L1); vec3 L = (base + .005 * vH.z) * E * (1.2 / PI);
+  for (int i = 0; i < 3; i++) { vec3 d = normalize(l + (i == 0 ? vec3(0) : i == 1 ? vec3(.7, .1, .5) : vec3(-.6, .15, .6))); vec3 h = normalize(d + v); float th = dot(T, h), a = th + .10, b = th - .14, k = clamp(dot(n, d) * .7 + .45, 0., 1.), s1 = pow(max(0., 1. - a * a), 40.), s2 = pow(max(0., 1. - b * b), 12.); L += E * k * (i == 0 ? 1. : .5) * (base * s2 * .29 + s1 * .009); }
   float f = exp(-haze * length(cameraPosition - vP)); L = L * f + vec3(.40, .43, .455) * (1. - f); o = vec4(L, .4);
 #ifdef SQUASH
   o.rgb /= 1. + lum(o.rgb) * .25;
+#endif
+#ifdef FINE
+  o = vec4(o.rgb * vH.x, vH.x);   // finer than a pixel: as faint as its share of it
 #endif
 }`;
 
@@ -199,13 +208,16 @@ export class CrewMember {
     const wide = (src, n, c, size, T) => { const o = new T(size * 4); for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) o[i * 4 + j] = src[i * c + j]; return o; };
     this.tex.hp = data(wide(pk.hp, total, 3, rows * 512, Uint16Array), 512, rows, U, THREE.UnsignedShortType, 'RGBA16UI');
     this.tex.hn = data(pad(pk.hn, rows * 512 * 4), 512, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
-    this.tex.hs = data(wide(pk.hs, h.n, 3, hr * N, Uint16Array), N, hr, U, THREE.UnsignedShortType, 'RGBA16UI');
-    const g = new THREE.InstancedBufferGeometry(), idx = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(h.k * 6), 3));
-    for (let j = 0; j < h.k - 1; j++) idx.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2);
-    g.setIndex(idx); g.instanceCount = Math.floor(h.n / step);
-    this.hairU = { head: { value: new THREE.Matrix4() }, hlo: { value: new THREE.Vector3(...h.lo) }, hspan: { value: new THREE.Vector3(...h.hi.map((x, i) => x - h.lo[i])) }, tHP: { value: this.tex.hp }, tHN: { value: this.tex.hn }, tHS: { value: this.tex.hs }, tLit: { value: this.rt.soft.texture }, radMax: { value: h.rad }, pixel: { value: 0.0005 }, thick: { value: step ** 0.6 }, grid: { value: new THREE.Vector2(step, h.k) }, col: { value: new THREE.Vector3(...h.col) }, bodySH: { value: this.mid }, haze, ...env };
-    const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: HAIR_VS, fragmentShader: HAIR_FS, uniforms: this.hairU, side: THREE.DoubleSide, defines: squash ? { SQUASH: 1 } : {} });
-    this.hair = new THREE.Mesh(g, mat); this.hair.frustumCulled = false; this.root.add(this.hair);
+    this.tex.hs = data(wide(pk.hs, h.n, pk.hs.length / h.n, hr * N, Uint16Array), N, hr, U, THREE.UnsignedShortType, 'RGBA16UI');
+    const idx = []; for (let j = 0; j < h.k - 1; j++) idx.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2);
+    this.hairU = { head: { value: new THREE.Matrix4() }, hlo: { value: new THREE.Vector3(...h.lo) }, hspan: { value: new THREE.Vector3(...h.hi.map((x, i) => x - h.lo[i])) }, tHP: { value: this.tex.hp }, tHN: { value: this.tex.hn }, tHS: { value: this.tex.hs }, tLit: { value: this.rt.soft.texture }, tPos: { value: this.rt.pose.textures[0] }, tRest: { value: this.tex.rest }, radMax: { value: h.rad }, pixel: { value: 0.0005 }, thick: { value: step ** 0.6 }, grid: { value: new THREE.Vector2(step, h.k) }, col: { value: new THREE.Vector3(...h.col) }, bodySH: { value: this.mid }, haze, ...env };
+    // The mass of the hair hides what is behind it. Loose strands and brows come after it and let it shine through.
+    const fine = h.fine || 0, glass = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+    this.hair = [[0, h.n - fine], [h.n - fine, fine]].filter(([, n]) => n).map(([first, n]) => {
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(h.k * 6), 3)); g.setIndex(idx); g.instanceCount = Math.floor(n / step);
+      const mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: HAIR_VS, fragmentShader: HAIR_FS, uniforms: { ...this.hairU, first: { value: first } }, side: THREE.DoubleSide, defines: { ...(squash && { SQUASH: 1 }), ...(first && { FINE: 1 }) }, ...(first ? glass : {}) }));
+      mesh.frustumCulled = false; this.root.add(mesh); return mesh;
+    });
   }
 
   /** Cloth shape at time t: a smooth curve through the four nearest stored moments. */
@@ -265,6 +277,6 @@ export class CrewMember {
 
   dispose() {
     for (const t of Object.values(this.tex)) t.dispose(); for (const t of Object.values(this.rt)) t.dispose(); for (const x of Object.values(this.m)) x.dispose();
-    this.geo.dispose(); this.pass.dispose(); this.shade?.dispose(); this.shadeGeo?.dispose(); this.shadeMat?.dispose(); this.hair?.geometry.dispose(); this.hair?.material.dispose();
+    this.geo.dispose(); this.pass.dispose(); this.shade?.dispose(); this.shadeGeo?.dispose(); this.shadeMat?.dispose(); this.hair?.forEach((q) => { q.geometry.dispose(); q.material.dispose(); });
   }
 }
