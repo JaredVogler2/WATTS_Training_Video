@@ -28,7 +28,7 @@ def trace(p, q, w, h, name):
 for wp in dict.fromkeys(p['wp'] for p in P):
     bpy.ops.wm.read_factory_settings(use_empty=True); scene.IMG.clear()      # or Cycles goes on using the skin of the last workpiece
     obs = scene.load(D); mats = {m.name: m for m in bpy.data.materials}
-    if wp == 'panel8':
+    if wp.startswith('panel8'):
         for ob in [o for o in obs if o.name.endswith('skin_work')]: bpy.data.objects.remove(ob)
         Z = np.load(f'{D}/set.npz')
         for i, (z, m) in enumerate(Z['names']):

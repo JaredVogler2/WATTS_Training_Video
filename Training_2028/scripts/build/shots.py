@@ -59,7 +59,7 @@ def plan(work, levels):
     """One plate per tripod that covers every frame shot from it, plus a patch round the job for each other workpiece. A finished plate that still covers its frames stays."""
     f = f'{work}/plates/plan.json'; old = {q['name']: q for q in json.load(open(f))} if os.path.exists(f) else {}; G = {}; V = {}; Ls = {l: Level(work, l) for l in levels}; Rs = {l: L.frames() for l, L in Ls.items()}; asp = W / H; P = []; Q = []
     for l, R in Rs.items():
-        for r in R: G.setdefault(r[1], []).append(r); V.setdefault(r[1], set()).add(Ls[l].wp)
+        for j, r in enumerate(R): G.setdefault(r[1], []).append(r); V.setdefault(r[1], set()).add(part(Ls[l], j))
     for name, rs in sorted(G.items()):
         o = np.array(CAM[name]); T = np.array([r[3] for r in rs]); th = np.tan(np.radians([r[4] for r in rs]) / 2); f = unit(T - o); d = H / (2 * th.min()); fr = unit(np.cross(f, [0, 1.0, 0])); fu = np.cross(fr, f); C = np.concatenate([f + fr * (sx * th * asp)[:, None] + fu * (sy * th)[:, None] for sx in (-1, -.6, -.3, 0, .3, .6, 1) for sy in (-1, 0, 1)]); C = unit(C); az = np.unwrap(np.arctan2(C[:, 0], -C[:, 2])); az = az - 2 * np.pi * np.round((az - np.median(az)) / 2 / np.pi); el = np.arcsin(C[:, 1]); lon, lat, l0, a0 = (az.max() - az.min()) / 2 * 1.01, (el.max() - el.min()) / 2 * 1.03, (el.max() + el.min()) / 2, (az.max() + az.min()) / 2
         if lon < np.radians(41):
@@ -92,8 +92,15 @@ def paths(work, Ls, Rs):
     have = {q['name'] for q in json.load(open(f'{work}/plates/plan.json')) if q['patch']}
     for l, R in Rs.items():
         prev = -1; out = []
-        for r in R: n = r[1] + '-' + Ls[l].wp; out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .55)}'); prev = r[0]
+        for j, r in enumerate(R): n = r[1] + '-' + part(Ls[l], j); out.append(f"{n if n in have else r[1]} " + ' '.join(f'{q:.5f}' for q in (*r[2], *r[3])) + f' {r[4]:.4f} {LENS[r[1]]} {np.linalg.norm(r[3] - r[2]):.4f} {int(r[0] != prev)} {EV.get(r[1], .55)}'); prev = r[0]
         open(f'{work}/film/{l}.cams', 'w').write('\n'.join(out) + '\n'); tags(work, l, Ls[l], R)
+def part(L, j):
+    """The job as the background of frame j shows it. From the moment an access panel rests in its place the background holds the panel too,
+    in the same calm light as the skin around it, and the film renderer no longer draws it."""
+    if not hasattr(L, 'fitted'):
+        L.fitted = 1 << 30; k = [q['key'] for q in L.D['slots']]
+        if 'panel' in k: A = np.memmap(f'{L.W}/take/{L.level}_props.f32', 'f4', 'r+').reshape(-1, len(k), 16)[PRE * FPS:, k.index('panel')]; L.fitted = int(np.flatnonzero((A[1:, 1:] != A[:-1, 1:]).any(1))[-1]) + 1; A[L.fitted:, 0] = 0
+    return L.wp + 'f' * (j >= L.fitted)
 def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
     rows = []; cuts = [[j, r[1]] for j, r in enumerate(R) if not j or r[0] != R[j - 1][0]]
