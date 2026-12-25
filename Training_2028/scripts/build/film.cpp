@@ -93,6 +93,21 @@ static void bindTrims(Actor &A) {   // collars and cuffs ride on the cloth aroun
   A.tr.assign(A.nv, -1); vector<int> T, C; for (int i = 0; i < A.nv; i++) if (A.g[i] >= 0) (A.ng[i] < 0 ? T : C).push_back(i); A.cj.assign(T.size() * 12, 0); A.cw.assign(T.size() * 12, 0);
 #pragma omp parallel for schedule(dynamic, 64)
   for (size_t q = 0; q < T.size(); q++) { int i = T[q]; A.tr[i] = q; std::pair<float, int> b[12]; for (auto &e : b) e = {1e9f, -1}; for (int c : C) { if (A.g[c] != A.g[i]) continue; V3 d = A.V[c] - A.V[i]; float e = dot(d, d); if (e >= b[11].first) continue; bool dup = false; for (auto &z : b) if (z.second == A.ci[c]) dup = true; if (dup) continue; b[11] = {e, A.ci[c]}; for (int k = 11; k > 0 && b[k].first < b[k - 1].first; k--) std::swap(b[k], b[k - 1]); } float w = 0; for (int k = 0; k < 12; k++) { A.cj[q * 12 + k] = max(0, b[k].second); w += A.cw[q * 12 + k] = b[k].second < 0 ? 0 : std::exp(-(b[k].first - b[0].first) / (2 * .013f * .013f)); } for (int k = 0; k < 12; k++) A.cw[q * 12 + k] /= max(w, 1e-9f); } }
+// A button is sewn to one place on the cloth and lies flat on it, whichever way the cloth turns there.
+struct Button { int from, n, t[3]; float w[3]; V3 at, u, v, up; };
+static void frameOn(const int *t, const float *w, const V3 *P, const V3 *N, V3 &at, V3 &u, V3 &v, V3 &up) { at = P[t[0]] * w[0] + P[t[1]] * w[1] + P[t[2]] * w[2]; up = unit(N[t[0]] * w[0] + N[t[1]] * w[1] + N[t[2]] * w[2]); V3 e = P[t[1]] - P[t[0]]; u = unit(e - up * dot(e, up)); v = cross(up, u); }
+static vector<Button> sewButtons(const Actor &A) {
+  vector<Button> R; if (!PK.has(A.who + ".buttons")) return R; const int *q = PK[A.who + ".buttons"].as<int>(), k = PK[A.who + ".buttons"].n(), *t = PK[A.who + ".t"].as<int>();
+  for (int b = 0; b < k; b++) { Button B; B.from = q[b * 2]; B.n = q[b * 2 + 1]; V3 c; for (int i = 0; i < B.n; i++) c += A.V[B.from + i]; c = c / B.n; float best = 1e9f;
+    for (int i = 0; i < A.nt; i++) { const int *z = t + i * 3; if (A.g[z[0]] != A.g[B.from] || A.ng[z[0]] < 0) continue; V3 a = A.V[z[0]], e = A.V[z[1]] - a, f = A.V[z[2]] - a, d = c - a; if (dot(d, d) > .0025f) continue; float ee = dot(e, e), ff = dot(f, f), ef = dot(e, f), de = dot(d, e), df = dot(d, f), D_ = ee * ff - ef * ef; if (D_ < 1e-14f) continue; float y = (ff * de - ef * df) / D_, x = (ee * df - ef * de) / D_; y = max(0.f, min(1.f, y)); x = max(0.f, min(1 - y, x)); V3 m = d - e * y - f * x; float r = dot(m, m); if (r < best) { best = r; for (int j = 0; j < 3; j++) B.t[j] = z[j]; B.w[0] = 1 - x - y; B.w[1] = y; B.w[2] = x; } }
+    if (best < 1e-3f) { frameOn(B.t, B.w, A.V, A.N, B.at, B.u, B.v, B.up); R.push_back(B); } }
+  return R;
+}
+static void seatButtons(const Actor &A, const vector<Button> &L, V3 *P, V3 *P1, V3 *N) {
+  for (const Button &B : L) { V3 at, u, v, up, go; frameOn(B.t, B.w, P, N, at, u, v, up); for (int j = 0; j < 3; j++) go += (P1[B.t[j]] - P[B.t[j]]) * B.w[j];
+    for (int i = B.from; i < B.from + B.n; i++) { V3 d = A.V[i] - B.at, n = A.N[i]; auto turn = [&](V3 q) { return u * dot(q, B.u) + v * dot(q, B.v) + up * dot(q, B.up); }; P[i] = at + turn(d) + up * .0009f; P1[i] = P[i] + go; N[i] = turn(n); } }
+}
+static vector<vector<Button>> SEWN;   // one list for each actor
 static vector<char> INNER;   // cloth further than a hand's breadth from any opening of its garment, for each moving corner
 static void innerCloth(const Actor &A) {
   const int *t = PK[A.who + ".t"].as<int>(); std::map<std::pair<int, int>, int> e; auto id = [&](int v) { return A.g[v] * 100000 + A.ci[v]; }; auto cloth = [&](int v) { return A.g[v] >= 0 && A.ng[v] >= 0; }; vector<int> at(300000, -1); vector<V3> rim; for (int i = 0; i < A.nt; i++) { const int *q = t + i * 3; if (!cloth(q[0]) || !cloth(q[1]) || !cloth(q[2])) continue; for (int k = 0; k < 3; k++) { int a = id(q[k]), b = id(q[(k + 1) % 3]); at[a] = q[k]; at[b] = q[(k + 1) % 3]; e[{min(a, b), max(a, b)}]++; } } for (auto &q : e) if (q.second == 1) rim.push_back((A.V[at[q.first.first]] + A.V[at[q.first.second]]) * .5f);
@@ -161,7 +176,7 @@ static void readAhead(const Actor &A, int f) {   // ask the disk for the cloth o
 static void setFrame(int f, float shutter) {
   int f1 = min(f + 1, FRAMES - 1); for (auto &A : AC) { int a0 = A.crew ? crewFrame(A, f) : f, a1 = A.crew ? crewFrame(A, f + 1) : f1; const bool on = onStage(A, f); if ((int)NEWP.size() != NP) NEWP.assign(NP, 0); if (!on) { if (!A.off_) for (int i = 0; i < A.nv; i++) D.P[A.v0 + i] = D.P1[A.v0 + i] = V3(NOWHERE, NOWHERE, NOWHERE); A.off_ = true; continue; } if (A.off_) std::fill_n(&NEWP[A.p0], A.np, 1); A.off_ = false; if (f % 8 == 0) readAhead(A, f); poseActor(A, a0, a1, 0, &D.P[A.v0], &D.N[A.v0]); if (OPT.count("clash")) continue; poseActor(A, a0, a1, shutter, &D.P1[A.v0], nullptr); }
 #pragma omp parallel for schedule(dynamic, 1)
-  for (size_t a = 0; a < AC.size(); a++) if (!OPT.count("clash") && !AC[a].off_) { Actor &A = AC[a]; clothNormals(A, &D.P[A.v0], &D.N[A.v0], PK[A.who + ".t"].as<int>()); }
+  for (size_t a = 0; a < AC.size(); a++) if (!OPT.count("clash") && !AC[a].off_) { Actor &A = AC[a]; clothNormals(A, &D.P[A.v0], &D.N[A.v0], PK[A.who + ".t"].as<int>()); seatButtons(A, SEWN[a], &D.P[A.v0], &D.P1[A.v0], &D.N[A.v0]); }
   int ns = SL.size(); const float *R0 = ROWS + (size_t)f * ns * 16, *R1 = ROWS + (size_t)f1 * ns * 16; BON = false;
 #pragma omp parallel for schedule(dynamic, 1)
   for (int s = 0; s < ns; s++) { Slot &q = SL[s]; const float *a = R0 + s * 16, *b = R1 + s * 16; bool vis = a[0] > .5f; if (s == BEAM && vis) { BP = V3(a[3], a[7], a[11]) * .172f + V3(a[4], a[8], a[12]); BD = unit(V3(a[3], a[7], a[11])); BON = true; } if (q.prop < 0) continue; Mesh &m = PR[q.prop].m; int n = m.nv(); if (!vis) { for (int i = 0; i < n; i++) D.P[q.v0 + i] = D.P1[q.v0 + i] = V3(NOWHERE, NOWHERE, NOWHERE); continue; }
@@ -178,7 +193,7 @@ static void setFrame(int f, float shutter) {
   if (opt("time", 0)) fprintf(stderr, "  hair %.2f build %.2f\n", q1 - q0, omp_get_wtime() - q1);
 }
 static vector<int> GV;   // vertex under each gather point
-static void beamE(V3 p, V3 n, float &e, V3 &l) { e = 0; if (!BON) return; V3 d = BP - p; float r = len(d); l = d / max(r, 1e-4f); float c = -dot(l, BD), nl = dot(n, l); if (c < .9f || nl <= 0) return; float a = std::acos(min(c, 1.f)) * 57.2958f; e = nl * (2.6f * std::exp(-a * a / 18) + .7f * std::exp(-a * a / 110)) * sstep(24, 15, a) / (r * r + .02f); }
+static void beamE(V3 p, V3 n, float &e, V3 &l) { e = 0; if (!BON) return; V3 d = BP - p; float r = len(d); l = d / max(r, 1e-4f); float c = -dot(l, BD), nl = dot(n, l); if (c < .9f || nl <= 0) return; float a = std::acos(min(c, 1.f)) * 57.2958f; e = nl * (.6f * std::exp(-a * a / 16) + .16f * std::exp(-a * a / 110)) * sstep(24, 15, a) / (r * r + .02f); }
 static vector<int> GN;   // each gather point's neighbours on the same surface
 static void neighbours() { GN.assign(NP * 8, -1); vector<std::pair<int, int>> R; for (auto &A : AC) R.push_back({A.p0, A.np}); for (auto &s : SL) if (s.prop >= 0) R.push_back({s.p0, (int)PR[s.prop].pick.size()}); for (auto &r : R)
 #pragma omp parallel for schedule(dynamic, 32)
@@ -212,6 +227,6 @@ int main(int c, char **v) {
     for (int k = 0; k < 3; k++) { string h = W + "/take/" + take + "_" + who + "_" + G[k] + ".f32"; A.off[k] = nullptr; if (!access(h.c_str(), R_OK)) { A.off[k] = (const float *)Pack::map(h, &z); A.gnv[k] = z / 12 / fr; } } bindTrims(A); AC.push_back(A); return true; };
   for (string who : {"red", "orange", "qa"}) cast(who, who, level);
   { std::ifstream q(W + "/film/crew-" + level + ".txt"); if (!q) q.open(W + "/film/crew.txt"); string l; while (!opt("nocrew", 0) && std::getline(q, l)) { std::istringstream z(l); string who, mode; int var, a, b, ph; V3 f, t; float yaw; if (l.empty() || l[0] == '#' || !(z >> who >> var >> mode >> a >> b >> ph >> f.x >> f.z >> yaw >> t.x >> t.y >> t.z) || !PK.has("x." + who + ".v") || !cast(who, "x." + who, "crew")) continue; Actor &A = AC.back(); A.mk = "x." + who + "." + std::to_string(var) + ".m"; A.crew = true; A.loop = mode == "loop"; A.c0 = a; A.cn = b - a; A.phase = ph; A.co = std::cos(yaw); A.si = std::sin(yaw); A.from = f; A.to = t; } fprintf(stderr, "%zu people\n", AC.size()); }
-  HEADB = opt("head", PK["head"].as<int>()[0]); buildDyn(); INNER.assign(D.nv(), 0); for (auto &A : AC) innerCloth(A); buildHair(); for (auto &A : AC) for (int i = 0; i < A.np; i++) GV.push_back(A.v0 + A.pick[i]); for (auto &s : SL) if (s.prop >= 0) for (int i : PR[s.prop].pick) GV.push_back(s.v0 + i); neighbours(); loadScreens(W + "/pack/" + level + ".screens"); for (auto &s : SL) { if (s.model == "kiosk_screen") SCRV[0] = s.v0; if (s.model == "qa_screen") SCRV[1] = s.v0; if (s.model == "tablet_screen") SCRV[2] = s.v0; }
+  HEADB = opt("head", PK["head"].as<int>()[0]); buildDyn(); INNER.assign(D.nv(), 0); for (auto &A : AC) { innerCloth(A); SEWN.push_back(sewButtons(A)); } buildHair(); for (auto &A : AC) for (int i = 0; i < A.np; i++) GV.push_back(A.v0 + A.pick[i]); for (auto &s : SL) if (s.prop >= 0) for (int i : PR[s.prop].pick) GV.push_back(s.v0 + i); neighbours(); loadScreens(W + "/pack/" + level + ".screens"); for (auto &s : SL) { if (s.model == "kiosk_screen") SCRV[0] = s.v0; if (s.model == "qa_screen") SCRV[1] = s.v0; if (s.model == "tablet_screen") SCRV[2] = s.v0; }
   fprintf(stderr, "ready %.1f s, %d moving tris, %d gather points, %d frames\n", omp_get_wtime() - T0, D.nt(), NP, FRAMES); render(W, level); return 0;
 }

@@ -61,7 +61,7 @@ float occlusion(vec3 p, vec3 n) { return 1.; }
 
 const BEAM = /* glsl */`
 uniform vec4 beamP; uniform vec3 beamD;
-vec3 beam(vec3 p, vec3 n) { if (beamP.w < .5) return vec3(0); vec3 d = beamP.xyz - p; float r = length(d); vec3 l = d / max(r, 1e-4); float c = -dot(l, beamD), nl = dot(n, l); if (c < .9 || nl <= 0.) return vec3(0); nl *= smoothstep(.05, .16, r); float a = acos(min(c, 1.)) * 57.2958; return vec3(1., .97, .9) * (nl * (2.6 * exp(-a * a / 18.) + .7 * exp(-a * a / 110.)) * smoothstep(24., 15., a) / (r * r + .02)); }
+vec3 beam(vec3 p, vec3 n) { if (beamP.w < .5) return vec3(0); vec3 d = beamP.xyz - p; float r = length(d); vec3 l = d / max(r, 1e-4); float c = -dot(l, beamD), nl = dot(n, l); if (c < .9 || nl <= 0.) return vec3(0); nl *= smoothstep(.05, .16, r); float a = acos(min(c, 1.)) * 57.2958; return vec3(1., .97, .9) * (nl * (.6 * exp(-a * a / 16.) + .16 * exp(-a * a / 110.)) * smoothstep(24., 15., a) / (r * r + .02)); }
 `;
 
 /** Vertex stage. Where the point is depends on what is drawn: hall, person or tool. */

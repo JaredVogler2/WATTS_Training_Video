@@ -158,7 +158,9 @@ for who in () if only_set else ('red', 'orange', 'qa'):
     A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; o = 0; info = []
     for p in P:
         n = len(p['v']); gi = {'': -1, 'shirt': 0, 'trousers': 1, 'vest': 2}[p['garment']]; A['v'].append(p['v']); A['n'].append(p['n']); A['uv'].append(p['uv']); A['wi'].append(p['wi'].astype('u1')); A['ww'].append(p['ww']); A['ci'].append(p['ci'].astype('i4')); A['g'].append(np.full(n, gi, 'i4')); A['col'].append(p['col']); A['t'].append(p['t'] + o); A['m'].append(np.full(len(p['t']), mm[p['mat']], 'i4'))
-        soft = p['name'] in ('shirt', 'trousers', 'vest'); A['ng'].append((weld(p['ci'] + 1, p['n']) + o) if soft else np.full(n, -1)); info.append(f"{p['name']}:{o}:{n}"); o += n
+        soft = p['name'] in ('shirt', 'trousers', 'vest'); A['ng'].append((weld(p['ci'] + 1, p['n']) + o) if soft else np.full(n, -1)); info.append(f"{p['name']}:{o}:{n}")
+        if p['name'] == 'buttons': k = np.flatnonzero(np.diff(p['ci'], prepend=-1)); put(f'{who}.buttons', np.stack([o + k, np.diff(k, append=n)], 1).astype('i4'))     # first corner and number of corners of each
+        o += n
     for k, L in A.items(): put(f'{who}.{k}', np.concatenate(L).astype({'v': 'f4', 'n': 'f4', 'uv': 'f4', 'wi': 'u1', 'ww': 'f4', 'ci': 'i4', 'g': 'i4', 'col': 'f4', 't': 'i4', 'm': 'i4', 'ng': 'i4'}[k]))
     # Indirect light is gathered at points spread over the body and shared by the vertices around them.
     V, N = np.concatenate(A['v']), np.concatenate(A['n']); r = np.random.default_rng(0); q = np.concatenate([V, N * .035], 1); left = np.ones(len(V), bool); pick = []; tree = cKDTree(q)

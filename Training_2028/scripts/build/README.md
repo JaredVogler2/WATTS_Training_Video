@@ -11,12 +11,12 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 |---|---|---|
 | People | `people.py` (Blender + MPFB), `extract.py`, `hair.py`, `scalp.py`, `wear.py` | bodies, hair, boots, gloves, caps |
 | Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear |
-| Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the finished cloth and baked into its fabric |
+| Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the garment as it is cut and baked into its fabric. They depend on no film, so a new simulation does not need them again |
 | Hall and aircraft | `set.py`, `stock.py` (racks, carts, crates, engine), `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
 | Background crew | `crew.js` (their take), `crew.txt` (who stands where, `crew-level-2.txt` and `crew-level-3.txt` dress and place them anew), `lite.mjs` | light copies of the three people in other clothes |
 | Body shapes | `volumes.py` | how wide each dressed body is, so that arms keep clear of it (`static/assets/live/rigs.json`) |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
-| Cloth | `sim_prep.py`, `drape.cpp`, `tuck.py`, `simall.sh` | the clothes, simulated through each whole film: trousers, the shirt over them, the vest over both. `tuck.py` keeps a tucked shirt behind its belt |
+| Cloth | `sim_prep.py`, `drape.cpp`, `tuck.py`, `simall.sh` | the clothes, simulated through each whole film: trousers, the shirt over them, the vest over both. `tuck.py` keeps a tucked shirt inside its waistband and off the face of its belt, also in a deep bend |
 | Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
 | Backgrounds | `plates.py`, `scene.py` (Blender Cycles) | one path traced picture of the empty hall per tripod |
 | Cameras | `shots.py` | which tripod looks at what, when. Also the name tag tracks |

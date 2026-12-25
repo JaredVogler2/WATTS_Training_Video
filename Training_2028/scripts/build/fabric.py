@@ -54,7 +54,7 @@ class Garment:
         if double: s.stitch(d + .0072, along, m)
         s.shade *= 1 + wear * np.exp(-((d + .0004) / .0012) ** 2) * m; return d
     def folds(s, amp=1.0, calm=None):
-        """The wrinkles wrinkle.py found by buckling this garment in a working pose. calm: where they fade to occasional groups."""
+        """The wrinkles wrinkle.py found by buckling this garment as it is cut. calm: where they fade to occasional groups."""
         p = f'{os.path.dirname(os.path.abspath(cloth))}/wrinkle/{who}_{s.g}.npz'
         if not os.path.exists(p): return
         W = np.load(p)['s'].astype('f4'); k = s.N / W.shape[0]; W = W if k == 1 else cv2.resize(W, (s.N, s.N), interpolation=cv2.INTER_AREA); h = W[..., 2]; wide = ndi.gaussian_filter(h, .016 / s.px)
