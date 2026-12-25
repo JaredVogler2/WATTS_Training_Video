@@ -26,6 +26,7 @@ def trace(p, q, w, h, name):
     if q: r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = q[0] / w, q[2] / w, 1 - q[3] / h, 1 - q[1] / h
     r.image_settings.file_format = 'OPEN_EXR'; r.image_settings.color_depth = '32'; r.filepath = name + '.exr'; bpy.ops.render.render(write_still=True); im = bpy.data.images.load(name + '.exr'); im.colorspace_settings.name = 'Non-Color'; iw, ih = im.size; A = np.empty(iw * ih * 4, 'f4'); im.pixels.foreach_get(A); bpy.data.images.remove(im); os.remove(name + '.exr'); return A.reshape(ih, iw, 4)[::-1, :, :3]
 for wp in dict.fromkeys(p['wp'] for p in P):
+    bpy.ops.wm.read_factory_settings(use_empty=True); scene.IMG.clear()      # or Cycles goes on using the skin of the last workpiece
     obs = scene.load(D); mats = {m.name: m for m in bpy.data.materials}
     if wp == 'panel8':
         for ob in [o for o in obs if o.name.endswith('skin_work')]: bpy.data.objects.remove(ob)
