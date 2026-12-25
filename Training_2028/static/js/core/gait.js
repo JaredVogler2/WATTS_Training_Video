@@ -1,5 +1,5 @@
 /** Seekable walking. Each integer step is the instant the hips pass a planted boot. */
-import { PLATFORM, STAIRS } from './layout.js';
+import { FLOOR_LINES, PLATFORM, STAIRS } from './layout.js';
 import { distanceAt, pointAt, STAIR_STRIDE, STRIDE } from './path.js';
 import { angleLerp, clamp, fwdOf, lerp, lerpN, madd, rightOf, smooth, yawToward } from './vec.js';
 
@@ -19,6 +19,50 @@ function heading(w, distance, turn) {
   // the departing step on short routes between neighboring workstations.
   const arc = Math.min(0.85 * w.length, Math.max(1.16, 0.67 * Math.abs(turn)));
   return yaw + turn * smooth(1 - (w.length - distance) / arc);
+}
+
+/** Where a route crosses the lines on the floor, as distances along it. */
+function crossings({ points, cum }) {
+  const out = [];
+  for (const line of FLOOR_LINES) for (let j = 1; j < line.length; j++) for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], [cx, cz] = line[j - 1], ux = points[i].x - a.x, uz = points[i].z - a.z, vx = line[j][0] - cx, vz = line[j][1] - cz;
+    const det = vx * uz - ux * vz, p = (vx * (cz - a.z) - vz * (cx - a.x)) / det, q = (ux * (cz - a.z) - uz * (cx - a.x)) / det;
+    if (p >= 0 && p < 1 && q >= 0 && q < 1) out.push(cum[i - 1].s + p * (cum[i].s - cum[i - 1].s));
+  }
+  return out;
+}
+
+/** Room between a planted boot and the nearest line on the floor, in meters. */
+function besideLines(p, yaw, sign) {
+  const f = fwdOf(yaw), r = rightOf(yaw);
+  let room = Infinity;
+  for (let k = -0.08; k < 0.22; k += 0.02) {
+    const x = p.x + r.x * 0.074 * sign + f.x * k, z = p.z + r.z * 0.074 * sign + f.z * k;
+    for (const line of FLOOR_LINES) for (let j = 1; j < line.length; j++) {
+      const [ax, az] = line[j - 1], vx = line[j][0] - ax, vz = line[j][1] - az, u = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1);
+      room = Math.min(room, Math.hypot(x - ax - u * vx, z - az - u * vz) - 0.062);
+    }
+  }
+  return room;
+}
+
+/**
+ * Nobody treads on an air line: the strides on the way over it are a little longer or shorter, so that the boots
+ * come down beside it. Takes the smallest change that leaves 3 cm of room, or else the one that leaves the most.
+ */
+function stepOverLines(w, distances, turn, support) {
+  const at = crossings(w);
+  if (!at.length) return distances;
+  const middle = at.reduce((a, b) => a + b, 0) / at.length;
+  const shifted = (by, spread) => distances.map((d) => d + (by + spread * (d - middle)) * Math.exp(-(((d - middle) / 1.1) ** 2)) * smooth(Math.min(d, w.length - d) / 0.6));
+  const room = (list) => Math.min(...list.map((d, i) => (Math.abs(d - middle) > 2 ? Infinity : besideLines(pointAt(w, d), heading(w, d, turn), i % 2 ? -support : support))));
+  let best = distances, most = room(distances);
+  for (let n = 1; n <= 40 && most < 0.03; n++) for (let k = 0; k <= Math.min(n, 12); k++) for (const by of [(n - k) / 50, (k - n) / 50]) for (const spread of [k / 50, -k / 50]) {
+    if (Math.abs(by) > 0.34) continue;
+    const list = shifted(by, spread), r = room(list);
+    if (r > most) { best = list; most = r; }
+  }
+  return best;
 }
 
 // Evenly divide each level stretch between landings. Anchor the flight to the actual
@@ -60,7 +104,9 @@ function planSteps(seg) {
     for (let n = 1; n <= STAIRS.risers + 1; n++) distances.push(first + n * run);
   }
   level(w.length, true);
-  const steps = distances.map((d) => ({ d, pos: pointAt(w, d), yaw: heading(w, d, turn) }));
+  // Lead into a turn with the foot on the inside of it.
+  const support = startTurn < -0.15 ? -1 : 1;
+  const steps = stepOverLines(w, distances, turn, support).map((d) => ({ d, pos: pointAt(w, d), yaw: heading(w, d, turn) }));
   // While the boot is flat it can pivot into the next turn. Leave it square
   // on the narrow stair treads, with heel and toe clear of the edges.
   for (const [i, step] of steps.entries()) {
@@ -72,8 +118,6 @@ function planSteps(seg) {
     step.pivot = next && step.pos.y > next.pos.y ? STAIR_STRIDE / 2 - DOWN_SETBACK : TOE;
     step.strike = !prev || !next ? 0 : step.pos.y > prev.pos.y ? 0 : step.pos.y < prev.pos.y ? 0.19 : -0.22;
   }
-  // Lead into a turn with the foot on the inside of it.
-  const support = startTurn < -0.15 ? -1 : 1;
   return { steps, support, startYaw, turn, loaded };
 }
 

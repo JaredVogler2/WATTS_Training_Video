@@ -88,6 +88,12 @@ export const EDGES = [
 export const WALK_SPEED = 1.3; // m/s on the floor and platform
 export const STAIR_SPEED = 0.75; // m/s horizontal while climbing
 
+/** The power and air lines on the floor, from the stand to the floor box at the quality desk: corners as [x, z] (laid in scripts/build/set.py). */
+export const FLOOR_LINES = [
+  [[-11.5, 4.6], [-10.5, 6.4], [-9.6, 9.2], [-9.47, 10.45], [-9.47, 10.79]],
+  [[-11.35, 4.7], [-10.2, 6.6], [-9.2, 9.1], [-9.33, 10.45], [-9.33, 10.79]],
+];
+
 /** Height of the walking surface at (x, z): floor, stairs tread or platform deck. */
 export function groundHeight(x, z) {
   const inZ = (zz, a, b) => zz >= a - 0.05 && zz <= b + 0.05;

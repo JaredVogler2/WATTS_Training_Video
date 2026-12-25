@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getTimeline, SCENARIOS } from '../../static/js/scenarios/index.js';
 import { BODY, hanging, samplePose, skeleton } from '../../static/js/core/poses.js';
 import { footfall } from '../../static/js/core/gait.js';
-import { groundHeight, PLATFORM, STAIRS } from '../../static/js/core/layout.js';
+import { FLOOR_LINES, groundHeight, PLATFORM, STAIRS } from '../../static/js/core/layout.js';
 import { dist, dot, fwdOf, sub } from '../../static/js/core/vec.js';
 import { stageFor } from './live-pack.mjs';
 
@@ -152,3 +152,23 @@ test('everyone walks upright: a near-straight knee takes each landing and an emp
 function ahead(s, p) {
   return (p.x - s.x) * Math.sin(s.yaw) + (p.z - s.z) * Math.cos(s.yaw);
 }
+
+test('the inspector steps over the air lines by the quality desk, never on them', () => {
+  for (const { id } of SCENARIOS) {
+    const tl = getTimeline(id);
+    for (const [who, { segs }] of Object.entries(tl.actors)) for (const seg of segs.filter((s) => s.kind === 'walk')) {
+      for (let t = seg.t0; t <= seg.t1; t += 1 / 30) {
+        const s = samplePose(tl, who, t);
+        for (const foot of Object.values(s.feet)) {
+          if (Math.abs(foot.pitch || 0) > 0.02 || foot.y > 0.004) continue;
+          const f = fwdOf(foot.yaw ?? s.yaw);
+          for (let k = -0.07; k <= 0.21; k += 0.02) for (const line of FLOOR_LINES) for (let j = 1; j < line.length; j++) {
+            const x = foot.x + f.x * k - line[j - 1][0], z = foot.z + f.z * k - line[j - 1][1], vx = line[j][0] - line[j - 1][0], vz = line[j][1] - line[j - 1][1];
+            const u = Math.min(1, Math.max(0, (x * vx + z * vz) / (vx * vx + vz * vz)));
+            assert.ok(Math.hypot(x - u * vx, z - u * vz) > 0.058, `${id} ${who} treads on a line at ${t.toFixed(2)} s`);
+          }
+        }
+      }
+    }
+  }
+});
