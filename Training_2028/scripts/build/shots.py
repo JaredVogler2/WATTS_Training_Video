@@ -80,9 +80,9 @@ def tags(work, level, L, R):
     """Where each name tag hangs in each frame, in thousandths of the picture. The player draws them over the film."""
     rows = []
     for j, r in enumerate(R):
-        f = unit(r[3] - r[2]); x = unit(np.cross(f, [0, 1.0, 0])); y = np.cross(x, f); th = np.tan(np.radians(r[4]) / 2); d = L.head[j + PRE * FPS] + [0, .3, 0] - r[2]; z = d @ f; ok = z > .05
+        f = unit(r[3] - r[2]); x = unit(np.cross(f, [0, 1.0, 0])); y = np.cross(x, f); th = np.tan(np.radians(r[4]) / 2); d = L.head[j + PRE * FPS] + [0, .17, 0] - r[2]; z = d @ f; ok = z > .05   # the crown, and from there a fixed step up the picture
         z = np.maximum(z, .05); px, py = d @ x / (z * th * W / H), d @ y / (z * th)
-        rows.append([int(v) for a, b, k in zip(px, py, ok) for v in ((round(500 * (1 + a)), round(500 * (1 - b))) if k and abs(a) < 3 and abs(b) < 3 else (-500, -500))])
+        rows.append([int(v) for a, b, k in zip(px, py, ok) for v in ((round(500 * (1 + a)), round(500 * (1 - b)) - 16) if k and abs(a) < 3 and abs(b) < 3 else (-500, -500))])
     json.dump(dict(fps=FPS, actors=L.A, tags=rows), open(f'{work}/film/{level}.json', 'w'), separators=(',', ':'))
 def main():
     if sys.argv[2] == 'plan': return plan(sys.argv[1], sys.argv[3:] or list(SHOTS))

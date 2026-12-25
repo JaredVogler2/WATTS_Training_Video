@@ -14,31 +14,34 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the finished cloth and baked into its fabric |
 | Hall and aircraft | `set.py`, `stock.py` (racks, carts, crates, engine), `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
 | Background crew | `crew.js` (their take), `crew.txt` (who stands where, `crew-level-2.txt` and `crew-level-3.txt` dress and place them anew), `lite.mjs` | light copies of the three people in other clothes |
+| Body shapes | `volumes.py` | how wide each dressed body is, so that arms keep clear of it (`static/assets/live/rigs.json`) |
 | Motion | `poses.mjs`, `propdump.mjs`, `screendump.mjs` | every joint, tool and screen at 24 frames a second |
-| Cloth | `sim_prep.py`, `drape.cpp` | the clothes, simulated through each whole film |
+| Cloth | `sim_prep.py`, `drape.cpp`, `simall.sh` | the clothes, simulated through each whole film: trousers, the shirt over them, the vest over both |
 | Film renderer | `pack.py`, `film.cpp` + `film.h`, `shade.h`, `bake.h` | ray traced people and tools (Embree) |
 | Backgrounds | `plates.py`, `scene.py` (Blender Cycles) | one path traced picture of the empty hall per tripod |
 | Cameras | `shots.py` | which tripod looks at what, when. Also the name tag tracks |
 | Films | `master.py`, `look.py` | the shots, the color grade, the H.264 files |
 | Live view | `cloth_basis.py`, `web.py`, `raster.py` | `static/assets/live`: meshes, baked light, compressed cloth motion |
-| Checks | `pops.py`, `floating.py`, `sim_view.py` | sudden cloth movement, parts that touch nothing |
+| Checks | `flutter.py`, `pops.py`, `floating.py`, `sim_view.py` | clothes that tremble, sudden cloth movement, parts that touch nothing |
 
 Fingers can change without a new cloth simulation: run `poses.mjs` alone. Anything that moves the
-trunk or an arm needs the full order below. A unit test (`natural-motion.test.mjs`) keeps the
-motion free of jerks, so fix those first.
+trunk or an arm needs the full order below. Cloth shows every jolt of the body as a flutter, so the
+motion comes first: two unit tests (`natural-motion.test.mjs`, `weight.test.mjs`) hold it to what a
+body of flesh can do. Only then look at the cloth itself.
 
 After a change to the patterns in `garments.py`, run `wear.py` before `sim_prep.py`: the
 simulation reads the finished body from it. After a change to the hall or the tools alone,
 `python pack.py $W set` repacks only those and takes seconds. `set.py` notes the outlines of the
 tools on the shadow board, so run `tex.py $W/set signs` after it. The background crew has its own
-take: `node poses.mjs $W/people $W/take crew 24`, then `drape` as in `simall.sh`. `lite.mjs` needs
+take: `simall.sh crew`. `lite.mjs` needs
 the npm package `meshoptimizer` (`MESHOPT` names the folder's `package.json`).
 
 Order after a change of motion:
 
 ```sh
 W=/path/to/work; B=scripts/build
-sh $B/simall.sh                                  # joints, then cloth. About 25 minutes on 4 cores
+bash $B/simall.sh                                # joints, then cloth. Can be stopped and started again
+python $B/flutter.py $W                          # says which clothes tremble, if any do
 for l in 1 2 3; do node $B/propdump.mjs $W/people $W/take level-$l 24; done
 python $B/shots.py $W plan                       # cameras, tag tracks, list of backgrounds
 python $B/plates.py …                            # only backgrounds whose size or place changed (see its top)

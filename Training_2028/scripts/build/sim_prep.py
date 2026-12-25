@@ -68,7 +68,7 @@ elif name == 'vest':
     P = [1.5e-6, 0.17, 0.45, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 5 * double(np.minimum(hem, G['F_edge']), 0.018)
 else:
     wd, hem = G['F_waist'], G['F_hem']
-    leash = 0.006 + 0.10 * np.maximum(wd - 0.035, 0); leash = np.minimum(leash, 0.05); pin = (wd < 0.035).astype('f4')
+    leash = 0.006 + 0.10 * np.maximum(wd - 0.035, 0); leash = np.minimum(leash, 0.042 + 0.008 * smoothstep(-hem, -0.26, -0.1)); pin = (wd < 0.035).astype('f4')     # a little more room where the legs stack up on the boots
     thick = np.full(n, 0.0035); P = [2.0e-6, 0.3, 0.35, 26.0, 0.25, 1.0, 45.0, 0.7]; stiff += 6 * double(hem, 0.025) + 5 * double(wd, 0.04)
     leg = limb(('upperleg01', 'lowerleg01', 'foot')); low = smoothstep(-hem, -0.42, -0.12)
     spare = more(0.02 * smoothstep(wd, 0.12, 0.3) + 0.035 * low, leg) * smoothstep(hem, 0.02, 0.05)[:, None] + more(0.10 * smoothstep(-hem, -0.3, -0.02), np.cross(nv, leg))     # wide enough to fall over the boot
