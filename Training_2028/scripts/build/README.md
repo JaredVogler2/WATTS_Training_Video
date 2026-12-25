@@ -10,8 +10,8 @@ reads those modules, so the films, the live 3D view and the key cannot disagree.
 | Stage | Scripts | Result |
 |---|---|---|
 | People | `people.py` (Blender + MPFB), `extract.py`, `hair.py`, `scalp.py`, `wear.py` | bodies, hair, boots, gloves, caps |
-| Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear |
-| Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, buckled out of the garment as it is cut and baked into its fabric. They depend on no film, so a new simulation does not need them again |
+| Clothing | `garments.py`, `fabric.py` | patterns cut from each body, weave, seams and wear. Shirts and trousers are painted without folds: every fold on them comes from the simulation, where a trim cut and firm cloth keep them few and soft |
+| Fine wrinkles | `wrinkle.py`, `wrinkle.cpp` | creases too small for the simulation, baked into the thin mesh of the vest and of nothing else. They depend on no film, so a new simulation does not need them again |
 | Hall and aircraft | `set.py`, `stock.py` (racks, carts, crates, engine), `job.py`, `props.py`, `kit.py`, `tex.py`, `mats.py` | the hall, the 787-9, the three workpieces, every tool |
 | Background crew | `crew.js` (their take), `crew.txt` (who stands where, `crew-level-2.txt` and `crew-level-3.txt` dress and place them anew), `lite.mjs` | light copies of the three people in other clothes |
 | Body shapes | `volumes.py` | how wide each dressed body is, so that arms keep clear of it (`static/assets/live/rigs.json`) |
@@ -51,13 +51,15 @@ python $B/pack.py $W                             # leaves out cloth that the ves
 for l in 1 2 3; do node $B/propdump.mjs $W/people $W/take level-$l 24; done
 python $B/shots.py $W plan                       # cameras, tag tracks, list of backgrounds
 python $B/plates.py …                            # only backgrounds whose size or place changed (see its top)
+sh $B/build_film.sh $W/film/film                 # after a change to the renderer
 python $B/master.py $W render                    # can be stopped and started again, shot by shot
 python $B/master.py $W encode static/film
 python $B/web.py …                               # see the top of the file for its parts
 ```
 
 A change to the hall, its paint or its lights also needs the backgrounds (`plates.py`) and the
-baked light (delete `$W/film/light-*.bin`; the renderer makes them again).
+baked light (delete `$W/film/light-*.bin`; the renderer makes them again). After a small change,
+`plates.py … touch=rects.json` traces only the rectangles it names in the finished backgrounds.
 
 Once the access panel of level 2 is in its place, the backgrounds show it (those that end in
 `-panel8f`), and from cut to cut the screws that are in as well (`-panel8f2` has two). `shots.py`

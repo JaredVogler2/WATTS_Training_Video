@@ -46,7 +46,7 @@ def encode(work, out, levels, o):
         S = shots(work, level); n = S[-1][1]; T = f'{work}/master/{level}'; lst = f'{T}/list.txt'
         for i, (a, b, _) in enumerate(S): assert frames(f'{T}/{i:02d}.mkv') == b - a, (level, i)
         open(lst, 'w').write(''.join(f"file '{T}/{i:02d}.mkv'\n" for i in range(len(S)))); rate = int(float(o.get('mb', 90)) * 8e6 / (n / FPS) * .985)
-        base = ['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-an', '-c:v', 'libx264', '-preset', o.get('preset', 'veryslow'), '-b:v', str(rate), '-maxrate', str(rate * 3), '-bufsize', str(rate * 6), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '48', '-keyint_min', '12',
+        base = ['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-an', '-vf', 'unsharp=3:3:0.4:3:3:0', '-c:v', 'libx264', '-preset', o.get('preset', 'veryslow'), '-b:v', str(rate), '-maxrate', str(rate * 3), '-bufsize', str(rate * 6), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '48', '-keyint_min', '12',
             '-x264-params', 'aq-mode=3:aq-strength=0.9:psy-rd=0.9,0.1:deblock=-1,-1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-passlogfile', f'{T}/pass']
         subprocess.run([*base, '-pass', '1', '-f', 'null', '/dev/null'], check=True); subprocess.run([*base, '-pass', '2', '-movflags', '+faststart', f'{out}/{level}.mp4'], check=True)
         assert frames(f'{out}/{level}.mp4') == n; shutil.copy(f'{work}/film/{level}.json', f'{out}/{level}.json'); print('FILM', level, n, 'frames', f"{os.path.getsize(f'{out}/{level}.mp4') / 1e6:.1f} MB", flush=True)
