@@ -78,7 +78,7 @@ for (const { id } of SCENARIOS) {
           }
           for (const side of ['L', 'R']) {
             if (!seg.hold?.[side] && !seg.hold?.carry) {
-              assert.ok(s.grip[side] > 0.1 && s.grip[side] < 0.4, `${actor} free hand at ${t}`);
+              assert.ok(s.grip[side] > 0.1 && (s.grip[side] < 0.4 || s.anchor?.[side]), `${actor} free hand at ${t}`);
             }
           }
         }

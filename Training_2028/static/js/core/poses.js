@@ -10,7 +10,7 @@ import {
   v3, add, sub, mul, madd, lerp, norm, cross, dot, dist, UP, clamp, smooth, lerpN, fwdOf, rightOf,
   angleLerp, arcLerp, bell, keyArc, keyLerp, keyLerpN, wobble,
 } from './vec.js';
-import { groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, PART_FACE, FIX, BENCH } from './layout.js';
+import { HANDRAIL, groundHeight, holePoint, fastenerOffset, fuselageArcPoint, FUSELAGE, WORKPIECES, PART_FACE, FIX, BENCH } from './layout.js';
 import { sampleGait } from './gait.js';
 
 export const BODY = {
@@ -274,7 +274,35 @@ function sampleWalk(seg, tau, ctx, lead) {
   const free = smooth(tau / 0.95);
   holdStyle(s, seg.hold || {}, ctx, { swingL: -gait.swing * free, swingR: gait.swing * free });
   for (const hand of ['L', 'R']) if (!seg.hold?.[hand]) s.hands[hand] = clearShelf(s.hands[hand], 1);
+  if (gait.rail) holdRail(s, gait);
+  if (seg.hold?.L === 'tablet' && gait.onStairs > 0) lowerTablet(s, gait.onStairs, -gait.swing);
   return s;
+}
+
+/** Nobody reads on the stairs: the tablet hangs at the side from the hand that has it, and the eyes are on the steps. */
+function lowerTablet(s, w, swing) {
+  const k = skeleton(s), low = madd(madd(madd(hangAt(k, 'L', 0.35 * swing), k.rightT, -0.045), UP, -0.07), k.fwdT, 0.03);
+  s.hands.L = lerp(s.hands.L, low, w);
+  s.tray = { ...s.tray, hang: w };
+}
+
+/**
+ * On the stairs a free hand goes to the rail: it takes hold a little ahead of the body, slides along with the steps, and lets
+ * go when the rail ends. Palm on top, thumb on the near side, fingers over the far one.
+ */
+function holdRail(s, { rail, beat, onStairs }) {
+  const { hand, up, sign } = rail, way = up ? 1 : -1, { x0, x1, y0, slope, r } = HANDRAIL;
+  const w = smooth((onStairs - 0.5) / 0.3) * (up ? smooth((s.x + 20.32) / 0.42) * (1 - smooth((s.x + 17.78) / 0.5)) : smooth((-17.1 - s.x) / 0.4) * (1 - smooth((-19.7 - s.x) / 0.45)));
+  if (w <= 0) return;
+  const x = clamp(s.x + way * ((up ? 0.27 : 0.2) + 0.035 * Math.sin(beat)), x0, x1), c = 1 / Math.hypot(1, slope), n = slope * c;
+  // Along the rail the way someone goes, out over it, and square to both.
+  const f = v3(way * c, way * n, 0), top = v3(-n, c, 0), out = v3(0, 0, sign);
+  const palm = norm(madd(mul(top, -1), out, 0.38)), across = norm(madd(out, top, 0.38));
+  const p = madd(v3(x, y0 + (x - x0) * slope, sign > 0 ? HANDRAIL.z1 : HANDRAIL.z0), palm, -(r + 0.019));
+  s.hands[hand] = madd(lerp(s.hands[hand], p, w), UP, 0.09 * Math.sin(Math.PI * w));
+  s.pose = { ...s.pose, [hand]: { along: norm(madd(mul(f, 0.8), across, 0.6)), normal: palm, elbow: norm(v3(-way * 0.55, -0.8, sign * 0.4)), w } };
+  s.grip[hand] = lerpN(s.grip[hand], 0.72, w);
+  s.anchor = { ...s.anchor, [hand]: w };
 }
 
 function supportLegs(s) {

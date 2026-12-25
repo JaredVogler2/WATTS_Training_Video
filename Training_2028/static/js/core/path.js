@@ -112,13 +112,26 @@ function floorPath(names) {
     else if (name === 'rack' && beside('wa_ne')) way = [rack, node];
     // Come up to the cart square on, so a tote at the side does not graze the drawers.
     else if (name === 'stairs_appr' && prev === 'crib' && next === 'bench') way = [node, { x: BENCH.x - 0.6, z: BENCH.z - 1.15 }];
+    // Round the foot of the stairs in one wide turn, until the way ahead is clear.
+    else if (name === 'stairs_appr' && beside('stairs_bot')) way = aroundStairs(NODES[next === 'stairs_bot' ? prev : next] || node);
     // Step back from the keyboard before rounding its end.
     else if (name === 'kiosk' && beside('crib')) way = [node, { x: kx + 0.23, z: kz - 0.83 }, { x: kx - 0.66, z: kz - 1.09 }];
     // Written for one direction of travel; the other way round they are passed in reverse.
-    const reversed = name === 'wa_n' ? prev === 'bench' : name === 'rack' ? !prev : name === 'kiosk' && prev === 'crib';
+    const reversed = name === 'wa_n' ? prev === 'bench' : name === 'rack' ? !prev : name === 'kiosk' ? prev === 'crib' : name === 'stairs_appr' && next === 'stairs_bot';
     if (reversed) way.reverse();
     way.forEach((p, k) => out.push({ x: p.x, z: p.z, stairs: !k && i > 0 && isStairs(prev, name) }));
   });
+  return out;
+}
+
+/** Off the stairs, heading -x, and round to the left until `to` lies straight ahead. */
+function aroundStairs(to) {
+  const { x, z } = NODES.stairs_bot, R = 0.72, out = [];
+  for (let k = 1; k <= 12; k++) {
+    const a = k * Math.PI / 12, p = { x: x - R * Math.sin(a), z: z + R * (1 - Math.cos(a)) };
+    out.push(p);
+    if (Math.cos(a) * (to.z - p.z) + Math.sin(a) * (to.x - p.x) < 0.02) break;
+  }
   return out;
 }
 

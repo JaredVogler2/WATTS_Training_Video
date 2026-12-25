@@ -569,6 +569,8 @@ export class Human {
       const n = eyes.sub(target).normalize().lerp(Y, flat).normalize();
       const z = zT.clone().lerp(s.tray?.along || zT, flat); z.addScaledVector(n, -z.dot(n)).normalize();
       const x = new V3().crossVectors(n, z), in2 = x.clone().multiplyScalar(Math.sign(x.dot(inward)) || 1);
+      // Lowered to the side it hangs from its edge, the glass toward the leg.
+      if (s.tray?.hang) for (const v of [n, x, in2]) v.applyAxisAngle(z, (side === 'L' ? 1 : -1) * s.tray.hang * (Math.PI / 2 - Math.asin(clamp(n.dot(inward), -1, 1))));
       if (this.tray === side) this.tablet = { n, x, z, center: target.clone() };
       const a = dir.clone().addScaledVector(n, -dir.dot(n)).normalize().addScaledVector(in2, TABLET.turn).normalize();
       turnPalm(along, normal, a, n, tray);

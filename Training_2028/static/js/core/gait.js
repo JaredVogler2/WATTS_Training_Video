@@ -1,5 +1,5 @@
 /** Seekable walking. Each integer step is the instant the hips pass a planted boot. */
-import { FLOOR_LINES, PLATFORM, STAIRS } from './layout.js';
+import { FLOOR_LINES, insideWorkArea, PLATFORM, STAIRS } from './layout.js';
 import { distanceAt, pointAt, STAIR_STRIDE, STRIDE } from './path.js';
 import { angleLerp, bell, clamp, fwdOf, lerp, lerpN, madd, rightOf, smooth, yawToward } from './vec.js';
 
@@ -9,12 +9,19 @@ const PUSH = 0.7;
 const plans = new WeakMap();
 const RISER = PLATFORM.h / STAIRS.risers;
 const DOWN_SETBACK = 0.114;
+// Going down, the boot points its toes and stays this much above the straight line between two treads, to clear the edges of the steps.
+const CLEAR = 0.055;
+const POINTED = 0.42;
+// A step on a flight takes this much longer than one on the floor, unless someone would have to hurry for that: at most so much faster.
+const CLIMB = 1.03, HURRY = 1.15;
+// Who holds on to a rail walks this much nearer to it.
+const ASIDE = 0.13;
 const TOE = 0.204;
 // The hip joints lie ahead of the point that travels along the path. On the move they belong midway between the boots.
 const HIPS_AHEAD = 0.07;
 
-function heading(w, distance, turn) {
-  const yaw = yawToward(pointAt(w, distance - 0.24), pointAt(w, distance + 0.38));
+function heading(w, distance, turn, at = pointAt) {
+  const yaw = yawToward(at(w, distance - 0.24), at(w, distance + 0.38));
   // Spread a large final pivot over more than one stride. Reserve room for
   // the departing step on short routes between neighboring workstations.
   const arc = Math.min(0.85 * w.length, Math.max(1.16, 0.67 * Math.abs(turn)));
@@ -67,17 +74,7 @@ function stepOverLines(w, distances, turn, support) {
 
 // Evenly divide each level stretch between landings. Anchor the flight to the actual
 // tread edges, including a step on each landing, regardless of the approach length.
-function planSteps(seg) {
-  const w = seg.walk;
-  const loaded = seg.hold?.carry || seg.hold?.R === 'tote';
-  const step = loaded ? 0.62 : seg.actor === 'qa' ? 0.64 : STRIDE / 2;
-  // Pick the turn direction once. A changing path tangent can otherwise flip
-  // a near-180-degree turn from clockwise to counterclockwise mid-stride.
-  const arrival = heading(w, w.length, 0);
-  const turn = angleLerp(arrival, seg.endYaw ?? arrival, 1) - arrival;
-  const departure = heading(w, 0, 0);
-  const startYaw = seg.startYaw ?? departure;
-  const startTurn = angleLerp(startYaw, departure, 1) - startYaw;
+function landings(w, step) {
   const distances = [0];
   function level(end, finish = false) {
     const start = distances.at(-1);
@@ -86,7 +83,7 @@ function planSteps(seg) {
     const first = start === 0 ? taper : 0;
     const last = finish ? taper : 0;
     const count = Math.max(1, Math.round((end - start) / step + first + last),
-      Math.ceil((end - start) / 0.71 + first + last));
+      Math.ceil((end - start) / 0.76 + first + last));
     const span = count - first - last;
     for (let i = 1; i < count; i++) distances.push(lerpN(start, end, (i - first) / span));
     distances.push(end);
@@ -101,12 +98,77 @@ function planSteps(seg) {
     const setback = up ? 0.036 : DOWN_SETBACK;
     const first = w.cum[i - 1].s + (up ? STAIRS.x0 - start : start - STAIRS.x1) - run + setback;
     level(first);
+    distances.flight = { up, from: first, to: first + (STAIRS.risers + 1) * run };
     for (let n = 1; n <= STAIRS.risers + 1; n++) distances.push(first + n * run);
   }
   level(w.length, true);
+  return distances;
+}
+
+/**
+ * How a walk spreads its time. The study gives a flight of stairs less time than anyone takes for it, and has everyone at
+ * full speed at once, right up to the end. So a walk makes some time on the floor, where it steps out a little, and spends
+ * it on the treads, on getting going and stopping, and in a sharp turn. Both ends of the walk, and the moment someone
+ * crosses the line round the work area, stay where the study has them. Returns the time in the walk for each moment of the study.
+ */
+function paceOf(w, dur, distances, bend) {
+  if (dur < 3) return null;
+  const { flight } = distances, study = w.study || w, n = Math.round(dur / TICK), way = Array.from({ length: n + 1 }, (_, i) => distanceAt(w, i * dur / n, dur));
+  const inside = way.map((_, i) => { const p = pointAt(study, distanceAt(study, i * dur / n, dur)); return insideWorkArea(p.x, p.z); });
+  const climbs = way.map((d) => !!flight && d > flight.from && d < flight.to);
+  const slow = way.map((d, i) => { const t = i * dur / n; return climbs[i] ? 1 : 1 + 0.3 * (1 - smooth(t / 0.9)) + 0.3 * (1 - smooth((dur - t) / 0.9)) + 0.35 * smooth((bend(d) - 1.2) / 1.4); });
+  const time = [0];
+  let brisk = 1;
+  for (let i = 0; i < n;) {
+    // From one crossing of the line to the next.
+    let j = i + 1;
+    while (j < n && inside[j] === inside[j - 1]) j++;
+    let floor = 0, up = 0;
+    for (let k = i; k < j; k++) if (climbs[k]) up++; else floor += slow[k];
+    if (up) {
+      const steps = distances.filter((d) => d > way[i] && d < way[j]).length + 1, treads = STAIRS.risers + 1;
+      const climb = clamp(CLIMB * treads * floor / (Math.max(1, steps - treads) * up), 1, 1.6);
+      for (let k = i; k < j; k++) if (climbs[k]) slow[k] = climb;
+      floor += climb * up;
+    }
+    const most = Math.min(1, (j - i) * (HURRY - 1) / Math.max(1e-6, floor - (j - i))), share = (j - i) / (j - i + most * (floor - (j - i)));
+    for (let k = i; k < j; k++) time.push(time[k] + (1 + most * (slow[k] - 1)) * share * dur / n);
+    if (up || j - i > n / 2) brisk = share;
+    i = j;
+  }
+  return { time, brisk };
+}
+const TICK = 1 / 48;
+
+/** Where the study is at a moment of the walk. */
+function studied(time, t, dur) {
+  let lo = 0, hi = time.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (time[mid] <= t) lo = mid; else hi = mid; }
+  return (lo + clamp((t - time[lo]) / (time[hi] - time[lo]), 0, 1)) * dur / (time.length - 1);
+}
+
+function planSteps(seg) {
+  const w = seg.walk, dur = seg.t1 - seg.t0;
+  const loaded = seg.hold?.carry || seg.hold?.R === 'tote';
+  const step = loaded ? 0.62 : seg.actor === 'qa' ? 0.64 : STRIDE / 2;
+  let laid = landings(w, step);
+  const rail = railFor(seg, laid.flight);
+  const stairs = laid.flight ? { ...laid.flight, before: laid.flight.up ? 2 : 1, after: laid.flight.up ? 1 : 2 } : null;
+  const at = rail ? (walk, d) => { const p = pointAt(walk, d); p.z += rail.sign * ASIDE * beside(stairs, d); return p; } : pointAt;
+  // Pick the turn direction once. A changing path tangent can otherwise flip
+  // a near-180-degree turn from clockwise to counterclockwise mid-stride.
+  const arrival = heading(w, w.length, 0);
+  const turn = angleLerp(arrival, seg.endYaw ?? arrival, 1) - arrival;
+  const departure = heading(w, 0, 0);
+  const startYaw = seg.startYaw ?? departure;
+  const startTurn = angleLerp(startYaw, departure, 1) - startYaw;
+  // Who walks faster takes longer strides as well as quicker ones.
+  const bend = (d) => Math.abs(angleLerp(heading(w, d - 0.2, turn, at), heading(w, d + 0.2, turn, at), 1) - heading(w, d - 0.2, turn, at)) / 0.4;
+  let pace = paceOf(w, dur, laid, bend);
+  if (pace) { laid = landings(w, step / pace.brisk ** 0.55); pace = paceOf(w, dur, laid, bend); }
   // Lead into a turn with the foot on the inside of it.
   const support = startTurn < -0.15 ? -1 : 1;
-  const steps = stepOverLines(w, distances, turn, support).map((d) => ({ d, pos: pointAt(w, d), yaw: heading(w, d, turn) }));
+  const steps = stepOverLines(w, laid, turn, support).map((d) => ({ d, pos: at(w, d), yaw: heading(w, d, turn, at) }));
   // While the boot is flat it can pivot into the next turn. Leave it square
   // on the narrow stair treads, with heel and toe clear of the edges.
   for (const [i, step] of steps.entries()) {
@@ -116,10 +178,20 @@ function planSteps(seg) {
     step.pushYaw = !next || onFlight ? step.yaw : angleLerp(step.yaw, next.yaw, 0.23);
     // Downhill the toe overhangs the edge. Pivot on the ball of the foot.
     step.pivot = next && step.pos.y > next.pos.y ? STAIR_STRIDE / 2 - DOWN_SETBACK : TOE;
-    step.strike = !prev || !next ? 0 : step.pos.y > prev.pos.y ? 0 : step.pos.y < prev.pos.y ? 0.19 : -0.22;
+    step.strike = !prev || !next ? 0 : step.pos.y > prev.pos.y ? 0 : step.pos.y < prev.pos.y ? POINTED : -0.22;
   }
-  return { steps, support, startYaw, turn, loaded, track: trackOf(w, steps, turn) };
+  return { steps, support, startYaw, turn, loaded, pace: pace?.time, rail, stairs, track: trackOf(w, steps, turn, at) };
 }
+
+/** The rail a free hand goes to on a flight, if there is one: the one on the right, unless that hand is full. */
+function railFor(seg, flight) {
+  if (!flight || seg.hold?.carry || (seg.hold?.R && seg.hold?.L)) return null;
+  const hand = seg.hold?.R ? 'L' : 'R', sign = (hand === 'R') === flight.up ? 1 : -1;
+  return { hand, up: flight.up, sign };
+}
+
+/** 1 on the stairs, going up to that over the last meter or two before them and down again after. There is a corner at the bottom: more room there. */
+const beside = ({ from, to, before, after }, d) => smooth(1 - (from - d) / before) * smooth(1 - (d - to) / after);
 
 /** The value of something on the way from step to step, `q` steps along. */
 function along(steps, q, of) {
@@ -130,17 +202,18 @@ const height = (steps, q) => along(steps, q, (step) => step.pos.y);
 
 /**
  * The way the body goes, at every sixteenth of a step: place, height, facing, slope, distance. On a flight the weight
- * goes onto the higher leg before it straightens. Taken from the steps, independent of the height of the swinging boot.
+ * goes onto the higher leg before it straightens; going down it stays high until the lower one has it. Taken from the
+ * steps, independent of the height of the swinging boot.
  */
 const TRACK = 1 / 16;
-function trackOf(w, steps, turn) {
+function trackOf(w, steps, turn, at = pointAt) {
   const out = [];
   let yaw = heading(w, 0, turn);
   for (let n = 0; n * TRACK <= steps.length - 1; n++) {
-    const q = n * TRACK, d = along(steps, q, (step) => step.d), p = pointAt(w, d);
+    const q = n * TRACK, d = along(steps, q, (step) => step.d), p = at(w, d);
     const slope = clamp((height(steps, q + 1) - height(steps, q - 1)) / (2 * RISER), -1, 1);
-    yaw = angleLerp(yaw, heading(w, d, turn), 1);
-    out.push([p.x, height(steps, q - 0.31 * slope), p.z, yaw, slope, d]);
+    yaw = angleLerp(yaw, heading(w, d, turn, at), 1);
+    out.push([p.x, height(steps, q - (slope < 0 ? 0.13 : 0.31) * slope), p.z, yaw, slope, d]);
   }
   return out;
 }
@@ -163,13 +236,13 @@ function progress(seg, tau) {
   if (!plans.has(seg)) plans.set(seg, planSteps(seg));
   const plan = plans.get(seg), { steps } = plan, dur = seg.t1 - seg.t0;
   const phaseAt = (time) => {
-    const d = distanceAt(seg.walk, time, dur);
+    const d = distanceAt(seg.walk, plan.pace ? studied(plan.pace, time, dur) : time, dur);
     let i = 0;
     while (i < steps.length - 2 && d > steps[i + 1].d) i++;
     return i + (d - steps[i].d) / (steps[i + 1].d - steps[i].d);
   };
   // The beat of the steps goes over evenly from the floor to a flight and from long strides to short ones.
-  const half = Math.min(0.2, tau, dur - tau);
+  const half = Math.min(plan.pace ? 0.34 : 0.2, tau, dur - tau);
   if (half <= 0) return { ...plan, phase: phaseAt(tau) };
   let phase = 0, sum = 0;
   for (let k = -4; k <= 4; k++) { const w = Math.cos(Math.PI * k / 10) ** 2; phase += w * phaseAt(tau + half * k / 5); sum += w; }
@@ -214,12 +287,13 @@ function sampleFoot(plan, sign, body) {
   const rise = b.y - a.y;
   let push = 0.68;
   if (i < 0 || i >= end) push = 0;
-  else if (rise) push = rise < 0 ? 0.29 : 0.54;
+  else if (rise) push = rise < 0 ? 0.52 : 0.54;
   else if (i === end - 1) push = 0.33;
   const age = phase - i;
   if (age <= PUSH || i >= end) {
     const lift = rise ? smooth((age - 0.25) / (PUSH - 0.25)) : smooth((age - 0.27) / 0.67) / smooth((PUSH - 0.27) / 0.67);
-    const pitch = from.strike * (1 - smooth((age + STRIKE) / 0.2)) + push * lift;
+    // Toes first on the way down: the heel follows as the weight comes onto it.
+    const pitch = from.strike * (1 - smooth((age + STRIKE) / (from.strike > 0 ? 0.3 : 0.2))) + push * lift;
     const yaw = i === 0 ? angleLerp(plan.pivotYaw, from.pushYaw, smooth(age / PUSH))
       : angleLerp(from.landYaw, from.pushYaw, smooth((age + 0.28) / (i === end ? 0.28 : 0.53)));
     return roll(a, yaw, pitch, body.ankle, from.pivot);
@@ -231,16 +305,19 @@ function sampleFoot(plan, sign, body) {
     : closing ? 1 - Math.sqrt((end - phase) / (1 - PUSH))
       : (age - PUSH) / (2 - STRIKE - PUSH);
   const arc = Math.sin(Math.PI * u) ** 2;
-  const across = rise > 0 ? smooth((u - 0.25) / 0.75) : rise < 0 ? smooth(u / 0.75) : smooth(u);
+  const across = rise > 0 ? smooth((u - 0.25) / 0.75) : rise < 0 ? smooth(u / 0.9) : smooth(u);
   let pos = lerp(a, b, across);
   // On a side-on finish the trailing boot arcs behind the supporting heel.
   if (closing) pos = madd(pos, fwdOf(b.yaw), -0.155 * arc * Math.max(0, sign * Math.sin(plan.turn)));
-  if (rise) {
-    // Lift before advancing uphill. Downhill, clear the edge before lowering the heel.
-    const up = rise > 0;
-    const landingStep = up && steps[i + 1].pos.y === b.y;
-    const liftTime = landingStep ? 0.37 : 0.63;
-    pos.y = lerpN(a.y, b.y, smooth((u - (up ? 0 : 0.37)) / liftTime)) + 0.06 * arc;
+  if (rise > 0) {
+    // Lift before advancing uphill.
+    const landingStep = steps[i + 1].pos.y === b.y;
+    pos.y = lerpN(a.y, b.y, smooth(u / (landingStep ? 0.37 : 0.63))) + 0.06 * arc;
+  } else if (rise < 0) {
+    // Downhill the boot sinks along with the body, past the edge of the step it leaves and of the one the other boot is on.
+    // Off a landing it first goes level as far as the edge.
+    if (steps[i + 1].pos.y === a.y) pos.y = lerpN(a.y, b.y, smooth((u - 0.4) / 0.6)) + 0.06 * arc;
+    else pos.y += CLEAR * smooth(u / 0.3) * (1 - smooth((u - 0.62) / 0.38));
   } else {
     pos.y += (i < 0 || closing ? 0.042 : 0.054) * arc;
   }
@@ -273,13 +350,13 @@ export function sampleGait(seg, tau, body, lead = 0) {
   const lookDown = smooth(Math.abs(flight)) * (flight < 0 ? 1.65 : 1.24);
   const { loaded } = plan;
   // On a flight the knees stay bent and the hips low: nearly a straight line from landing to landing.
-  const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs) - 0.026 * stairs;
+  const bob = strength * (0.022 - 0.043 * Math.sin(Math.PI * phase) ** 2) * (1 - 0.61 * stairs) - (slope < 0 ? 0.008 : 0.026) * stairs;
   const feet = {
     L: sampleFoot(plan, -1, body),
     R: sampleFoot(plan, 1, body),
   };
   return {
-    x: p.x, y, z: p.z, yaw, feet, bob, lookYaw, lookDown,
+    x: p.x, y, z: p.z, yaw, feet, bob, lookYaw, lookDown, beat: Math.PI * phase, rail: plan.rail, onStairs: plan.stairs ? beside(plan.stairs, d) : 0,
     hipYaw: -0.092 * swing, hipRoll: 0.043 * stance,
     twist: (loaded ? 0.035 : 0.096) * swing,
     lean: 0.04 + strength * (0.038 + slope * 0.061),

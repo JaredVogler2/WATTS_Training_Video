@@ -30,6 +30,9 @@ export const DOCKS = [
 /** Stairs climb from the floor at x = x0 up to the platform at x = x1 (toward +x). */
 export const STAIRS = { x0: -19.8, x1: -17.6, z0: 3.15, z1: 4.05, risers: 8 };
 
+/** The sloping part of the stairs' two handrails, along its middle (built in scripts/build/set.py). */
+export const HANDRAIL = { z0: 3.118, z1: 4.082, x0: -19.64, x1: -17.74, y0: 1.029, slope: 0.7183, r: 0.0215 };
+
 export const WORK_AREA = { x0: -22.0, x1: -10.6, z0: 1.2, z1: 8.4 };
 
 export const KIOSK = { x: -22.45, z: 9.4, facing: Math.PI / 2 }; // screen faces +x
