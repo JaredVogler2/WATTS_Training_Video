@@ -412,7 +412,7 @@
       "checksum": "23e27381d8e31f4c5ddcd7a41bd22a29"
     },
     "static/js/core/poses.js": {
-      "checksum": "160e85688fff97e75dfa237e504c7c9d"
+      "checksum": "07c48e926e68c510b79684119ec2c9b8"
     },
     "static/js/core/timeline.js": {
       "checksum": "a5cbd497bb3779e05efaaf0354a90f30"
@@ -430,7 +430,7 @@
       "checksum": "c8ff848b235f907b68983e02f6b80a9f"
     },
     "static/js/render/glsl.js": {
-      "checksum": "3741b73722cc3f5cc1f283b352d282ee"
+      "checksum": "ce1762ef45538779fc99afa2415d64c2"
     },
     "static/js/render/hand.js": {
       "checksum": "40cdfdde08059b346e2479867eceb539"

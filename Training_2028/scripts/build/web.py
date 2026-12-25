@@ -115,7 +115,10 @@ def person(who):
     import pickle
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = [q for q in (P if isinstance(P, list) else P['parts']) if q['name'] not in ('brows', 'hair')]; A = {k: G(f'{who}.{k}') for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; T, M, o, pi = [], [], 0, 0; part = []
     from scipy.spatial import cKDTree; cap = [p for p in P if p['name'] == 'cap']
+    vo = 0; A['v'] = np.array(A['v'])
     for p in P:
+        nv = len(p['v']); h = slice(vo + nv // 2, vo + nv); vo += nv
+        if p['name'] == 'collar': A['v'][h] += A['n'][h] * .0012 * np.clip(A['col'][h, :1], 0, 1)     # with fewer triangles the lining would come through at a bend
         nt = len(p['t']); t = A['t'][pi:pi + nt].astype('i8'); m = A['m'][pi:pi + nt]; k = KEEP.get(p['name'])
         if k: t = simp(A['v'], t, nt * k, extra=A['col'][:, :2] if p['name'] == 'cap' else None); m = np.full(len(t), m[0])
         if p['name'] == 'skin' and cap: d, j = cKDTree(cap[0]['v']).query(A['v'][t].reshape(-1, 3)); up = ~((d < .05) & (cap[0]['col'][j, 1] > .4)).reshape(-1, 3).all(1); t, m = t[up], m[up]     # nobody sees the scalp under a cap
@@ -123,7 +126,9 @@ def person(who):
     t = np.concatenate(T); m = np.concatenate(M); part = np.array(part); full = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]); t, m, part = t[full], m[full], part[full]; used = np.unique(t); mp = np.full(len(A['v']), -1); mp[used] = np.arange(len(used)); t = mp[t]; B = {k: A[k][used] for k in A if k not in ('t', 'm', 'ng')}; ng = A['ng'][used]; nv = len(used); assert nv < 65536, nv
     # Shared shading corners: cloth keeps the film's groups, skin joins texture seams.
     _, rep = np.unique(np.where(ng >= 0, ng, 10 ** 7 + np.arange(nv)), return_inverse=True); first = np.full(rep.max() + 1, -1); first[rep.ravel()[::-1]] = np.arange(nv)[::-1]; rep = first[rep.ravel()]
-    key = np.concatenate([np.round(B['v'] * 20000), np.round(B['n'] * 3)], 1).astype('i8'); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); f2 = np.full(inv.max() + 1, -1); f2[inv[::-1]] = np.arange(nv)[::-1]; rep = np.where(ng >= 0, rep, f2[inv]); ring = rings(t, rep, nv)
+    key = np.concatenate([np.round(B['v'] * 20000), np.round(B['n'] * 3)], 1).astype('i8'); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); f2 = np.full(inv.max() + 1, -1); f2[inv[::-1]] = np.arange(nv)[::-1]; rep = np.where(ng >= 0, rep, f2[inv])
+    _, tw, cnt = np.unique(np.sort(rep[t], 1), axis=0, return_inverse=True, return_counts=True); one = (cnt[tw.ravel()] == 1) | (ng[t] < 0).any(1); t, m, part = t[one], m[one], part[one]     # two sides of nothing, back to back, have no direction and would show black
+    ring = rings(t, rep, nv)
     # Garment offsets: one list of cloth points for the whole person.
     gs = [g for g in ('shirt', 'trousers', 'vest') if os.path.exists(f'{W}/pca/{who}_{g}.basis.npz')]; Z = {g: np.load(f'{W}/pca/{who}_{g}.basis.npz') for g in gs}; base = {}; c0 = 0; ga = []
     for i, g in enumerate(('shirt', 'trousers', 'vest')):

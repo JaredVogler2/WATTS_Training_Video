@@ -745,7 +745,7 @@ const POSES = {
     relaxHands(s);
     const letGo = Math.max(released, aside);
     // The left arm comes down along the skin, where it curves away, and only then back to the side: straight across there is no room for the elbow.
-    const under = add(s.hands.L, v3(0.3, -0.16, -0.12));
+    const under = add(s.hands.L, v3(0.28, -0.06, -0.12));
     s.hands.L = lerp(lerp(holdL, under, letGo), lerp(under, s.hands.L, letGo), letGo);
     // The arm draws back toward its own shoulder before it drops, clear of red's.
     const via = add(holdR, v3(-0.33, -0.02, 0.2));

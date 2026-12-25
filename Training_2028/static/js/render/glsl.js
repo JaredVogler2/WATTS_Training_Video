@@ -231,7 +231,8 @@ void main() {
 #endif
   }
 #ifdef SKIN
-  bc = mix(bc, lum(bc) * vec3(1.06, 1., .92), .34); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.)); sp = .5;
+  bc = mix(bc, lum(bc) * vec3(1.06, 1., .92), .34); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.));
+  float scalp = clamp((1. - b.a) * 1.275, 0., 1.); sp = .5 * (1. - .85 * scalp); r = mix(r, .8, scalp);   // no shine on the scalp between the hairs
 #endif
 #ifdef EYE
   if (b.a < .5) discard; bc *= vec3(.72, .70, .68); r = .5; sp = .2; n = nd = n0;
@@ -274,7 +275,7 @@ void main() {
 #endif
   L += q * envBrdf(F0, r, nv);
 #ifdef SKIN
-  L += env(R, .3) * so * envBrdf(F0, .3, nv) * .25;
+  L += env(R, .3) * so * envBrdf(F0, .3, nv) * (.25 * (1. - scalp));
 #endif
   if (sh > 0.) L += (bc * 2. + .1) * E * (sh * .11 * pow(1. - nv, 3.)) + mix(vec3(1), bc * 3., .6) * E * (sh * .035);
   if (fz > 0.) L += E * (.10 * fz);
