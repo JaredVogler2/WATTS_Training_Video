@@ -176,3 +176,11 @@ def orient(uv, t, g):
     A = np.concatenate([uv, np.ones((len(uv), 1))], 1); c, *_ = np.linalg.lstsq(A, g, rcond=None)
     d = c[:2] / np.linalg.norm(c[:2]); R = np.array([[d[1], -d[0]], [d[0], d[1]]])
     return uv @ R.T
+
+def head_skin(Z):
+    """A lookup on the skin of the head as it is seen: signed distance, nearest point, normal and, if asked, any per-vertex attribute there. The body cage lies up to 3 mm off."""
+    v, t, n = Z['skin_v'].astype('f8'), Z['skin_t'], Z['skin_n'].astype('f8'); b = [str(x) for x in Z['bones']]; t = t[(v[t][:, :, 1] > Z['heads'][b.index('neck01')][1] - .06).all(1) & (np.abs(v[t][:, :, 0]) < .13).all(1)]; u, k = np.unique(t, return_inverse=True); v, t, n = v[u], k.reshape(-1, 3), n[u]
+    def near(p, attr=None):
+        p = np.asarray(p, 'f8'); d2, i, c = igl.point_mesh_squared_distance(p, v, t); w = igl.barycentric_coordinates(c, *(v[t[i, k]] for k in range(3)))[:, :, None]; m = (n[t[i]] * w).sum(1); m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9); s = np.sign(((p - c) * m).sum(1)); s[s == 0] = 1; r = (np.sqrt(d2) * s, c, m)
+        return r if attr is None else r + ((attr[u][t[i]] * w).sum(1),)
+    return near

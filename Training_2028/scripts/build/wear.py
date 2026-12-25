@@ -358,31 +358,39 @@ def cap():
     tp = V[:len(p) and o][np.argmax(V[:o, 1])]; a = np.linspace(0, 2 * np.pi, 20, endpoint=False); R = np.stack([[tp + [r * np.cos(q), h, r * np.sin(q)] for q in a] for h, r in ((-0.002, 0.0075), (0.0015, 0.0072), (0.003, 0.005), (0.0036, 0.0002))]); v, t, _ = loft(R); t = outward(v, t, tp - [0, 0.01, 0]); add('capbutton', 'cap', v, t, rigid(v, *hw))
 
 def glasses():
-    eL, eR = H['eye.L'], H['eye.R']; e = (eL + eR) / 2; ey = Z['eyes_v']; cz = ey[:, 2].max(); r, zf = 0.080, cz + 0.021; c = np.array([0, e[1] - 0.002, zf - r]); th = np.radians(np.linspace(-78, 78, 65)); K = 17
-    def lens(d):
-        top = 0.0195 - 0.004 * np.abs(th / 1.36) ** 2; bot = -0.0235 + 0.030 * np.exp(-(th / 0.155) ** 2) + 0.013 * np.abs(th / 1.36) ** 3; rows = []
-        for s in np.linspace(0, 1, K): y = bot + (top - bot) * s; rr = r + d - y ** 2 / 0.24; rows.append(np.stack([rr * np.sin(th) * 0.985, c[1] + y, c[2] + rr * np.cos(th)], 1))
-        return np.stack(rows)
-    push = 0
-    for _ in range(8):
-        R = lens(0); S, _, _ = B.closest(R.reshape(-1, 3)); bad = S.min()
-        if bad > 0.0035: break
-        c[2] += 0.0015; push += 1
-    print('   lens clearance', S.min().round(4), 'after', push); A, C = lens(0.0011), lens(-0.0011); sh = np.concatenate([A, C[::-1]]); v, t, uv = loft(sh, closed_u=False, closed_v=True); n = np.concatenate([unit(A - (c * [0, 1, 1] + [0, 0, 0]) * 1.0), -unit(C - c)[::-1]]).reshape(-1, 3); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if (k * n[t[:, 0]]).sum() > 0 else t[:, ::-1]; w = rigid(v, ('head', 1.0)); add('lens', 'glass', v, t, w, uv, n=n)
-    top = lens(0.0004)[-1] + [0, 0.001, 0]; V, T = tube(top, 0.0017, 8); ms = [(V, T, rigid(V, ('head', 1.0)))]
-    hv = Z['skin_v'].astype('f8')
-    def skull(z, y, s, r=0.004): q = hv[(np.abs(hv[:, 2] - z) < r) & (np.abs(hv[:, 1] - y) < r) & (hv[:, 0] * s > 0.03)]; return np.abs(q[:, 0]).max() if len(q) else skull(z, y, s, r * 1.5)
-    # Each arm lies between the skull and the ear, on the root of the ear, and hooks down behind it.
-    ear = e[1] + 0.003 + max(d for d in np.arange(0, .012, .001) if skull(0.05, e[1] + d, 1) > 0.082)
+    """Clear wrap-round lens under a brow bar. The bar runs on into the arms; a soft bridge lies on the nose, the arms on the roots of the ears."""
+    e = (H['eye.L'] + H['eye.R']) / 2; near = head_skin(Z); head = ('head', 1.0); r, rx, W_ = .066, .0745, np.radians(79); q = np.linspace(-1, 1, 105); th = W_ * (.42 * q + .58 * q ** 3); K = 19; c = np.array([0, e[1] - .002, Z['eyes_v'][:, 2].max() + .012 - r])
+    top = .0195 - .004 * (th / W_) ** 2; ax = rx * np.abs(np.sin(th)); low = -.0245 + .015 * np.abs(th / W_) ** 2.4; arch = -.0015 - .0230 * (ax / .0143) ** 2.5; bot = np.where(ax < .03, np.log(np.exp(low * 900) + np.exp(np.maximum(arch, -.06) * 900)) / 900, low)     # the arch over the nose runs round into the lower edge
+    def lens(d, row=None):
+        s = np.linspace(0, 1, K)[:, None] if row is None else row; y = bot + (top - bot) * s; rr = d - y ** 2 / .24; return np.stack(np.broadcast_arrays((rx + rr) * np.sin(th), c[1] + y, c[2] + (r + rr) * np.cos(th) - (.0195 - y) * .14), -1)
+    while True:     # as close as brow, lashes and cheeks allow
+        S = near(lens(-.0011).reshape(-1, 3))[0].reshape(K, -1); L_ = cKDTree(Z['lashes_v']).query(lens(-.0011).reshape(-1, 3))[0].min()
+        if S[:, ax > .017].min() > .0028 and S.min() > .0022 and L_ > .0020: break
+        c[2] += .0005
+    print('   lens to skin, mm', (S[:, ax > .017].min() * 1e3).round(1), 'to lashes', (L_ * 1e3).round(1), 'front at', (lens(.0011)[..., 2].max() - e[2]).round(4))
+    A, C = lens(.0011), lens(-.0011); N = len(th); g = lambda R: loft(R, closed_u=False)[:2]; v0, t0 = g(A); t0 = outward(v0, t0, c); n0 = vnorm(v0, t0); v1, t1 = g(C); t1 = outward(v1, t1, c)[:, ::-1]; n1 = vnorm(v1, t1)
+    ring = lambda R: np.concatenate([R[0], R[1:-1, -1], R[-1, ::-1], R[-2:0:-1, 0]]); a, b = ring(A), ring(C); out_ = unit(np.cross(np.roll(a, -1, 0) - np.roll(a, 1, 0), a - b)); m = (a + b) / 2; out_ *= np.sign(((m - m.mean(0)) * out_).sum(1).mean()); R = np.stack([a, m + out_ * .0004, b]); v2, t2, _ = loft(R); k = np.cross(v2[t2[:, 1]] - v2[t2[:, 0]], v2[t2[:, 2]] - v2[t2[:, 0]]); t2 = t2 if (k * np.tile(out_, (3, 1))[t2[:, 0]]).sum() > 0 else t2[:, ::-1]
+    v = np.concatenate([v0, v1, v2]); t = np.concatenate([t0, t1 + len(v0), t2 + len(v0) + len(v1)]); col = np.ones((len(v), 4)); col[len(v0) + len(v1):, 0] = 0     # the cut edge, which glows
+    add('lens', 'glass', v, t, rigid(v, head), n=np.concatenate([n0, n1, np.tile(out_, (3, 1))]), col=col)
+    # Soft bridge: grips the arch of the lens and folds back until it lies on both sides of the nose.
+    i = np.flatnonzero((ax < .0150)); P, _ = resample(lens(0., 0.)[i], 61, False); u = np.linspace(-1, 1, 61); side = smoothstep(np.abs(u), .20, .46); end = np.sqrt(np.clip(1 - np.abs(u) ** 14, 0, 1)); s_ = np.sign(P[:, 0]); into = unit(np.cross(np.gradient(P, axis=0), [0, 0, 1])); into *= np.sign((into * (P.mean(0) - P)).sum(1).mean())
+    aim = P + np.stack([-P[:, 0] * .20, -.0010 * side, np.full(61, -.0058)], 1); S, F, n = near(aim); h = .0009; lie = F + n * (h - .0002 + .0016 * (1 - side))[:, None]; S, F2, n2 = near(lie + np.stack([s_ * .0018 * side, 0 * u, -.0010 - .0036 * side * (1 - .5 * np.abs(u) ** 6)], 1)); rest = F2 + n2 * (h - .0002 + .0016 * (1 - side))[:, None]
+    for q in (lie, rest):
+        for _ in range(6): q[1:-1] = .25 * q[:-2] + .5 * q[1:-1] + .25 * q[2:]
+    Q = np.stack([P - into * .0011, P + into * .0004, P * .5 + lie * .5 + n * .0005, lie, rest]); m = Q.mean(0); D = np.gradient(Q, axis=0); f = unit(np.cross(np.gradient(Q, axis=1), D)); f *= np.sign((f[3] * n).sum()); hh = h * np.array([1.0, 1.05, .9, 1.0, .75])[:, None] * end; back = unit(Q[4] - Q[3]); R = np.concatenate([Q + f * hh[..., None], (rest + back * h * end[:, None])[None], (Q - f * hh[..., None])[::-1]]); v, t, _ = loft(R, closed_u=False, closed_v=True); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); fn = np.concatenate([f, back[None], -f[::-1]]).reshape(-1, 3); t = t if (k * fn[t[:, 0]]).sum() > 0 else t[:, ::-1]; add('bridge', 'soft', v, t, rigid(v, head)); g_ = near(v)[0].reshape(R.shape[:2])[5:8].min(0) * 1e3; print('   bridge to nose, mm', g_[np.abs(u) > .5].min().round(2), 'to', g_[(np.abs(u) > .5) & (np.abs(u) < .95)].max().round(2))
+    # Bar and arms are one sweep. Each arm is a taut string from the corner of the lens over the root of the ear into the crease behind it.
+    ms = []; ears = [i for i, k in enumerate(Z['skin_mats']) if 'ears' in str(k)][0]; ev = Z['skin_v'][Z['skin_t'][Z['skin_m'] == ears].ravel()]; ey = ev[:, 1].max(); T0 = lens(0., 1.); j = N // 2
     for s in (-1, 1):
-        a = top[0 if s < 0 else -1]; pts = [a + [0, -0.002, 0.001]]; y0 = a[1] - 0.003; free = lambda z, y: s * (skull(z, y, s) + 0.0022)
-        for z in np.linspace(a[2] - 0.010, 0.066, 5): f = (a[2] - z) / (a[2] - 0.066); pts.append([s * max(abs(free(z, ear + 0.008)), abs(a[0]) * (1 - f) + 0.0785 * f), y0 + (ear + 0.0045 - y0) * f, z])
-        for z, d in ((0.056, 0.0030), (0.046, 0.0018), (0.038, -0.0012)): pts.append([free(z, ear + 0.009), ear + d, z])
-        for z, d in ((0.0285, -0.0075), (0.0225, -0.018), (0.019, -0.030)): pts.append([free(z, ear + d), ear + d, z])
-        pts, _ = resample(np.array(pts), 48, False); pts = smooth_ring(pts, 3, False)
-        V, T = tube(pts, 0.0016, 8); q = np.repeat(pts[None], 8, 0).reshape(-1, 3); q = np.concatenate([q, pts[:1], pts[-1:]]); V = q + (V - q) * [0.8, 2.0, 1.0]; ms.append((V, T, rigid(V, ('head', 1.0))))
-        no = lens(0)[4, 32 + s * 6]; V, T = tube(np.stack([no + [0, 0.004, -0.001], no + [s * 0.001, -0.004, -0.005], no + [s * 0.003, -0.010, -0.007]]), 0.0022, 8); ms.append((V, T, rigid(V, ('head', 1.0))))
-    V, T, W = join(*ms); add('frame', 'plastic', V, T, W)
+        bar, _ = resample(T0[j::s], 40, False); bar[:, 1] -= .0006; a = bar[-1]; r_ = .0015; y1 = e[1] - .026; X = np.linspace(.064, .084, 41); zz = np.arange(-.012, .06, .0005); S = near(np.stack(np.meshgrid(s * X, [y1], zz, indexing='ij'), -1).reshape(-1, 3))[0].reshape(41, -1); free = np.cumprod(S > r_, 1).sum(1); z1 = zz[np.maximum(free - 1, 0)]; k = np.argmax(z1 - .5 * X - (free < 4)); tip = np.array([s * X[k], y1, z1[k]])
+        P, _ = resample(np.array([a, [s * .078, ey + .006, .055], [s * .079, ey + .001, .034], tip]), 72, False)
+        for _ in range(500):
+            P[1:-1] = P[1:-1] * .5 + .25 * (P[:-2] + P[2:]); S, F, n = near(P); P[1:-1] += (n * np.maximum(r_ - S, 0)[:, None])[1:-1]
+        S = near(P)[0]; k = np.argmax(P[:, 1] < ey + .004); print('   arm to skin, mm', 'over the ear', ((S[k - 8:k + 4].min() - r_) * 1e3).round(2), 'behind it', ((S[k + 4:].min() - r_) * 1e3).round(2), 'to', ((S[k + 4:].max() - r_) * 1e3).round(2))
+        P = np.concatenate([bar[:-1], P]); P, L = resample(P, 150, False); P[1:-1] = smooth_ring(P, 4, False)[1:-1]; l = np.linspace(0, L, 150); lb = np.linalg.norm(np.diff(bar, axis=0), axis=1).sum(); x = l - lb; y = (l - L)
+        ha = .0017 + .0017 * smoothstep(x, -.016, .002) - .0013 * smoothstep(x, .006, .040) + .0004 * smoothstep(y, -.020, -.008); hb = .0017 - .0005 * smoothstep(x, .004, .025); hinge = 1 - .16 * np.exp(-((x - .0045) / .0007) ** 2); round_ = np.sqrt(np.clip(1 - np.clip((y + .0022) / .0022, 0, 1) ** 2, 0, 1)); P[:, 1] -= .8 * (ha - .0017) * smoothstep(-x, -.02, .016)
+        T_ = unit(np.gradient(P, axis=0)); w = unit(np.stack([P[:, 0], 0 * x, P[:, 2] - c[2]], 1)) * (1 - smoothstep(x, -.010, .010))[:, None] + np.array([s, 0, 0]) * smoothstep(x, -.010, .010)[:, None]; w = unit(w - T_ * (w * T_).sum(1, keepdims=True)); up = np.cross(T_, w); up *= np.sign(up[0, 1]); o = np.linspace(0, 2 * np.pi, 18, endpoint=False); sq = lambda z: np.sign(z) * np.abs(z) ** .62
+        R = P[:, None] + up[:, None] * (sq(np.sin(o)) * (ha * hinge * round_)[:, None])[..., None] + w[:, None] * (sq(np.cos(o)) * (hb * hinge * round_)[:, None])[..., None]; v, t, _ = loft(R); k = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if (k * (v[t].mean(1) - np.repeat(P, 18, 0)[t[:, 0]])).sum() > 0 else t[:, ::-1]; ms.append((v, t, rigid(v, head)))
+    V, T, w = join(*ms); add('frame', 'plastic', V, T, w)
 
 def pouch():
     P, _ = level_ring('trousers', 'F_waist', 0.05, 200); c = P.mean(0); az = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]); i = np.argmin(np.abs(az - 2.5)); o = unit((P[i] - c) * [1, 0, 1]); y = np.array([0, 1.0, 0]); x = np.cross(y, o); q = P[i] + o * 0.024 - y * 0.055; ms = []
