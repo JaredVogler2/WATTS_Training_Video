@@ -361,8 +361,10 @@ export class Human {
       const orientation = s.transport?.[side] || null;
       const toolDir = s.tool?.[side] ? V(s.tool[side]).normalize() : null;
       // Nobody can hold a hand against their own armpit: a path that cuts through the chest bows out.
+      // An empty hand below or behind the shoulder hangs from a nearly straight arm, or the elbow would stick out like a wing.
       // A tool on its hole, or a palm on the panel, stays where the work is.
-      const from = target.clone().sub(rest), len = from.length(), room = 0.36, near = 1 - len / room, pinned = heldFast(s, side);
+      const from = target.clone().sub(rest), len = from.length(), pinned = heldFast(s, side), empty = 1 - smoothstep(s.grip?.[side] || 0, 0.4, 0.8);
+      const room = 0.36 + 0.11 * empty * smoothstep(-from.dot(zT) / Math.max(len, 1e-3), -0.45, 0.15), near = 1 - len / room;
       if (near > 0 && pinned < 1) target.lerp(from.multiplyScalar(1 / Math.max(len, 1e-3)).addScaledVector(zT, 2.2 * near * near / (near + 0.12)).normalize().multiplyScalar(room / 2 + (len * len) / (2 * room)).add(rest), 1 - pinned);
       let shoulder = rest.clone(), res, qCollar = qChest.clone(), solve;
       const give = new V3(); // how far the hand is off its way, for the body's sake
@@ -507,6 +509,16 @@ export class Human {
     const push = q < SOFT ? (q + SOFT) ** 2 / (4 * SOFT) : q;
     out?.copy(sum).normalize().multiplyScalar(push);
     return push;
+  }
+
+  /** How deep a point is inside the trunk, the head or a leg. */
+  depth(p) {
+    let deep = 0;
+    for (const b of this.body) {
+      const d = DELTA.copy(p).sub(b.a), u = clamp(d.dot(b.d) / b.d.lengthSq(), 0, 1);
+      deep = Math.max(deep, lerp(b.r, b.r2, u) - d.addScaledVector(b.d, -u).length());
+    }
+    return deep;
   }
 
   /** How far a hand has a flat tablet: all the way while it carries one, partly on the way to it or just after letting go. */

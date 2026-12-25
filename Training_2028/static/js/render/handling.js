@@ -5,7 +5,7 @@
  */
 import { Group, MathUtils, Quaternion, Vector3 } from '../../vendor/three.min.js';
 import { BENCH, FIX } from '../core/layout.js';
-import { propState, samplePose, skeleton } from '../core/poses.js';
+import { propState, samplePose, skeleton, toteAt } from '../core/poses.js';
 import { angleLerp } from '../core/vec.js';
 
 const { clamp, smoothstep: ease, lerp } = MathUtils;
@@ -95,7 +95,9 @@ function reach(s, hand, goal, weight) {
 }
 
 /** When a tote leaves its shelf to swing round to the side, and when it is over the place it is set down on, as parts of the action. */
-const OFF = 0.14, ON = 0.88;
+const OFF = 0.12, ON = 0.88;
+// How long a tote takes on its way from a shelf to the side, from the side onto the cart while still walking up to it, and down to the floor (s).
+const AWAY = 1.5, ONTO = 2.6, DOWN = 2;
 const CLEAR = 0.39; // metres from the middle of the body to the middle of a tote at the side
 
 /** A resting place seen from the body as it stands at time t, so that a load in the hand turns with its carrier. */
@@ -113,10 +115,10 @@ function transfer(s, t, event, busy) {
   const inHand = t >= t0 && t < t1;
   const weight = grasp(t, event);
   const trunk = t < t0 ? ease(t, start - (start < t0 ? LEAD : 0), t0) : t >= t1 ? 1 - ease(t, t1, end + (end > t1 ? FOLLOW : 0)) : 1;
-  // Lifted straight up before it goes across, and across before it goes down. The end that is
-  // carried follows the body, which may still be walking.
-  const lift = tote && !event.down, live = { center: vec(s.hands[side]), yaw: s.yaw + quarter };
-  const move = lift ? (a.rest ? ease(u, OFF, 0.62) : ease(u, 0.42, ON)) : ease(u, 0.1, 0.9);
+  // Up before it goes across, and down as it swings round to the side: a load at the hip on a bent arm would push
+  // the elbow up behind the back. The end that is carried follows the body, which may still be walking.
+  const lift = tote && !event.down, live = { center: vec(lift ? toteAt(skeleton(s)) : s.hands[side]), yaw: s.yaw + quarter };
+  const far = 0.12 * Boolean(event.deep), move = lift ? (a.rest ? ease(u, OFF, 0.76 + far * 1.7) : ease(u, 0, 0.8)) : ease(u, 0.1, 0.9);
   const [p, q] = lift ? (a.rest ? [u < OFF ? a : event.held(s), live] : [live, u > ON ? b : event.held(s)]) : [a, b];
   const center = p.center.clone().lerp(q.center, move);
   if (lift) {
@@ -136,14 +138,16 @@ function transfer(s, t, event, busy) {
   // Over the rim, but not past the face: what comes from low down stays in front of the chest until the trunk is up.
   const chest = skeleton(s).shoulderC.y - 0.05, over = (event.clearance + chest - Math.hypot(event.clearance - chest, 0.03)) / 2;
   const peak = Math.max(a.center.y, b.center.y, over);
-  center.y = lift ? lerp(lerp(p.center.y, event.clearance, a.rest ? ease(u, 0, 0.26) : ease(u, 0, 0.44)), q.center.y, a.rest ? ease(u, 0.5, 1) : ease(u, 0.8, 1)) : lerp(center.y, peak, arc);
+  center.y = lift ? lerp(lerp(p.center.y, event.clearance, a.rest ? ease(u, 0, 0.26) : ease(u, 0, 0.36)), q.center.y, a.rest ? ease(u, 0.32 + far, 0.88 + far) : ease(u, 0.8, 1)) : lerp(center.y, peak, arc);
   const through = tote || tablet ? (a.rest ? 1 - move : move) : prep ? 1 - move : 1;
   s.handling = Math.max(s.handling || 0, weight * through);
   // An arm with nothing to do goes where its shoulder goes.
-  const other = side === 'R' ? 'L' : 'R', from = skeleton(s)['shoulder' + other];
+  const other = side === 'R' ? 'L' : 'R', from = skeleton(s), free = 1 - (s.typing?.w || 0);
   reach(s, side, center, trunk * through);
-  const idle = (1 - busy[other]) * (1 - (s.brace?.[other] || 0)) * (1 - (s.typing?.w || 0));
-  s.hands[other] = vec(s.hands[other]).add(vec(skeleton(s)['shoulder' + other]).sub(from).multiplyScalar(idle));
+  const along = (hand, part) => { s.hands[hand] = vec(s.hands[hand]).add(vec(skeleton(s)['shoulder' + hand]).sub(from['shoulder' + hand]).multiplyScalar(part * free)); };
+  along(other, (1 - busy[other]) * (1 - (s.brace?.[other] || 0)));
+  // Coming up from the floor so does the hand that has let go.
+  if (event.down && !inHand) along(side, 1);
   // Going down to the floor it takes some of the weight, on the knee.
   if (event.down) (s.knee ??= {})[other] = trunk * through;
   // At the shelf the hand is where the thing is; only on the way does it give way to the body.
@@ -207,10 +211,14 @@ export function buildHandling(tl, tools, slots) {
       if (id === 'tote' || kind === 'tablet') {
         // The carry bar meets the palm at both ends of a walk. Do not
         // interpolate across the intervening walking segment.
-        const hold = kind === 'tablet' ? 0.95 : b?.floor ? 2 : a ? 1.3 : 1.9;
-        const load = (from, to, start, rest, at) => { stage(from, to, start, start + hold, rest.center.y + 0.055); events.at(-1).held = heldFrom(tl, actor, start + at * hold, { ...rest, yaw: 0 }); };
-        if (a) load({ ...a, yaw: 0 }, base(actor, side, t0 + hold), t0, a, OFF);
-        if (b) load(base(actor, side, next.t - hold), { ...b, yaw: 0 }, next.t - hold, b, ON);
+        const [take, give] = kind === 'tablet' ? [0.95, 0.95] : [AWAY, b?.floor ? DOWN : ONTO];
+        const load = (from, to, start, last, rest, at) => {
+          stage(from, to, start, start + last, rest.center.y + 0.055);
+          // From the shelf in the crib it has further to go before it may come down.
+          Object.assign(events.at(-1), { held: heldFrom(tl, actor, start + at * last, { ...rest, yaw: 0 }), deep: rest === a && keys[i - 1].pos === FIX.cribTote });
+        };
+        if (a) load({ ...a, yaw: 0 }, base(actor, side, t0 + take), t0, take, a, OFF);
+        if (b) load(base(actor, side, next.t - give), { ...b, yaw: 0 }, next.t - give, give, b, ON);
         continue;
       }
       if (b) {

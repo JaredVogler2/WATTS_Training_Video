@@ -412,10 +412,10 @@
       "checksum": "799b9fd4ef26ed52483880ef5c24d205"
     },
     "static/js/core/poses.js": {
-      "checksum": "01228e90f7724fca74671ab942ea0871"
+      "checksum": "14da343081e5ed2d5b60118aa7ba3901"
     },
     "static/js/core/timeline.js": {
-      "checksum": "b3506908de1a7e967e24e69a91e2240a"
+      "checksum": "5fb62691b5740935abb3e7f9c142ca68"
     },
     "static/js/core/vec.js": {
       "checksum": "dde9eeefc0cc50d0c0accc4859cb36f4"
@@ -436,10 +436,10 @@
       "checksum": "36855174d8e326662f510ec04ee34699"
     },
     "static/js/render/handling.js": {
-      "checksum": "950edd987571243801c60b2f507c5177"
+      "checksum": "2a696721d319a764aafa492f7f0f5e97"
     },
     "static/js/render/human.js": {
-      "checksum": "5fe3edf79479eb2a9409a03f2584c21d"
+      "checksum": "c17788211c3e1ff32e5815b9737cc3ab"
     },
     "static/js/render/scene3d.js": {
       "checksum": "537a0319360507aaacbdf0405c85564b"

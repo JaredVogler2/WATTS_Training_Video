@@ -533,7 +533,7 @@ const ACTIVITIES = {
     ctx.prop('panel', lift1, { mode: 'frame', frame: installedPanelFrame() });
     ctx.tl.work.panel = { lift0, lift1 };
     seg.params.settle = lift1 - start;
-    seg.params.release = p.release != null ? p.release : dur - 0.8;
+    seg.params.release = p.release != null ? p.release : dur - 1.4;
     ctx.sfx(lift1, 'thud');
   },
 
