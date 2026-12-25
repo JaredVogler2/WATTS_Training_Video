@@ -248,29 +248,35 @@ def buttons():
 # ---------------------------------------------------------------- boots
 def boots():
     F = Body.__new__(Body); F.__dict__.update(B.__dict__); F.h = 0.003; a = H['foot.L']; toe = H['toe1-1.L']; tip = B.v[(B.v[:, 0] > 0) & (B.v[:, 1] < 0.05)][:, 2].max()
-    lo = np.array([a[0] - 0.09, -0.02, a[2] - 0.11]); hi = np.array([a[0] + 0.09, 0.2, tip + 0.04]); S, I, C, P = F.grid(lo, hi); ax = unit((toe - a) * [1, 0, 1]); q = P - a; along_ = q @ ax; side = q @ np.array([ax[2], 0, -ax[0]])
+    lo = np.array([a[0] - 0.13, -0.02, a[2] - 0.11]); hi = np.array([a[0] + 0.10, 0.2, tip + 0.04]); S, I, C, P = F.grid(lo, hi); ax = unit((toe - a) * [1, 0, 1]); q = P - a; along_ = q @ ax; side = q @ np.array([ax[2], 0, -ax[0]])
     e = 0.0075 + 0.003 * smoothstep(along_, 0.05, 0.14) + 0.003 * smoothstep(P[:, 1], 0.09, 0.16); f = S.ravel() - e
     tc = a + ax * (tip - a[2] - 0.035) ; r = P - np.array([tc[0] - 0.001, 0.026, tc[2]]); L = r @ ax; X = r @ np.array([ax[2], 0, -ax[0]])
     # The last: a boot rises evenly from the toe box to the lacing, whatever the bare toes do inside it.
     La = tip - a[2]; lx = np.array([La - .040, La - .062, La - .085, La - .110, .040, .012]); lr = np.array([.0345, .0385, .0405, .0415, .0425, .0445]); ly = np.array([.0215, .0265, .0325, .0405, .0590, .0840]); u_ = np.linspace(0, 5, 41); k_ = np.arange(6)
     for x0, r0, y0_ in zip(np.interp(u_, k_, lx), np.interp(u_, k_, lr), np.interp(u_, k_, ly)): f = np.minimum(f, np.sqrt((along_ - x0) ** 2 + (side * .93) ** 2 + (P[:, 1] - y0_) ** 2) - r0)
-    el = (np.sqrt((L / 0.050) ** 2 + (X / 0.045) ** 2 + (r[:, 1] / 0.034) ** 2) - 1) * 0.034; f = np.minimum(f, el); f = close_field(f.reshape(S.shape), 0.03, F.h); f = ndi.gaussian_filter(f, 2.0)
+    el = (np.sqrt((L / 0.050) ** 2 + (X / 0.045) ** 2 + (r[:, 1] / 0.034) ** 2) - 1) * 0.034; f = np.minimum(f, el); f = f.reshape(S.shape); ys = P[:, 1].reshape(S.shape); k0 = int(round((0.028 - F.lo[1]) / F.h))
+    f = np.where(ys < 0.028, np.minimum(f, f[:, k0:k0 + 1] + 7 * (0.028 - ys) ** 2), f)      # no bare arch: the sides go straight down and turn in at the welt
+    f = close_field(f, 0.03, F.h); f = ndi.gaussian_filter(f, 2.0)
     # Padded collar, toe cap and heel counter as raised leather layers.
     al, sd = along_.reshape(S.shape), side.reshape(S.shape); yy = P[:, 1].reshape(S.shape); cap = smoothstep(al, tip - a[2] - 0.075, tip - a[2] - 0.070); heel = smoothstep(-(al + 0.35 * (yy - 0.03)), 0.022, 0.027) * (1 - smoothstep(yy, 0.066, 0.071)); pad = smoothstep(yy, 0.118, 0.124) * (1 - smoothstep(yy, 0.15, 0.158)) * 0.002
     facing = smoothstep(-np.abs(np.abs(sd) - 0.034), -0.018, -0.014) * smoothstep(yy, 0.052, 0.058) * smoothstep(al, -0.012, 0.0); f = f - 0.0012 * np.maximum(np.maximum(cap, heel), facing) - pad
     v, t = isosurface(f, F.lo, F.h); t = t[:, ::-1] if (vnorm(v, t) * (v - np.array([a[0], v[:, 1:2].mean(), a[2]]))).sum() < 0 else t; v, t = clip(v, t, np.minimum(v[:, 1] - 0.002, 0.168 - v[:, 1])); v, t = largest(v, t); v = igl.per_vertex_normals(v, t) * 0 + v
-    t = outward(v, t, v.mean(0)); w = body_weights(v); w = diffuse(t, w, 25); shin = smoothstep(v[:, 1], 0.075, 0.125); w = w * (1 - 0.0 * shin[:, None])
+    t = outward(v, t, v.mean(0))
+    # Leather and sole move as one piece: they bend in one band across the ball of the foot, and only the shaft goes with the shin.
+    def follow(p):
+        shin = smoothstep(p[:, 1], 0.06, 0.165); fore = smoothstep((p - toe) @ ax, -0.06, 0.012) * (1 - shin); return rigid(p, ('lowerleg02.L', shin), ('toe1-1.L', fore), ('foot.L', 1 - shin - fore))
+    w = follow(v)
     dark = np.ones((len(v), 4)); q = v - a; dl = q @ ax; dark[:, 0] = 1 - 0.35 * smoothstep(-v[:, 1], -0.022, -0.004); ups = [(v, t, w)]; cols = [dark]
     # Sole: the outline of the upper at the welt, pushed out, with a stepped heel.
     b = np.abs(v[:, 1] - 0.012) < 0.004; Q = v[b]; cc = np.array([Q[:, 0].mean(), 0, Q[:, 2].mean()]); an = np.arctan2(Q[:, 0] - cc[0], Q[:, 2] - cc[2]); th = np.linspace(-np.pi, np.pi, 161)[:-1]
     from scipy.spatial import ConvexHull
-    hull = Q[ConvexHull(Q[:, [0, 2]]).vertices]; hullR, _ = resample(hull * [1, 0, 1], 160); hullR = smooth_ring(hullR, 5); nearest = Q[cKDTree(Q[:, [0, 2]]).query(hullR[:, [0, 2]])[1]] * [1, 0, 1]; ring = smooth_ring(0.45 * nearest + 0.55 * hullR, 8); m = ring.mean(0); T = unit(np.roll(ring, -1, 0) - np.roll(ring, 1, 0)); O = np.stack([T[:, 2], 0 * T[:, 0], -T[:, 0]], 1); O *= np.sign((O * (ring - m)).sum())
+    hull = Q[ConvexHull(Q[:, [0, 2]]).vertices]; hullR, _ = resample(hull * [1, 0, 1], 160); hullR = smooth_ring(hullR, 5); nearest = Q[cKDTree(Q[:, [0, 2]]).query(hullR[:, [0, 2]])[1]] * [1, 0, 1]; ring = smooth_ring(0.7 * nearest + 0.3 * hullR, 8); m = ring.mean(0); T = unit(np.roll(ring, -1, 0) - np.roll(ring, 1, 0)); O = np.stack([T[:, 2], 0 * T[:, 0], -T[:, 0]], 1); O *= np.sign((O * (ring - m)).sum())
     zz = (ring - a) @ ax; tipz = tip - a[2]; arch = smoothstep(zz, -0.012, -0.004) * (1 - smoothstep(zz, 0.055, 0.075)); spring = 0.010 * smoothstep(zz, tipz - 0.06, tipz + 0.03) ** 1.5
     prof = [(-0.004, 0.0075), (0.0052, 0.0072), (0.0062, 0.0050), (0.0055, -0.001), (0.0040, -0.004), (0.0052, -0.007), (0.0050, -0.021), (0.0030, -0.0245), (-0.012, -0.025), (-0.03, -0.025)]
     R = np.stack([ring + O * o * (1 - (0.5 * arch[:, None] if y < -0.003 else 0)) + np.array([0, 1.0, 0]) * ((np.maximum(y, -0.0145) * arch + y * (1 - arch)) + spring * (y < 0) * min(1, -y / 0.02))[:, None] for o, y in prof]); vs, tss, uv = loft(R); tss = outward(vs, tss, vs.mean(0))
     # close the tread and top with fans
-    for r in (len(prof) - 1,): i = len(vs); vs = np.concatenate([vs, R[r].mean(0)[None]]); k = np.arange(160) + r * 160; fan = np.stack([np.full(160, i), k, np.roll(k, -1)], 1); nn = np.cross(vs[fan[0, 1]] - vs[i], vs[fan[0, 2]] - vs[i])[1]; tss = np.concatenate([tss, fan if nn < 0 else fan[:, ::-1]])
-    ws = body_weights(np.clip(vs, [-9, 0.006, -9], [9, 9, 9])); ws = diffuse(tss, ws, 25)
+    for r in (len(prof) - 1, 0): i = len(vs); vs = np.concatenate([vs, R[r].mean(0)[None]]); k = np.arange(160) + r * 160; fan = np.stack([np.full(160, i), k, np.roll(k, -1)], 1); nn = np.cross(vs[fan[0, 1]] - vs[i], vs[fan[0, 2]] - vs[i])[1]; tss = np.concatenate([tss, fan if (nn < 0) == (r > 0) else fan[:, ::-1]])
+    ws = follow(vs)
     # Laces over the tongue.
     KT = cKDTree(v); nv = vnorm(v, t); mid = v[np.abs((v - a) @ np.array([ax[2], 0, -ax[0]])) < 0.003]; mz = (mid - a) @ ax; arc = mid[(mz > 0.0) & (mid[:, 1] > 0.055)]; arc = arc[np.argsort(arc[:, 1])]; lv, lt, lo_ = [], [], 0; hv, ht, ho = [], [], 0; X = np.array([ax[2], 0, -ax[0]])
     st = [arc[np.argmin(np.abs(arc[:, 1] - y))] for y in np.linspace(0.066, 0.150, 6)]
