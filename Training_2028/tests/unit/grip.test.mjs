@@ -5,7 +5,7 @@ import { SCENARIOS, getTimeline } from '../../static/js/scenarios/index.js';
 import { TOOL, propState, samplePose } from '../../static/js/core/poses.js';
 import { PART_FACE, WORKPIECES, fastenerOffset, holePoint } from '../../static/js/core/layout.js';
 import { TOOL_META } from '../../static/js/render/toolmeta.js';
-import { torchIn } from '../../static/js/render/hand.js';
+import { seat, torchIn } from '../../static/js/render/hand.js';
 import { stageFor } from './live-pack.mjs';
 
 const V = (p) => new Vector3(p.x, p.y, p.z);
@@ -60,8 +60,8 @@ for (const { id } of SCENARIOS) {
         assert.ok(forearm.angleTo(along) < 1.2, 'A wrist bends back about 70 degrees at most: ' + where);
         assert.ok(handle.clone().applyQuaternion(node.quaternion).add(node.position).distanceTo(center) < 1e-6, 'Handle left the fist: ' + where);
         // A tool handle sits in the closed fist, a torch slantwise across the palm: each at the one place its grip was solved for.
-        const seat = handle.torch ? torchIn(arm, handle.torch).c.length() : Math.hypot(arm.fist.along, arm.fist.normal);
-        assert.ok(near(center.distanceTo(end), seat), where);
+        const at = seat(arm, handle.grip), inFist = handle.grip.slant ? torchIn(arm, handle.grip).c.length() : Math.hypot(at.along, at.normal);
+        assert.ok(near(center.distanceTo(end), inFist), where);
         const aim = s.tool[side] ? V(s.tool[side]).normalize() : null;
         if (aim && (s.aimWeight?.[side] ?? 1) === 1) {
           aimed++;

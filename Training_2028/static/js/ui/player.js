@@ -553,15 +553,22 @@ export function renderPlayer(root, tl, opts = {}) {
 
     // name chips & speech bubbles
     const pt = { x: 0, y: 0, visible: false }, near = [], lift = {};
+    // A hair above the crown, whether the person fills the picture or stands across the hall.
+    const above = (id) => {
+      if (r.video) { r.anchor(id, pt); return true; }
+      const head = r.headOf(id);
+      if (!head) return false;
+      r.project({ x: head.x, y: head.y + 0.17, z: head.z }, pt);
+      pt.y -= stage.clientHeight * 0.016;
+      return pt.x > -50 && pt.x < stage.clientWidth + 50 && pt.y > -20 && pt.y < stage.clientHeight + 40;
+    };
     for (const [id, el] of Object.entries(chips)) {
-      const head = r.video || !prefs.labels ? null : r.headOf(id);
-      if (r.video) r.anchor(id, pt);
-      else if (head) r.project({ x: head.x, y: head.y + 0.36, z: head.z }, pt);
-      const inView = r.video || (head && pt.x > -50 && pt.x < stage.clientWidth + 50 && pt.y > -20 && pt.y < stage.clientHeight + 40);
-      el.hidden = !prefs.labels || !pt.visible || !inView;
+      el.hidden = !prefs.labels || !above(id) || !pt.visible;
       if (el.hidden) continue;
       if (!chipSize[id]?.w) chipSize[id] = { w: el.offsetWidth, h: el.offsetHeight };
-      near.push({ id, el, x: pt.x, y: pt.y, from: pt.y, ...chipSize[id] });
+      // Close to the top edge the tag, and what its owner says, stay whole and rest on the hair instead.
+      const says = bubbles.find(({ b, el: said }) => b.actor === id && !said.hidden);
+      near.push({ id, el, x: pt.x, y: Math.max(pt.y, 4 + (says ? 34 + says.el.offsetHeight : chipSize[id].h)), from: pt.y, ...chipSize[id] });
     }
     for (const { id, el, x, y, from } of spreadTags(near)) {
       lift[id] = y - from;
@@ -571,12 +578,7 @@ export function renderPlayer(root, tl, opts = {}) {
     for (const { b, el } of bubbles) {
       const on = t >= b.t0 && t < b.t1;
       if (!on) { el.hidden = true; continue; }
-      if (r.video) r.anchor(b.actor, pt);
-      else {
-        const head = r.headOf(b.actor);
-        r.project({ x: head.x, y: head.y + 0.3, z: head.z }, pt);
-      }
-      el.hidden = !pt.visible;
+      el.hidden = !above(b.actor) || !pt.visible;
       el.style.left = '0'; el.style.top = '0';
       el.style.transform = `translate(${pt.x}px, ${pt.y + (lift[b.actor] || 0)}px) translate(-50%, calc(-100% - 34px))`;
     }

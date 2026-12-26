@@ -69,7 +69,7 @@ export default {
       detail: 'Unpack the tote onto the cart, install the drill bit and test the drill, stow hand tools in the pouch.',
       alt: ['Setup/Positioning'],
       altLeanNote: 'Setup/Positioning (Rework/Other) records as NVAW.',
-      do: [act('setup', 22, { items: ['drill', 'bitcase', 'hikit', 'wrench', 'sealgun'], pouch: ['hikit', 'wrench', 'sealgun'] })],
+      do: [act('setup', 22, { items: ['sealgun', 'drill', 'hikit', 'bitcase', 'wrench'], pouch: ['hikit', 'wrench', 'sealgun'] })],
     },
     {
       id: 'climb-stand', phase: 'Start-up', task: 'Walking/Travel', element: 'Climb the work stand to the aircraft',

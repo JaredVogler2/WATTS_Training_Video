@@ -56,19 +56,39 @@ def mouse(c, T=None):
     K.grid('rubber', np.array([[c + T @ np.array([.053 * np.sign(a) * abs(a) ** .8, .0036 - .003 * k, w(a) * np.sign(b) * 1.0]) for k in (0, 1)] for b in (1,) for a in u])); K.grid('rubber', np.array([[c + T @ np.array([.053 * np.sign(a) * abs(a) ** .8, .0036 - .003 * k, -w(a)]) for k in (0, 1)] for a in u]))
     K.lathe('grip', [(.0005, -.0035), (.009, -.0035), (.0098, -.002), (.0098, .002), (.009, .0035), (.0005, .0035)], c + T @ np.array([.028, .0268, 0]), T @ np.array([0, 0, 1.]), 26)
 
+def rounded(P, r, n=5):
+    """An outline with its corners rounded, by one radius or by one for every corner."""
+    P = np.asarray(P, float); r = np.broadcast_to(r, len(P)); out = []
+    for i in range(len(P)):
+        a, b = P[i - 1] - P[i], P[(i + 1) % len(P)] - P[i]; la, lb = np.linalg.norm(a), np.linalg.norm(b); a, b = a / la, b / lb; d = min(r[i] / np.tan(np.arccos(np.clip(a @ b, -1, 1)) / 2), .48 * la, .48 * lb)
+        out += [P[i]] if d < 1e-5 else [(1 - u) ** 2 * (P[i] + a * d) + 2 * u * (1 - u) * P[i] + u * u * (P[i] + b * d) for u in np.linspace(0, 1, n + 1)]
+    return np.array(out)
+def slab(mat, P, a, b, e=.002, tint=None):
+    """An outline in x and y drawn out from z = a to z = b like a moulded part, both rims rounded by e."""
+    import mapbox_earcut as me
+    P = np.asarray(P, float); P = P if (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]).sum() > 0 else P[::-1]; n = len(P); d = unit(np.roll(P, -1, 0) - P); m = np.stack([d[:, 1], -d[:, 0]], 1); m = m + np.roll(m, 1, 0); m /= np.maximum((m * m).sum(1, keepdims=True) / 2, .4); t = np.linspace(0, np.pi / 2, 4)
+    R = np.array([np.column_stack([P - m * e * (1 - np.sin(k)), np.full(n, z)]) for k, z in [(k, a + e * (1 - np.cos(k))) for k in t] + [(k, b - e * (1 - np.cos(k))) for k in t[::-1]]]); S = np.roll(R, -1, 1); f = me.triangulate_float64(R[0, :, :2], np.array([n], 'u4')).reshape(-1, 3).astype(int); q = R[0, f]; up = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 2] > 0; f[~up] = f[~up][:, ::-1]
+    K.soup(mat, np.concatenate([np.stack([R[:-1], S[:-1], S[1:]], 2).reshape(-1, 3), np.stack([R[:-1], S[1:], R[1:]], 2).reshape(-1, 3), R[0, f[:, ::-1]].reshape(-1, 3), R[-1, f].reshape(-1, 3)]), None, 40, tint)
+def wrapped(name, c, r0, r1, y0, y1, a, w):
+    """A printed label bent round an upright drum with radius r0 at height y0 and r1 at y1: w wide, centred on the angle a, which counts from +z towards +x."""
+    u0, v0, u1, v1 = SIGN.get(name, (0, 0, .1, .1)); q = np.linspace(0, 1, 21); K.grid('signs', np.array([[np.asarray(c, float) + [(r + .0004) * np.sin(a + (2 * k - 1) * w / (r0 + r1)), y, (r + .0004) * np.cos(a + (2 * k - 1) * w / (r0 + r1))] for r, y in ((r0, y0), (r1, y1))] for k in q]), np.array([[(u0 + k * (u1 - u0), v) for v in (v0, v1)] for k in q]), flip=True)
+def dial(name, c, x, y, r):
+    """The round face of a gauge, facing x × y."""
+    u0, v0, u1, v1 = SIGN.get(name, (0, 0, .1, .1)); x, y = np.asarray(x, float), np.asarray(y, float); a = np.linspace(0, 2 * np.pi, 33)[:-1]; q = np.r_[[[0, 0]], np.stack([np.cos(a), np.sin(a)], 1)]; i = np.arange(32); K.add('signs', np.asarray(c, float) + r * (q[:, :1] * x + q[:, 1:] * y), [np.cross(x, y)] * 33, np.stack([0 * i, i + 1, (i + 1) % 32 + 1], 1), np.stack([(u0 + u1) / 2 + q[:, 0] * .475 * (u1 - u0), (v0 + v1) / 2 + q[:, 1] * .475 * (v1 - v0)], 1))
 # ═══════════════════════════════════════════════ hall
 def hall():
     K.zone = 'floor'; nx, nz = 69, 71; xs, zs = np.linspace(HX0, HX1, nx), np.linspace(HZ0, HZ1, nz); P = np.stack(np.meshgrid(xs, [0.0], zs, indexing='ij'), -1)[:, 0]; K.grid('floor', P, np.stack(np.meshgrid(xs, zs, indexing='ij'), -1))
     K.zone = 'paint'; y = 0.0012
     def strip(m, x0, z0, x1, z1, w=0.1, h=y): a, b = np.array([x0, h, z0]), np.array([x1, h, z1]); d = unit(b - a); s = np.array([-d[2], 0, d[0]]) * w / 2; L = np.linalg.norm(b - a); n = max(1, int(L / 2)); q = np.stack([np.stack([a + d * L * i / n - s, a + d * L * i / n + s]) for i in range(n + 1)]); K.grid(m, q, np.stack([np.stack([[L * i / n, 0], [L * i / n, w]]) for i in range(n + 1)]))
-    # Work cell outline, broken where people walk in; aisle; aircraft keep-clear box.
-    for a in ((-22, 1.0, -22, 4.2), (-22, 6.2, -22, 8.4), (-22, 8.4, -20.2, 8.4), (-18.4, 8.4, -12.2, 8.4), (-10.6, 1.0, -10.6, 8.4)): strip('line_yellow', *a)
+    # Work cell outline, broken where people walk in; aisle; aircraft keep-clear box. Where two tapes meet, one runs through and the other
+    # is cut off at its edge: two sheets in one plane would shadow each other to black.
+    for a in ((-22, 1.0, -22, 4.2), (-22, 6.2, -22, 8.45), (-21.95, 8.4, -20.2, 8.4), (-18.4, 8.4, -12.2, 8.4), (-10.6, 1.0, -10.6, 8.4)): strip('line_yellow', *a)
     q = np.array([[[x, 0.0009, z] for z in (12.35, 14.85)] for x in np.linspace(HX0 + 4, HX1 - 4, 60)]); K.grid('line_green', q, q[..., [0, 2]])
     for z in (12.3, 14.9): strip('line_white', HX0 + 4, z, HX1 - 4, z, 0.1, 0.0016)
     for z in (-6.2, 6.3): strip('line_red', 3.5, z, 33, z, 0.08)
-    strip('line_red', -28.6, -6.2, 3.5, -6.2, .08); strip('line_yellow', -28.6, -6.2, -28.6, 3.6)
-    for z in (17.2, 29): strip('line_yellow', -50, z, 60, z)
-    for x in range(-50, 61, 10): strip('line_yellow', x, 17.2, x, 29)
+    strip('line_red', -28.65, -6.2, 3.5, -6.2, .08); strip('line_yellow', -28.6, -6.16, -28.6, 3.6)
+    for z in (17.2, 29): strip('line_yellow', -50.05, z, 60.05, z)
+    for x in range(-50, 61, 10): strip('line_yellow', x, 17.25, x, 28.95)
     for k in range(8): x = -9.9 + k * 0.42; strip('line_yellow', x, 11.1, x - 0.35, 11.75, .1) if k < 0 else None
     # Utility trench: chequer-plate covers with lifting holes.
     K.zone = 'trench'
@@ -281,7 +301,8 @@ def stand():
     for z, s in ((SZ0 - .012, -1), (SZ1 + .012, 1)):
         K.box(c, ((S0 + S1) / 2 - .02, PH / 2 - .06, z), (L + .02, .2, .012), .002, rotZ(sl)); K.box(c, ((S0 + S1) / 2 - .02 + .1 * np.sin(sl), PH / 2 - .06 - .1 * np.cos(sl), z + s * .02), (L, .01, .045), .001, rotZ(sl)); d = np.array([S1 - S0, PH, 0]) / L; h0 = np.array([S0 + .05, 0.02, z + s * .02])
         K.pipe(m, [h0, h0 + [0, .93, 0], np.array([S1 - .02, PH + .98, z + s * .02]), np.array([S1 - .02, PH, z + s * .02])], .0215, 12, bend=.12); K.pipe(m, [h0 + [0, .48, 0], (S1 - .02, PH + .53, z + s * .02)], .018, 10); q = h0 + d * L / 2; K.pipe(m, [q, q + [0, .93, 0]], .02, 10)
-    sign('stand14', (-14.6, PH - .076, PZ1 + .012), (1, 0, 0), (0, 1, 0), 1.1, .2, 'gray_dark', .01); sign('load', (-12.4, PH - .076, PZ1 + .0018), (1, 0, 0), (0, 1, 0), .5, .125, None); sign('watch_step', (S0 + .4, .3, SZ1 + .02), (1, 0, 0), (0, 1, 0), .01, .01, None)
+    sign('stand14', (-14.6, PH - .076, PZ1 + .0715), (1, 0, 0), (0, 1, 0), 1.1, .2, 'gray_dark', .01); [K.bolt('steel', (-14.6 + a, PH - .075 + b, PZ1 + .072), (0, 0, 1), .005, .004) for a in (-.535, .535) for b in (-.071, .071)]      # bolted to the edges of the beam
+    sign('load', (-12.4, PH - .076, PZ1 + .0018), (1, 0, 0), (0, 1, 0), .5, .125, None); sign('watch_step', (S0 + .4, .3, SZ1 + .02), (1, 0, 0), (0, 1, 0), .01, .01, None)
     K.box('floor_mat', (-14.6, PH + .006, 3.18), (2.6, .012, .82), .005)
     # Service panel on the end post: air, power, light; cables tied down the leg.
     x = P1 - .1; K.box('gray', (x + .07, PH + .62, PZ1 - .3), (.09, .36, .26), .006); K.box('plastic_red', (x + .12, PH + .7, PZ1 - .3), (.02, .04, .04), .008); [K.lathe('plastic_black', [(.0005, .028), (.026, .028), (.028, 0)], (x + .115, PH + .56, PZ1 - .37 + i * .07), (1, 0, 0), 12) for i in range(3)]
@@ -321,21 +342,30 @@ def cradle(x):
 
 # ═══════════════════════════════════════════════ work-cell fixtures
 def kiosk():
-    K.zone = 'kiosk'; x, z = -22.45, 9.4; g, d = 'powder_gray', 'plastic_black'; K.box('gray_dark', (x, .012, z), (.6, .024, .74), .006); K.box(g, (x - .06, .7, z), (.16, 1.36, .3), .014); K.box('gray_dark', (x + .0215, .7, z), (.004, 1.2, .2), .001)
+    K.zone = 'kiosk'; x, z = -22.45, 9.4; g, d = 'powder_gray', 'plastic_black'; K.box('gray_dark', (x, .012, z), (.6, .024, .74), .006); K.box(g, (x - .06, .637, z), (.16, 1.226, .3), .004); K.box(g, (x - .06, 1.254, z), (.166, .01, .306), .003); K.box('gray_dark', (x + .0215, .66, z), (.004, 1.14, .2), .001); back = (0, 0, 1), (0, 1, 0)
     for a in (-.24, .24):
         for b in (-.31, .31): K.bolt('steel', (x + a, .024, z + b), (0, 1, 0), .012, .01)
-    K.box(g, (x - .15, .62, z), (.12, .5, .42), .012); [K.box('gray_dark', (x - .15, .45 + .03 * i, z + .212), (.08, .008, .002), 0) for i in range(8)]; K.box(d, (x - .15, .62, z - .212), (.09, .3, .003), .001)
+    K.box(g, (x - .15, .62, z), (.12, .5, .42), .005); [K.box('gray_dark', (x - .15, .45 + .03 * i, z + .2105), (.08, .008, .002), 0) for i in range(8)]; K.box(d, (x - .15, .62, z - .212), (.09, .3, .003), .001)
+    # What the people behind it see: a cover on the computer, a locked service door with vents above it, the column's own vents.
+    def lid(y, h, w, f): K.box('rubber', (f - .0002, y, z), (.001, h + .004, w + .004), 0); K.box(g, (f - .001, y, z), (.004, h, w), .0014)
+    quarter = lambda f, y, zz, r=.0065: (K.lathe('steel', [(.0005, .0022), (r * .86, .0022), (r, .0008), (r, 0)], (f, y, zz), (-1, 0, 0), 20), K.box('rubber', (f - .0022, y, zz), (.0008, r * .3, r * 1.3), 0, rotX(.6)))
+    lid(.62, .45, .37, x - .21); [quarter(x - .213, .62 + a, z + b) for a in (-.205, .205) for b in (-.165, .165)]; lid(1.075, .28, .23, x - .14); quarter(x - .143, 1.075, z + .092, .0105); [K.box('steel_dark', (x - .1425, 1.075 + a, z - .1165), (.007, .042, .011), .003) for a in (-.09, .09)]
+    [K.box('rubber', (x - .1431, 1.165 - .012 * i, z), (.0008, .005, .13), 0) for i in range(4)]; sign('asset', (x - .1433, 1.02, z - .015), *back, .125, .045, None); [K.box('rubber', (x - .06, 1.17 - .016 * i, z + .1501), (.085, .006, .001), 0) for i in range(7)]; K.lathe(d, [(.0085, -.02), (.014, -.02), (.0155, -.006), (.0155, 0)], (x - .15, .37, z + .1), seg=20)
     # Articulated tray with keyboard, mouse and pad.
-    T = rotZ(.12); K.box('gray_dark', (-22.08, 1.006, z), (.34, .012, .66), .004, T); K.box('steel_dark', (x + .1, .97, z), (.28, .04, .07), .008); keyboard((-22.1, 1.028, 9.42), T)
+    T = rotZ(.12); K.box('gray_dark', (-22.08, 1.006, z - .045), (.34, .012, .75), .004, T); K.box('steel_dark', (x + .1, .97, z), (.28, .04, .07), .008); keyboard((-22.1, 1.028, 9.42), T)
     K.box('rubber', (-22.08, 1.0145, 9.08), (.2, .003, .17), .001, T); mouse((-22.08, 1.016, 9.08), T @ rotY(np.pi + .12))
     # Monitor: thin bezel, stand arm, vents. The live screen is drawn by the app.
     K.box(d, (x + .024, 1.45, z), (.034, .386, .612), .008); K.box(d, (x - .01, 1.45, z), (.045, .26, .4), .018); K.box('gray_dark', (x - .045, 1.4, z), (.05, .12, .12), .008); K.box('led_green', (x + .042, 1.268, z - .25), (.002, .004, .014), 0); [K.box('rubber', (x - .033, 1.53, z + (i - 5) * .03), (.002, .05, .008), 0) for i in range(11)]
+    sign('rating2', (x - .0328, 1.375, z + .13), *back, .075, .028, None); [quarter(x - .0325, 1.45 + a, z + b, .005) for a in (-.108, .108) for b in (-.178, .178)]
+    # Power and picture go from the monitor down through a grommet in the top of the column.
+    for i, m in enumerate(('rubber', 'cable_blue')): b = z + .085 + .022 * i; K.box(d, (x - .014, 1.316, b), (.016, .022, .013), .003); K.pipe(m, [(x - .014, 1.31, b), (x - .018, 1.283, b), (x - .06, 1.277 + .006 * i, b + .004), (x - .098, 1.292 + .006 * i, b + .004), (x - .104, 1.25, b + .004)], .0036, 10, bend=.02); K.lathe('rubber', [(.0045, .005), (.0085, .0045), (.0105, 0)], (x - .104, 1.259, b + .004), seg=18)
     K.box(d, (-22.235, 1.2, 8.96), (.03, .125, .08), .01); K.box('plastic_gray', (-22.218, 1.185, 8.96), (.004, .06, .056), .002); K.box('led_green', (-22.218, 1.243, 8.96), (.004, .006, .03), .001); K.box('steel_dark', (-22.253, 1.2, 8.96), (.007, .09, .06), .001)
     # Reader bracket: flange bolted to the column, bent tube under the monitor, reader screwed to its end plate, cable tied along it.
     K.box('steel_dark', (x - .06, 1.2, z - .1525), (.075, .1, .005), .001); [K.bolt('steel', (x - .06 + a, 1.2 + b, z - .155), (0, 0, -1), .006, .005) for a in (-.026, .026) for b in (-.036, .036)]
     K.pipe('gray_dark', [(x - .06, 1.2, z - .153), (x - .06, 1.2, 8.96), (-22.254, 1.2, 8.96)], .0135, 14, bend=.06)
     K.pipe('rubber', [(-22.252, 1.172, 8.96), (-22.268, 1.158, 8.96), (-22.3, 1.1825, 8.962), (-22.4, 1.1825, 8.962), (x - .062, 1.1825, 9.02), (x - .06, 1.1825, 9.16), (x - .058, 1.15, 9.2405), (x - .058, .9, 9.2455), (x - .1, .86, 9.2455)], .0035, 8, bend=.03); [K.pipe('plastic_black', [(q[0] + e[0], 1.2, q[1] + e[1]), (q[0] - e[0], 1.2, q[1] - e[1])], .0185, 14) for q, e in (((-22.36, 8.96), (.003, 0)), ((x - .06, 9.1), (0, .003)))]
-    K.rtube('gray_dark', (x - .06, 1.38, z), (x - .06, 2.2, z), .04, .04, .004, up=(1, 0, 0)); sign('kiosk', (x - .015, 2.05, z), (0, 0, -1), (0, 1, 0), .92, .25, 'gray_dark', .02)
+    # The post stands on a bolted flange and carries a box sign that reads from both sides.
+    K.rtube('gray_dark', (x - .06, 1.26, z), (x - .06, 2.2, z), .04, .04, .004, up=(1, 0, 0)); K.box('gray_dark', (x - .06, 1.262, z), (.096, .007, .096), .0015); [K.bolt('steel', (x - .06 + a, 1.2655, z + b), (0, 1, 0), .0045, .004) for a in (-.036, .036) for b in (-.036, .036)]; K.box('gray_dark', (x - .06, 2.05, z), (.062, .262, .932), .004); [sign('kiosk', (x - .06 + e * .0312, 2.05, z), (0, 0, -e), (0, 1, 0), .92, .25, None) for e in (1, -1)]
     K.pipe('gray_dark', [(x - .06, 2.19, z), (x - .06, 2.32, z)], .01, 8); K.lathe('gray_dark', [(.0005, .012), (.032, .012), (.033, .008), (.033, -.004), (.012, -.012), (.0005, -.012)], (x - .06, 2.312, z), seg=18); K.lathe('led_green', [(.0005, .1), (.026, .098), (.03, .07), (.03, 0)], (x - .06, 2.32, z), seg=18); K.lathe('led_amber', [(.03, .05), (.03, 0)], (x - .06, 2.265, z), seg=18) if False else None
     K.pipe('rubber', [(x - .15, .37, z + .1), (x - .3, .1, z + .1), (x - .5, .012, z + .3), (x - 1.0, .012, 10.6), (x - 1.0, .055, 10.8)], .008, 8, bend=.12); floor_box(x - 1.0, 10.89, .26); coupling((x - 1.0, .055, 10.78), (0, 0, 1), 'plastic_black', .013)
     K.box('floor_mat', (-21.72, .008, 9.4), (.8, .016, 1.1), .007)
@@ -348,7 +378,7 @@ def crib():
         K.rtube(c, (x0, .35, z), (x1, .8, z), .03, .012, .001) if z != z1 else None
     for y in (.45, .95, 1.45, 1.95):
         K.box('galv', ((x0 + x1) / 2, y - .003, z0 + 1.2), (x1 - x0, .006, 2.38), .001); K.box(c, (x1 + .004, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); K.box(c, (x0, y - .03, z0 + 1.2), (.016, .055, 2.4), .003); [K.box('galv', ((x0 + x1) / 2, y - .02, z0 + d), (x1 - x0, .025, .03), .001) for d in (.4, .8, 1.6, 2.0)]
-        for i, d in enumerate((.3, .92, 1.5, 2.1)): sign(f'label{(i * 3 + int(y * 7)) % 8}', (x1 + .0135, y - .03, z0 + d), (0, 0, -1), (0, 1, 0), .11, .04, None)
+        for i, d in enumerate((.3, .98 if y == 1.45 else .92, 1.5, 2.05 if y == 1.45 else 2.1)): sign({(1.45, 1): 'label8', (1.45, 3): 'label9'}.get((y, i), f'label{(i * 3 + int(y * 7)) % 8}'), (x1 + .0135, y - .03, z0 + d), (0, 0, -1), (0, 1, 0), .11, .04, None)
     K.box('gray', (x0 - .035, 1.11, (z0 + z1) / 2), (.012, 2.22, z1 - z0), .002)
     # Pull-out tote shelf on gas struts (a tote rests at 0.95 m).
     K.box('galv', (x1 + .215, .941, 7.6), (.455, .018, .54), .003); [K.box(c, (x1 + .215, .925, 7.6 + d), (.455, .05, .012), .002) for d in (-.265, .265)]; [K.pipe('steel', [(x1, .66, 7.6 + d), (x1 + .37, .905, 7.6 + d)], .011, 10) for d in (-.25, .25)]
@@ -367,7 +397,7 @@ def crib():
     q = np.array([X + .007, 1.115, 8.55]); [K.box('steel', q + rotX(a) @ np.array([0, -.052, 0]) + [i * .0007 - .003, 0, 0], (.0005, .088, .0125), .0002, rotX(a)) for i, a in enumerate(np.linspace(-.55, .55, 9))]; K.box('plastic_blue', q + [.005, .012, 0], (.004, .062, .020), .0018); K.box('plastic_blue', q + [-.005, .012, 0], (.004, .062, .020), .0018); K.lathe('steel', [(.0005, .009), (.006, .009), (.006, 0)], q + [0, -.010, 0], (1, 0, 0), 14); pin(8.55, 1.148)
     # What hangs here gives the board its painted outlines (tex.py).
     T = [v[t][..., [2, 1]] for z, m, v, n, t, uv, c in K.parts[first:]]
-    for f, R_, o in (('wrench', np.eye(3), (-27.4, 1.62, 8.8)), ('bitcase', rotZ(np.pi / 2), (-27.4, 1.32, 8.55))):   # as they hang when the study starts
+    for f, R_, o in (('wrench', np.eye(3), (-27.4, 1.62, 8.8)), ('bitcase', np.array([[0., 1, 0], [0, 0, -1], [-1, 0, 0]]), (-27.4, 1.278, 8.55))):   # as they hang when the study starts
         Z = np.load(f'{OUT}/props.npz') if os.path.exists(f'{OUT}/props.npz') else {'names': []}
         for i, (z, m) in enumerate(Z['names']): T += [(Z[f'{i}_v'][Z[f'{i}_t']] @ R_.T + o)[..., [2, 1]]] if z == f else []
     np.save(f'{OUT}/board.npy', np.concatenate(T).astype('f4'))
@@ -390,7 +420,7 @@ def crib():
         for e in (-.3, .3): K.box('steel', (f + .003, y + h * .59, z + e * w), (.008, min(.04, h * .4), .026), .002); K.box('steel_dark', (f + .008, y + h * .64, z + e * w), (.004, .012, .02), .001)
         K.pipe('plastic_black', [(f - .002, y + h * .42, z - .055), (f + .024, y + h * .42, z - .055), (f + .024, y + h * .42, z + .055), (f - .002, y + h * .42, z + .055)], .007, 8, bend=.014); sign(f'label{lb}', (f + .0012, y + h * .8, z), (0, 0, -1), (0, 1, 0), min(.09, w * .4), min(.032, h * .3), None)
     def carton(x, y, z, d, h, w, lb=0, m='card'): K.box(m, (x, y + h / 2, z), (d, h, w), .004); K.box('paper', (x, y + h + .0002, z), (d - .004, .0008, .045), 0) if m == 'card' else None; sign(f'label{lb}', (x + d / 2 + .0012, y + h * .55, z - w * .12), (0, 0, -1), (0, 1, 0), min(.1, w * .6), .036, None)
-    case_('plastic_black', -27.71, 1.45, 6.1, .38, .1, .3, 1); case_('plastic_black', -27.715, 1.5505, 6.105, .38, .1, .3, 4); case_('plastic_gray', -27.7, 1.45, 6.47, .4, .22, .34, 2); carton(-27.7, 1.45, 6.77, .3, .13, .19, 5); carton(-27.71, 1.5808, 6.775, .28, .11, .18, 6)
+    case_('plastic_black', -27.71, 1.45, 6.1, .38, .1, .3, 1); case_('plastic_black', -27.715, 1.5505, 6.105, .38, .1, .3, 4); case_('plastic_gray', -27.7, 1.45, 6.47, .4, .22, .34, 2); carton(-27.7, 1.45, 7.29, .3, .13, .19, 5); carton(-27.71, 1.5808, 7.295, .28, .11, .18, 6)
     for i, m in enumerate(('paper', 'plastic_blue', 'paper', 'plastic_yellow')): K.lathe(m, [(.039, 0), (.057, 0), (.057, .024), (.039, .024), (.039, 0)], (-27.62 + .004 * (i % 2), 1.4502 + i * .0242, 7.545 + .003 * i), seg=26)
     carton(-27.74, 1.45, 7.6, .24, .16, .17, 7); case_('plastic_blue', -27.7, 1.45, 8.2, .36, .26, .1, 3)
     case_('tool_red', -27.7, .95, 6.16, .4, .17, .4, 0); case_('plastic_black', -27.7, 1.1205, 6.17, .36, .11, .34, 6); carton(-27.72, .95, 6.55, .3, .24, .26, 3); carton(-27.79, .95, 7.45, .26, .2, .3, 1); carton(-27.79, .95, 7.79, .26, .26, .3, 2, 'plastic_white'); case_('plastic_gray', -27.71, .95, 8.12, .38, .3, .22, 5)
@@ -422,6 +452,10 @@ def qa_desk():
     for s in (-1, 1): K.rtube('gray_dark', (x + .05, .044, z + s * .62), (x + .05, .99, z + s * .62), .07, .05, .006, up=(1, 0, 0)); K.box('gray_dark', (x + .05, .03, z + s * .62), (.62, .035, .06), .008); K.box('gray_dark', (x + .05, .965, z + s * .62), (.56, .03, .05), .004); [K.lathe('rubber', [(.0005, 0), (.02, 0), (.02, .014)], (x + .05 + d, 0, z + s * .62), seg=12) for d in (-.27, .27)]
     K.box('gray_dark', (x + .2, .75, z), (.02, .4, 1.2), .004); d = 'plastic_black'; keyboard((-6.68, 1.038, z), rotY(np.pi))
     K.box('rubber', (-6.64, 1.0215, z + .37), (.2, .003, .19), .001); mouse((-6.63, 1.023, z + .36), rotY(-.1)); K.box(d, (-6.342, 1.42, z), (.034, .37, .6), .008); K.box(d, (-6.31, 1.42, z), (.04, .24, .38), .016); K.box('gray_dark', (-6.27, 1.2, z), (.04, .36, .06), .008); K.box('gray_dark', (-6.29, 1.026, z), (.2, .012, .26), .005)
+    # The back of the monitor and the lines of the desk: down the foot, over the back edge, to a strip of sockets under the top.
+    back = (0, 0, -1), (0, 1, 0); [K.box('rubber', (-6.2898, 1.495, z + (i - 5) * .027), (.002, .05, .007), 0) for i in range(11)]; sign('rating2', (-6.2895, 1.345, z - .125), *back, .075, .028, None); [K.lathe('steel_dark', [(.0005, .002), (.004, .002), (.005, 0)], (-6.29, 1.42 + a, z + b), (1, 0, 0), 14) for a in (-.1, .1) for b in (-.17, .17)]
+    K.box(d, (-6.0725, .9, z - .22), (.035, .048, .36), .005); [K.box('plastic_gray', (-6.0545, .9, z - .34 + .06 * i), (.002, .034, .04), .001) for i in range(5)]
+    for i, m in enumerate(('rubber', 'cable_blue')): b = z - .05 - .02 * i; K.box(d, (-6.309, 1.298, b), (.016, .024, .013), .003); K.pipe(m, [(-6.309, 1.29, b), (-6.305, 1.262, b), (-6.243, 1.235, b + .012), (-6.236, 1.12, b + .012), (-6.215, 1.0245, b), (-6.06, 1.0245, b - .02), (-5.944, 1.0245, b - .025), (-5.941, .96, b - .03), (-6.0, .905, b - .05), (-6.05, .9, z - .1 - .06 * i)], .0036, 10, bend=.03)
     K.box('gray_dark', (x + .33, .006, z), (.24, .012, .3), .003); K.rtube('gray_dark', (x + .33, .01, z), (x + .33, 2.70, z), .045, .045, .004, up=(1, 0, 0)); sign('quality', (x + .295, 2.54, z), (0, 0, 1), (0, 1, 0), 1.4, .34, 'gray_dark', .02)
     for i, (m, hh) in enumerate((('plastic_blue', .31), ('plastic_white', .3), ('plastic_blue', .31), ('plastic_red', .29), ('plastic_gray', .31))):      # ring binders: boards, spine, the paper between them
         c, y0, lean = z + .36 + i * .058, 1.0205, (0, .004, -.003, .005, 0)[i]; T = rotY(lean * 9); at = lambda a, b, d: np.array([x + .16, y0, c]) + T @ np.array([a, b, d])
@@ -429,16 +463,35 @@ def qa_desk():
         K.box(m, at(-.1284, hh / 2, 0), (.0032, hh, .05), .0014, T); K.box('paper', at(.006, .012 + .1485, -.002), (.214, .297, .034 - .004 * (i % 3)), .0015, T, tint=.93)
         for k in range(3): K.box('paper', at(.112 + .004 * k, .012 + .11 + .06 * k, -.012 + .011 * k), (.022, .04, .0008), .0002, T, tint=(.8, .95, .7)[k])
         K.lathe('steel', [(.0135, -.001), (.0135, .0022), (.0105, .0022), (.0105, -.001)], at(-.13, .055, 0), T @ np.array([-1., 0, 0]), 24); K.lathe('rubber', [(.0005, .0004), (.0106, .0004)], at(-.13, .055, 0), T @ np.array([-1., 0, 0]), 20); sign(f'label{i}', at(-.1302, hh * .62, 0), T @ np.array([0, 1., 0]), T @ np.array([0, 0, -1.]), .1, .034, None)
-    K.box('plastic_gray', (x + .12, 1.09, z - .5), (.34, .14, .3), .012); K.box('paper', (x - .02, 1.165, z - .5), (.2, .006, .21), .001); K.box('paper', (x - .16, 1.024, z - .42), (.297, .006, .21), .001, rotY(.12)); K.lathe('plastic_blue', [(.0005, .004), (.030, .004), (.031, 0), (.036, .001), (.0395, .012), (.041, .092), (.0405, .095), (.0385, .095), (.0375, .09), (.036, .012), (.03, .008), (.0005, .008)], (x - .2, 1.02, z + .58), seg=40); K.lathe('rubber', [(.0005, .078), (.0374, .078)], (x - .2, 1.02, z + .58), seg=30)
+    sign('cover', at(.004, hh / 2, .0255), T @ np.array([1., 0, 0]), (0, 1, 0), .216, .279, None)      # the sheet in the cover pocket of the last one
+    printer(x + .085, z - .502); K.box('paper', (x - .262, 1.024, z - .43), (.279, .006, .216), .001, rotY(.12)); fr = (np.sin(.12 - .18), 0, np.cos(.12 - .18)), (np.cos(.12 - .18), 0, -np.sin(.12 - .18)); sign('sheet', (x - .292, 1.0302, z - .406), *fr, .216, .279, None)
+    K.lathe('plastic_blue', [(.0005, .004), (.030, .004), (.031, 0), (.036, .001), (.0395, .012), (.041, .092), (.0405, .095), (.0385, .095), (.0375, .09), (.036, .012), (.03, .008), (.0005, .008)], (x - .2, 1.02, z + .58), seg=40); K.lathe('rubber', [(.0005, .078), (.0374, .078)], (x - .2, 1.02, z + .58), seg=30)
     K.pipe('plastic_blue', [(x - .2 + .038 * np.cos(.5), 1.02 + .078, z + .58 + .038 * np.sin(.5)), (x - .2 + .068 * np.cos(.5), 1.02 + .076, z + .58 + .068 * np.sin(.5)), (x - .2 + .066 * np.cos(.5), 1.02 + .032, z + .58 + .066 * np.sin(.5)), (x - .2 + .037 * np.cos(.5), 1.02 + .022, z + .58 + .037 * np.sin(.5))], .0046, 10, bend=.014)
     K.lathe('gray_dark', [(.0005, 0), (.036, 0), (.037, .1), (.0345, .1), (.034, .004), (.0005, .004)], (x - .035, 1.02, z + .375), seg=28)
     for k, (m, a, b) in enumerate((('plastic_blue', .13, .3), ('plastic_red', -.1, 1.9), ('plastic_black', .16, 3.4), ('plastic_yellow', -.12, 4.6))): e = np.array([np.sin(a) * np.cos(b), np.cos(a), np.sin(a) * np.sin(b)]); f = np.array([x - .035, 1.026, z + .375]) - e * [1, 0, 1] * .03; K.pipe(m, [f, f + e * .142], .0038, 8)
-    for k in range(3): K.box('paper', (x - .17 - .01 * k, 1.0272 + .0011 * k, z - .43 + .012 * k), (.297, .001, .21), .0002, rotY(.12 - .09 * k), tint=.97)
-    K.box('plastic_black', (x + .12, 1.09, z - .652), (.2, .05, .004), .001); K.box('floor_mat', (-7.05, .008, 10.4), (.8, .016, 1.3), .007)
-    # Magnifier lamp and gauge blocks.
-    K.lathe('gray_dark', [(.0005, .022), (.055, .02), (.06, 0)], (x + .22, 1.02, z - .66), seg=28); K.pipe('gray_dark', [(x + .22, 1.03, z - .66), (x + .27, 1.36, z - .70)], .007, 10); K.pipe('gray_dark', [(x + .27, 1.36, z - .70), (x + .02, 1.50, z - .68)], .007, 10); K.lathe('steel', [(.0005, .014), (.012, .014), (.012, -.014), (.0005, -.014)], (x + .27, 1.36, z - .70), (0, 0, 1), 16)
+    for k in range(3): K.box('paper', (x - .272 - .01 * k, 1.0272 + .0011 * k, z - .43 + .012 * k), (.279, .001, .216), .0002, rotY(.12 - .09 * k), tint=.97)
+    K.box('floor_mat', (-7.05, .008, 10.4), (.8, .016, 1.3), .007)
+    # Lamp, clamped to the back edge of the desk.
+    q = np.array([x + .333, 1.02, z - .63]); K.box('gray_dark', q + [0, .006, 0], (.052, .012, .046), .003); K.box('gray_dark', q + [.0235, -.022, 0], (.009, .066, .046), .002); K.box('gray_dark', q + [.004, -.052, 0], (.046, .01, .046), .002); K.lathe('steel', [(.0005, .012), (.011, .012), (.011, 0), (.005, 0), (.005, -.04), (.014, -.042), (.014, -.05), (.0005, -.052)], q + [-.004, -.047, 0], seg=16); K.lathe('gray_dark', [(.013, 0), (.013, .022), (.009, .028)], q + [0, .012, 0], seg=20)
+    K.pipe('gray_dark', [q + [0, .02, 0], (x + .27, 1.36, z - .70)], .007, 10); K.pipe('gray_dark', [(x + .27, 1.36, z - .70), (x + .02, 1.50, z - .68)], .007, 10); K.lathe('steel', [(.0005, .014), (.012, .014), (.012, -.014), (.0005, -.014)], (x + .27, 1.36, z - .70), (0, 0, 1), 16)
     K.lathe('gray_dark', [(.0005, .075), (.016, .075), (.022, .06), (.026, .03), (.058, -.03), (.060, -.036), (.056, -.036), (.024, .024), (.0005, .03)], (x + .0, 1.47, z - .68), (.35, 1, 0), 32)      # its shade
 
+def printer(x, z):
+    """Desktop laser printer facing -x: paper drawer, body between two cheeks, sloping output tray with a sheet in it, rear door, vents and lines."""
+    K.push(t=(x, 1.0205, z)); g, d, w = 'plastic_white', 'plastic_black', .178; [K.lathe('rubber', [(.0005, 0), (.011, 0), (.012, .008)], (a * .15, 0, b * .14), seg=14) for a in (-1, 1) for b in (-1, 1)]
+    K.box('rubber', (0, .1, 0), (.374, .176, 2 * w - .012), .002); slab(g, rounded([(-.195, .008), (.193, .008), (.193, .055), (-.195, .055)], .006), -w, w, .004, .93); K.box(d, (-.1955, .021, 0), (.004, .014, .13), .001)      # drawer
+    side = rounded([(-.194, .0585), (.1945, .0585), (.1945, .196), (.166, .224), (.112, .224), (-.132, .2), (-.178, .19), (-.194, .15)], [.003, .003, .022, .012, .006, .02, .012, .02])
+    for e in (-1, 1):
+        a, b = sorted((e * w, e * (w - .021))); slab(g, side, a, b, .0045); slab(g, rounded([(-.15, .072), (.052, .072), (.052, .158), (-.15, .158)], .008), *sorted((e * (w - .002), e * (w + .0016))), .0012); K.box(d, (-.05, .151, e * (w + .0014)), (.05, .008, .002), .001)      # cheek with its cover and the grip in it
+        [K.box('rubber', (.09 + .0115 * i, .118, e * (w + .0001)), (.0045, .078, .0008), 0) for i in range(8)]
+    a, b = -w + .0225, w - .0225; slab(d, rounded([(-.193, .0585), (.11, .0585), (.11, .135), (-.128, .182), (-.134, .197), (-.178, .1885), (-.193, .15)], [.003, .002, .002, .012, .004, .012, .02]), a, b, .002); slab(g, rounded([(.1125, .0585), (.1935, .0585), (.1935, .195), (.165, .2225), (.1125, .2225)], [.002, .003, .022, .012, .004]), a, b, .002); K.box('rubber', (.1118, .158, 0), (.002, .02, .235), 0)
+    # A finished sheet on the slope, display and keys on the front edge.
+    u0, v0, u1, v1 = SIGN.get('sheet', (0, 0, .1, .1)); q = np.linspace(0, 1, 15); P = np.array([[(.11 - .272 * k, .139 + .047 * k + .010 * k ** 3 + .0016 * np.sin(5 * k), e * .108) for e in (1, -1)] for k in q]); K.grid('signs', P, np.array([[(c, v0 + k * (v1 - v0)) for c in (u0, u1)] for k in q])); K.grid('paper', P - [0, .0006, 0], flip=True)
+    T = rotZ(.19); K.box('gray_dark', (-.156, .1945, .075), (.03, .003, .075), .001, T); K.plate('signs', (-.156, .1962, .075), (0, 0, 1), T @ np.array([1., 0, 0]), .064, .0213, ((SIGN.get('lcd', (0, 0, .1, .1))[0], SIGN.get('lcd', (0, 0, .1, .1))[1]), SIGN.get('lcd', (0, 0, .1, .1))[2:]), .0004); [K.lathe('plastic_gray', [(.0005, .003), (.0052, .0028), (.006, .001), (.006, 0)], (-.156, .1935, .016 - .02 * i), T @ np.array([0, 1., 0]), 16) for i in range(4)]; K.box('led_green', (-.156, .1938, -.066), (.004, .002, .008), 0, T)
+    # Back: door with two grips, type plate, power and network, both leading over the edge of the desk to the sockets below.
+    K.box('rubber', (.1937, .132, 0), (.0012, .108, .264), 0); K.box(g, (.1947, .132, 0), (.004, .104, .26), .0015); [K.box(d, (.1968, .176, e * .095), (.001, .009, .04), 0) for e in (-1, 1)]; [K.box('rubber', (.1968, .158 - .009 * i, 0), (.0008, .0045, .12), 0) for i in range(5)]; sign('rating', (.1969, .098, .075), (0, 0, -1), (0, 1, 0), .075, .0325, None)
+    K.box('rubber', (.1937, .034, -.115), (.002, .026, .034), 0); K.box(d, (.207, .034, -.115), (.028, .019, .026), .004); K.pipe('rubber', [(.218, .034, -.115), (.243, .034, -.115), (.262, .006, -.112), (.2738, .003, -.11), (.2745, -.06, -.105), (.2, -.12, -.04), (.17, -.12, .0)], .004, 10, bend=.025)
+    K.box('rubber', (.1937, .034, -.05), (.002, .017, .017), 0); K.box('plastic_gray', (.2, .034, -.05), (.016, .009, .012), .001); K.pipe('cable_blue', [(.206, .034, -.05), (.232, .034, -.05), (.256, .005, -.055), (.2738, .0028, -.06), (.2745, -.06, -.055), (.2, -.12, .03), (.17, -.12, .06)], .003, 10, bend=.025); K.pop()
 # ═══════════════════════════════════════════════ line-side equipment
 def cart(x, z, yaw, c='steel_blue', shelves=(.25, .62, 1.0), w=1.3, d=.65, load=True, h=1.12):
     K.push(rotY(yaw), (x, 0, z)); [K.rtube(c, (a * (w / 2 - .025), .122, b * (d / 2 - .025)), (a * (w / 2 - .025), h, b * (d / 2 - .025)), .04, .04, .004, up=(1, 0, 0)) for a in (-1, 1) for b in (-1, 1)]; [K.caster((a * (w / 2 - .05), 0, b * (d / 2 - .05)), .06) for a in (-1, 1) for b in (-1, 1)]
@@ -458,6 +511,24 @@ def workcell(x, z, yaw):
     for i in range(6): K.box(['plastic_blue', 'plastic_yellow', 'plastic_red'][i % 3], (.15 + (i % 3) * .3, 1.28 + (i // 3) * .24, -.26), (.26, .15, .16), .012)
     K.box('gray_dark', (.75, .016, .02), (.52, .032, .58), .003); K.box('red_paint', (.75, .45, .02), (.6, .84, .66), .008); [K.box('alu', (.75, .2 + i * .16, .36), (.5, .018, .02), .005) for i in range(5)]; K.box('foam', (.4, .965, .1), (.5, .03, .34), .006)
     K.pipe('chrome', [(-.35, .06, .75), (-.35, .62, .75)], .022, 12); K.lathe('plastic_black', [(.0005, .06), (.17, .06), (.19, .04), (.18, .0), (.0005, 0)], (-.35, .62, .75), seg=28); [K.pipe('gray_dark', [(-.35, .1, .75), (-.35 + .26 * np.cos(a), .05, .75 + .26 * np.sin(a))], .014, 8) for a in np.arange(5) * 2 * np.pi / 5]; [K.caster((-.35 + .26 * np.cos(a), 0, .75 + .26 * np.sin(a)), .024, .02, a) for a in np.arange(5) * 2 * np.pi / 5]; K.pop()
+def extinguisher(x, z, yaw):
+    """Fire point: a floor stand of bent tube with its plate, the extinguisher strapped to it a hand's width above the floor. It faces +z in its own frame."""
+    K.push(rotY(yaw), (x, 0, z)); m, r = 'red_paint', .081; K.box(m, (0, .006, -.03), (.3, .012, .32), .004); K.pipe(m, [(-.1, .01, -.135), (-.1, 1.07, -.135), (.1, 1.07, -.135), (.1, .01, -.135)], .0125, 18, bend=.075)
+    K.box(m, (0, .109, -.045), (.15, .006, .2), .001); [K.box(m, (e * .072, .094, -.1), (.006, .03, .09), .001) for e in (-1, 1)]; [K.pipe(m, [(-.1, y, -.135), (.1, y, -.135)], .009, 12) for y in (.112, .459)]; [K.lathe('steel', [(.0005, .005), (.005, .005), (.0065, .002), (.0065, 0)], (a, .012, b), seg=12) for a in (-.13, .13) for b in (-.17, .11)]
+    sign('ext_sign', (0, .945, -.1175), (1, 0, 0), (0, 1, 0), .21, .21, 'gray_dark', .003); sign('ext_sign', (0, .945, -.1525), (-1, 0, 0), (0, 1, 0), .21, .21, 'gray_dark', .003); K.push(t=(0, .112, 0))
+    K.lathe('plastic_black', [(.0005, .004), (.066, .004), (.07, 0), (r + .0005, 0), (r + .0015, .004), (r + .0015, .024), (r, .027)], seg=56); K.lathe('red_gloss', [(r - .001, .02), (r, .026), (r, .39), (.0795, .405), (.0745, .425), (.0655, .444), (.053, .459), (.038, .469), (.027, .474), (.0245, .479), (.0245, .49)], seg=64, crease=.2)
+    wrapped('ext_label', (0, 0, 0), r, r, .088, .318, 0, .208); K.lathe('steel', [(r + .0003, -.008), (r + .0014, -.0075), (r + .0014, .0075), (r + .0003, .008)], (0, .347, 0), seg=56); K.box('steel', (.0, .347, -.109), (.03, .015, .052), .001); K.box('steel_dark', (r * .82, .347, r * .62), (.012, .022, .03), .003, rotY(.92))
+    # Valve with gauge, the two levers with pin and seal, the hose clipped to the side, the card on its string.
+    K.lathe('steel', [(.021, .486), (.0265, .487), (.0265, .497), (.0165, .499), (.0165, .535), (.013, .54), (.0005, .54)], seg=28); K.box('steel', (0, .546, 0), (.032, .03, .013), .003); K.lathe('chrome', [(.0005, 0), (.0085, 0), (.0085, .007), (.0165, .009), (.0178, .012), (.0178, .0185), (.0158, .0195), (.0152, .0172)], (0, .517, .014), (0, 0, 1), 32); dial('ext_gauge', (0, .517, .0314), (1, 0, 0), (0, 1, 0), .0154)
+    slab('plastic_black', rounded([(-.014, .532), (.03, .532), (.108, .519), (.121, .505), (.127, .509), (.114, .53), (.03, .545), (-.014, .545)], [.002, .02, .012, .002, .002, .012, .02, .002]), -.012, .012, .003); slab('plastic_black', rounded([(-.026, .556), (.0, .551), (.112, .575), (.129, .567), (.132, .573), (.115, .587), (.0, .566), (-.026, .568)], [.003, .015, .015, .002, .002, .015, .02, .003]), -.0125, .0125, .003); K.lathe('steel', [(.0005, -.0145), (.0045, -.0145), (.0045, .0145), (.0005, .0145)], (-.006, .549, 0), (0, 0, 1), 14)
+    a = np.linspace(0, 2 * np.pi, 25)[:-1]; K.pipe('steel', [(.026, .5485, -.016), (.026, .5485, .02)], .0021, 8); K.pipe('steel', np.stack([.026 + .012 * np.sin(a), .5365 + .012 * np.cos(a), .0205 + .002 * np.cos(a)], 1), .0014, 8, closed=True); K.pipe('plastic_yellow', np.stack([.05 + .004 * np.sin(2 * a), .5535 + .024 * np.cos(a), .0148 * np.sin(a)], 1), .0011, 6, closed=True)
+    K.lathe('steel', [(.0005, .012), (.0105, .012), (.0105, .034), (.0125, .035), (.0125, .046), (.0005, .047)], (0, .517, 0), (-1, 0, 0), 18); K.pipe('rubber', [(-.04, .517, 0), (-.072, .517, 0), (-.0945, .475, 0), (-.0945, .3, 0), (-.0945, .125, 0)], .0098, 16, bend=.05); K.lathe('plastic_black', [(.0102, .012), (.0128, .008), (.0135, -.03), (.0175, -.075), (.0168, -.078), (.0125, -.076), (.0005, -.07)], (-.0945, .118, 0), seg=22); K.lathe('plastic_black', [(.0102, -.011), (.0125, -.011), (.0125, .011), (.0102, .011)], (-.0945, .2, 0), seg=20); K.box('plastic_black', (-.0835, .2, 0), (.009, .022, .014), .002)
+    n = np.array([np.sin(.72), 0, np.cos(.72)]); q = np.array([0, .402, 0]) + n * .0845; t = np.cross((0, 1, 0), n); K.plate('signs', q, t, (0, 1, 0), .042, .073, (SIGN.get('ext_tag', (0, 0, .1, .1))[:2], SIGN.get('ext_tag', (0, 0, .1, .1))[2:])); K.box('paper', q - n * .0007, (.042, .073, .0008), 0, basis(t, (0, 1, 0), n)); K.pipe('strapping', [q + [0, .032, 0] + n * .001, q * [.9, 1, .9] + [0, .055, 0], (n[0] * .031, .487, n[2] * .031)], .0008, 5, bend=.01); K.pop(); K.pop()
+def bin_(x, z, m, name):
+    """Waste bin: ribbed tub with a rolled rim and two grips, its bag folded over the rim, the label bent round it."""
+    K.lathe(m, [(.0005, .014), (.186, .014), (.19, 0), (.199, 0), (.201, .012), (.2095, .17), (.213, .175), (.2135, .186), (.2105, .191), (.2215, .44), (.2252, .445), (.2257, .456), (.2225, .461), (.2285, .6), (.243, .606), (.247, .614), (.247, .648), (.243, .656), (.234, .657)], (x, 0, z), seg=72); [K.box(m, (x + e * .254, .628, z), (.03, .03, .115), .009) for e in (-1, 1)]; wrapped(name, (x, 0, z), .2116, .2207, .215, .415, 0, .2)
+    r = np.random.default_rng(int(abs(x * 100 + z * 10))); a = np.linspace(-np.pi, np.pi, 145); f = lambda lo, hi, n: sum(np.sin(k * a + p) * h for k, p, h in zip(r.integers(lo, hi, n), r.uniform(0, 7, n), r.uniform(.4, 1, n))) / n ** .5; hem, fold, deep = f(2, 9, 4), f(14, 34, 5), f(3, 12, 5)
+    rows = [(.0005, .36, 0, 0), (.09, .33, .0, .012), (.17, .335, .004, .014), (.205, .39, .003, .0), (.2215, .58, .0018, 0), (.2245, .652, .0006, 0), (.236, .6605, 0, .0006), (.2486, .6545, .0002, .0004), (.2502, .63, .0008, 0), (.2515, .60, .0022, 0), (.2535, .562, .0045, .011)]; K.grid('bag', np.array([[(x + (q + w * fold[i]) * np.sin(b), y + h * (hem if q > .21 else deep)[i], z + (q + w * fold[i]) * np.cos(b)) for i, b in enumerate(a)] for q, y, w, h in rows]), np.array([[(b * .24, k * .07) for b in a] for k in range(len(rows))]), double=True)
 def equipment():
     K.zone = 'line'
     for x, z, y, c in ((-30.5, 11.2, 0.1, 'steel_blue'), (-9.4, 16.4, 0, 'gray'), (3.4, 10.4, 1.5, 'steel_blue')): cart(x, z, y, c)
@@ -465,8 +536,8 @@ def equipment():
     for x, z, y in ((-44, 24.8, np.pi), (-33, 24.8, np.pi), (-22, 24.8, np.pi), (-11, 24.8, np.pi), (2, 24.8, np.pi), (13, 24.8, np.pi), (24, 24.8, np.pi), (35, 24.8, np.pi)): stock.shelving(K, sign, x, z, y)
     for x, z, y in ((-31.4, 3.4, np.pi / 2), (-34.4, 10.6, np.pi / 2)): stock.shelving(K, sign, x, z, y, 2, 4.35)
     # Extinguisher point, waste drums, FOD bins, cones, signage.
-    for x, z in ((-23.35, 11.35), (-8.3, 5.9), (20, 15.4)): K.lathe('red_paint', [(.0005, .02), (.07, .02), (.078, .05), (.078, .46), (.06, .53), (.022, .56), (.022, .6), (.0005, .6)], (x, 0, z), seg=22); K.box('steel_dark', (x, .62, z), (.03, .05, .03), .004); K.box('plastic_black', (x + .04, .65, z), (.13, .014, .022), .004); K.pipe('rubber', [(x + .02, .6, z), (x + .1, .5, z), (x + .09, .2, z)], .01, 8, bend=.06); K.box('red_paint', (x, .01, z), (.2, .02, .2), .004)
-    for i, (x, z) in enumerate(((-9.3, 5.95), (-9.3, 6.52), (-31.8, 14.0), (-31.8, 14.6), (6, 15.5))): K.lathe(['plastic_blue', 'plastic_yellow'][i % 2], [(.0005, 0), (.2, 0), (.23, .62), (.245, .63), (.245, .66), (.225, .66), (.21, .6)], (x, 0, z), seg=28); sign('fod' if i % 2 == 0 else 'waste', (x, .36, z + .222), (1, 0, 0), (0, 1, 0), .2, .2, None)
+    extinguisher(-23.35, 11.35, -1.42); extinguisher(-8.3, 5.9, .35); extinguisher(20, 15.4, np.pi)
+    for i, (x, z) in enumerate(((-9.3, 5.95), (-9.3, 6.52), (-31.8, 14.0), (-31.8, 14.6), (6, 15.5))): bin_(x, z, *(('plastic_blue', 'fod'), ('plastic_yellow', 'waste'))[i % 2])
     for x, z in ((-23.4, 4.3), (-28.9, 3.7), (-10.4, 9.2), (-3.4, 12.0)): K.lathe('orange', [(.145, .03), (.13, .035), (.03, .68), (.022, .7), (.0005, .7)], (x, 0, z), seg=22); K.box('orange', (x, .015, z), (.36, .03, .36), .01); K.lathe('white_paint', [(.0966, .26), (.0811, .36)], (x, 0, z), seg=22); K.lathe('white_paint', [(.0703, .43), (.061, .49)], (x, 0, z), seg=22)
     for x in (-19.6, -13.2): K.push(t=(x, 0, 12.0)); K.box('gray_dark', (0, .02, 0), (.5, .04, .4), .01); K.rtube('gray_dark', (0, .04, 0), (0, 1.75, 0), .04, .04, .004, up=(1, 0, 0)); sign('safety' if x < -15 else 'standards', (0, 1.35, .03), (1, 0, 0), (0, 1, 0), .62, .84, 'gray', .02); sign('safety' if x < -15 else 'standards', (0, 1.35, -.03), (-1, 0, 0), (0, 1, 0), .62, .84, 'gray', .02); K.pop()
     # Hanging bay signs along the aisle, tool balancers and hose reels above the stand.

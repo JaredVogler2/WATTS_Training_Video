@@ -48,7 +48,7 @@ def needles(v, t):
     A2 = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1); L = np.max([np.linalg.norm(v[t[:, i]] - v[t[:, (i + 1) % 3]], axis=1) for i in range(3)], 0); print('needles left', int(((A2 / np.maximum(L, 1e-9) < .0004) & (L > .12) & (A2 > 1e-9)).sum())); return v, A2 > 1e-9
 def static(pre, name, level, tag):
     m = G(pre + '.m').copy(); t = G(pre + '.t').astype('i8'); A = {k: G(pre + '.' + k).astype('f8') for k in ('v', 'n', 'uv')}; A['c'] = G(pre + '.c').astype('f8').reshape(-1, 1)
-    keep = np.linalg.norm(np.cross(A['v'][t[:, 1]] - A['v'][t[:, 0]], A['v'][t[:, 2]] - A['v'][t[:, 0]]), axis=1) > 1e-9; t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
+    keep = np.linalg.norm(np.cross(A['v'][t[:, 1]] - A['v'][t[:, 0]], A['v'][t[:, 2]] - A['v'][t[:, 0]]), axis=1) > 1e-9; keep &= m != MI.get('lid', -1); t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
     A['v'], keep = needles(A['v'], t); t, m = t[keep], m[keep]; lit = np.isin(m, [MI[n] for n in ('light', 'skylight', 'light_office') if n in MI])
     refine.m = m; A, t = refine(A, t); m = refine.m; vm = np.zeros(len(A['v']), 'i8'); vm[t.ravel()] = np.repeat(m, 3)
     # Join identical corners.
@@ -93,9 +93,13 @@ if 'set' in WHAT:
     x0, z0, w, d = FLOOR; nx, nz = 825, 525; X, Z = np.meshgrid(x0 + (np.arange(nx) + .5) * w / nx, z0 + (np.arange(nz) + .5) * d / nz); P = np.stack([X.ravel(), np.full(X.size, .008), Z.ravel()], 1); E = bake(P, np.tile([0., 1, 0], (len(P), 1)), 'floor', 'level-1', 64, 200).reshape(nz, nx, 3); S = cv2.GaussianBlur(E, (0, 0), 2.2); g = np.abs(cv2.GaussianBlur(E, (0, 0), 1.).mean(2) - S.mean(2)) / S.mean(2); k = np.clip(g * 18, 0, 1)[..., None]; E = E * 0 + cv2.GaussianBlur(E, (0, 0), .9) * k + S * (1 - k); np.save(f'{W}/web/floor.npy', E); im = np.clip(np.sqrt(E / 12) * 255 + .5, 0, 255).astype('u1'); cv2.imwrite(f'{W}/out/floor_e.jpg', im[..., ::-1]); save('floor', dict(rect=FLOOR, emax=12, size=[nx, nz]), e=np.concatenate([np.round(np.sqrt(np.clip(E / 12, 0, 1)) * 65535), np.full((nz, nx, 1), 65535)], 2).astype('u2'))
 # ------------------------------------------------------------------ people
 def simp(v, t, target, err=.004, extra=None):
-    import meshoptimizer as mo
-    d = np.zeros(t.size, 'u4'); n = mo.simplify(d, t.astype('u4').ravel(), v.astype('f4'), target_index_count=int(target) * 3, target_error=err); return d[:n].reshape(-1, 3).astype('i8')
-KEEP = dict(boots=.2, soles=.4, laces=.5, eyelets=.25, lens=.3, frame=.6, eyes=.4, gloves=.16, collar=.5, neckband=.6, belt=.4, buckle=.6, buttons=.5, skin=.72, pouch=.45, bill=.6)
+    """Fewer triangles on the same points. extra: values per point that have to stay right in between, too."""
+    import meshoptimizer as mo, ctypes as C
+    d, i, v = np.zeros(t.size, 'u4'), t.astype('u4').ravel(), np.ascontiguousarray(v, 'f4'); n = int(target) * 3
+    if extra is None: n = mo.simplify(d, i, v, target_index_count=n, target_error=err)
+    else: f = mo.simplifier.lib.meshopt_simplifyWithAttributes; p, z = C.c_void_p, C.c_size_t; f.restype = z; f.argtypes = [p, p, z, p, z, z, p, z, p, z, p, z, C.c_float, C.c_uint, p]; a = np.ascontiguousarray(extra, 'f4'); w = np.full(a.shape[1], .1, 'f4'); n = f(d.ctypes.data, i.ctypes.data, len(i), v.ctypes.data, len(v), 12, a.ctypes.data, 4 * a.shape[1], w.ctypes.data, a.shape[1], None, n, err, 0, None)
+    return d[:n].reshape(-1, 3).astype('i8')
+KEEP = dict(boots=.2, soles=.4, laces=.5, eyelets=.25, lens=.05, bridge=.5, frame=.2, eyes=.4, gloves=.16, collar=.5, neckband=.6, belt=.4, buckle=.6, buttons=.5, skin=.72, pouch=.45, bill=.45, cap=.3, capeyelets=.3)
 def rings(t, rep, n):
     """Neighbours of every vertex in turning order (at most 8), so a normal can be taken from their positions."""
     r = rep[t]; nx = {}; [nx.setdefault(a, {}).__setitem__(b, c) for q in r.tolist() for a, b, c in ((q[0], q[1], q[2]), (q[1], q[2], q[0]), (q[2], q[0], q[1]))]; out = np.zeros((n, 8), 'i8')
@@ -110,14 +114,21 @@ def rings(t, rep, n):
 def person(who):
     import pickle
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = [q for q in (P if isinstance(P, list) else P['parts']) if q['name'] not in ('brows', 'hair')]; A = {k: G(f'{who}.{k}') for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; T, M, o, pi = [], [], 0, 0; part = []
+    from scipy.spatial import cKDTree; cap = [p for p in P if p['name'] == 'cap']
+    vo = 0; A['v'] = np.array(A['v'])
     for p in P:
+        nv = len(p['v']); h = slice(vo + nv // 2, vo + nv); vo += nv
+        if p['name'] == 'collar': A['v'][h] += A['n'][h] * .0012 * np.clip(A['col'][h, :1], 0, 1)     # with fewer triangles the lining would come through at a bend
         nt = len(p['t']); t = A['t'][pi:pi + nt].astype('i8'); m = A['m'][pi:pi + nt]; k = KEEP.get(p['name'])
-        if k: t = simp(A['v'], t, nt * k); m = np.full(len(t), m[0])
+        if k: t = simp(A['v'], t, nt * k, extra=A['col'][:, :2] if p['name'] == 'cap' else None); m = np.full(len(t), m[0])
+        if p['name'] == 'skin' and cap: d, j = cKDTree(cap[0]['v']).query(A['v'][t].reshape(-1, 3)); up = ~((d < .05) & (cap[0]['col'][j, 1] > .4)).reshape(-1, 3).all(1); t, m = t[up], m[up]     # nobody sees the scalp under a cap
         T.append(t); M.append(m); part += [p['name']] * len(t); pi += nt
     t = np.concatenate(T); m = np.concatenate(M); part = np.array(part); full = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]); t, m, part = t[full], m[full], part[full]; used = np.unique(t); mp = np.full(len(A['v']), -1); mp[used] = np.arange(len(used)); t = mp[t]; B = {k: A[k][used] for k in A if k not in ('t', 'm', 'ng')}; ng = A['ng'][used]; nv = len(used); assert nv < 65536, nv
     # Shared shading corners: cloth keeps the film's groups, skin joins texture seams.
     _, rep = np.unique(np.where(ng >= 0, ng, 10 ** 7 + np.arange(nv)), return_inverse=True); first = np.full(rep.max() + 1, -1); first[rep.ravel()[::-1]] = np.arange(nv)[::-1]; rep = first[rep.ravel()]
-    key = np.concatenate([np.round(B['v'] * 20000), np.round(B['n'] * 3)], 1).astype('i8'); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); f2 = np.full(inv.max() + 1, -1); f2[inv[::-1]] = np.arange(nv)[::-1]; rep = np.where(ng >= 0, rep, f2[inv]); ring = rings(t, rep, nv)
+    key = np.concatenate([np.round(B['v'] * 20000), np.round(B['n'] * 3)], 1).astype('i8'); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); f2 = np.full(inv.max() + 1, -1); f2[inv[::-1]] = np.arange(nv)[::-1]; rep = np.where(ng >= 0, rep, f2[inv])
+    _, tw, cnt = np.unique(np.sort(rep[t], 1), axis=0, return_inverse=True, return_counts=True); one = (cnt[tw.ravel()] == 1) | (ng[t] < 0).any(1); t, m, part = t[one], m[one], part[one]     # two sides of nothing, back to back, have no direction and would show black
+    ring = rings(t, rep, nv)
     # Garment offsets: one list of cloth points for the whole person.
     gs = [g for g in ('shirt', 'trousers', 'vest') if os.path.exists(f'{W}/pca/{who}_{g}.basis.npz')]; Z = {g: np.load(f'{W}/pca/{who}_{g}.basis.npz') for g in gs}; base = {}; c0 = 0; ga = []
     for i, g in enumerate(('shirt', 'trousers', 'vest')):
@@ -127,7 +138,6 @@ def person(who):
     for j, g in enumerate(gs): n = len(Z[g]['mean']); c = Z[g]['comps']; s = np.abs(c).reshape(K, -1).max(1); sc[j] = s; Q[:, o:o + n] = np.round(c / s[:, None, None] * 32767); o += n
     lo8 = np.clip(np.round(Q[14:] / 256.), -127, 127).astype('i1'); sc[:, 14:] *= 127 * 256 / 32767.
     cid = np.zeros(nv, 'u4'); trims = []
-    from scipy.spatial import cKDTree
     for i in base:
         inG = B['g'] == i; cl = inG & (ng >= 0); w = np.flatnonzero(cl); cid[w] = (1 << 30) | (base[i] + B['ci'][w]); tr = np.flatnonzero(inG & (ng < 0))
         if not len(tr): continue
@@ -139,10 +149,16 @@ def person(who):
     import meshoptimizer as mo; I, dr = [], []; o = 0
     for mi in dict.fromkeys(m.tolist()):
         f = m == mi; ii = t[f].astype('u4').ravel().copy(); mo.optimize_vertex_cache(ii, ii.copy(), vertex_count=nv); dr.append(dict(m=int(mi), i0=o, ni=len(ii), parts=sorted(set(part[f])))); I.append(ii); o += len(ii)
-    sh = ~np.isin(part, ['lens', 'lashes', 'eyelets', 'laces', 'snap', 'buttons', 'capbutton', 'buckle']); w = rep[t[sh]]; w = w[(w[:, 0] != w[:, 1]) & (w[:, 1] != w[:, 2]) & (w[:, 0] != w[:, 2])]; s2 = simp(B['v'], w, len(w) * .22, .02); uvs = np.abs(B['uv']).max(); us = max(1., float(uvs))
-    # Hair: every brow strand and a share of the head's, each made wider to cover the same scalp.
-    hs = np.load(f'{W}/wear/hair_{who}.npz'); n = len(hs['p']); nb = dict(red=660, orange=660, qa=520)[who]; want = dict(red=15000, orange=16000, qa=15000)[who]; r = np.random.default_rng(1); pick = np.sort(np.concatenate([r.permutation(n - nb)[:want], np.arange(n - nb, n)])); k = hs['p'].shape[1]; pts = np.unique(np.round(np.linspace(0, k - 1, min(k, dict(red=5, orange=5, qa=10)[who]))).astype(int)); hp = hs['p'][pick][:, pts]; hn = hs['n'][pick][:, pts]; hd = hs['dark'][pick][:, pts]; rad = hs['rad'][pick] * np.where(pick < n - nb, ((n - nb) / want) ** .62, 1); tone = hs['tone'][pick]; so = [q['name'] for q in P].index('skin'); s0 = sum(len(q['v']) for q in P[:so]); sk = np.flatnonzero((used >= s0) & (used < s0 + len(P[so]['v']))); root = sk[cKDTree(B['v'][sk]).query(A['v'][s0 + hs['root'][pick]])[1]]; hl, hh = hp.reshape(-1, 3).min(0), hp.reshape(-1, 3).max(0); N8 = np.round(hn / np.maximum(1e-9, np.linalg.norm(hn, axis=2, keepdims=True)) * 127 + 128)
-    B['col'] = np.clip(B['col'], 0, 2); save(who, dict(nv=nv, bones=73, head=int(G('head')[0]), lo=lo.tolist(), hi=hi.tolist(), uvs=us, draws=dr, garments=ga, K=K, K16=14, scale=sc.tolist(), cloth=int(c0), trims=len(trims), hair=dict(n=len(pick), k=len(pts), brows=nb, lo=hl.tolist(), hi=hh.tolist(), rad=float(rad.max()), col=dict(red=[.130, .083, .049], qa=[.110, .064, .037], orange=[.020, .014, .011])[who])), pos=np.concatenate([np.round((B['v'] - lo) / (hi - lo) * 65535), np.zeros((nv, 1))], 1).astype('u2'), nrm=np.concatenate([np.round(B['n'] * 32767), np.zeros((nv, 1))], 1).astype('i2'), uv=np.round(B['uv'] / us * 32767).astype('i2'), col=np.round(B['col'][:, :4] * 127).astype('u1'), bind=bind, ring=ring.astype('u2'), trim=np.array(trims, 'u4') if trims else np.zeros((1, 12), 'u4'), mean=off.astype('f4'), c16=Q[:14], c8=lo8, idx=np.concatenate(I).astype('u2'), sidx=s2.ravel().astype('u2'), hp=np.round((hp - hl) / (hh - hl) * 65535).astype('u2'), hn=np.concatenate([N8, np.round(np.clip(hd, 0, 1) * 255)[..., None]], 2).astype('u1'), hs=np.stack([root, np.round(rad / rad.max() * 65535), np.round(np.clip(tone / 2, 0, 1) * 65535)], 1).astype('u2')); print(who, nv, 'verts', len(t), 'tris', len(s2), 'shadow tris', len(trims), 'trim points', flush=True)
+    sh = ~np.isin(part, ['lens', 'bridge', 'lashes', 'eyelets', 'laces', 'snap', 'buttons', 'capbutton', 'buckle']); w = rep[t[sh]]; w = w[(w[:, 0] != w[:, 1]) & (w[:, 1] != w[:, 2]) & (w[:, 0] != w[:, 2])]; s2 = simp(B['v'], w, len(w) * .22, .02); uvs = np.abs(B['uv']).max(); us = max(1., float(uvs))
+    # Hair: a share of the head's strands, each made wider to cover the same scalp, then a share of the loose ones and all brows, as fine as they are.
+    hs = np.load(f'{W}/wear/hair_{who}.npz'); n = len(hs['p']); nb = dict(red=660, orange=660, qa=520)[who]; want = dict(red=15000, orange=16000, qa=15000)[who]; r = np.random.default_rng(1); lone = hs['lone'] > 0; mass, few = (r.permutation(np.flatnonzero(f[:n - nb])) for f in (~lone, lone)); few = few[:len(few) // 2]; pick = np.concatenate([np.sort(mass[:want]), few, np.arange(n - nb, n)]); nf = len(few) + nb
+    k = hs['p'].shape[1]; pts = np.unique(np.round(np.linspace(0, k - 1, min(k, dict(red=5, orange=5, qa=10)[who]))).astype(int)); hp = hs['p'][pick][:, pts]; hn = hs['n'][pick][:, pts]; hd = hs['dark'][pick][:, pts]; rad = hs['rad'][pick] * np.where(lone[pick], 1, (len(mass) / want) ** .62); tone = hs['tone'][pick]; hl, hh = hp.reshape(-1, 3).min(0), hp.reshape(-1, 3).max(0); N8 = np.round(hn / np.maximum(1e-9, np.linalg.norm(hn, axis=2, keepdims=True)) * 127 + 128)
+    so = [q['name'] for q in P].index('skin'); s0 = sum(len(q['v']) for q in P[:so]); sk = np.flatnonzero((used >= s0) & (used < s0 + len(P[so]['v']))); at = s0 + hs['root'][pick]; root = sk[cKDTree(B['v'][sk]).query(A['v'][at])[1]]
+    # Where one lip lies on the other hardly any light gets in: noted in the fourth value of the skin's points.
+    lip = sk[B['col'][sk, 0] > .1]; q, e = B['v'][lip], B['n'][lip]; d = np.linalg.norm(q[:, None] - q, axis=2); d[(e @ e.T > -.2) | (np.einsum('ij,ikj->ik', e, q[None] - q[:, None]) < 0)] = 1; d = np.clip((d.min(1) - .0008) / .0055, 0, 1); B['col'][lip, 3] = .08 + .92 * d * d * (3 - 2 * d)
+    # Strands on the neck follow its skin when the head nods; the cap holds those at its hem.
+    hb = int(G('head')[0]); loose = lambda wi, ww: 1 - (ww * (wi == hb)).sum(-1); j = np.flatnonzero(pick < len(hs['wi'])); follow = np.zeros(len(pick)); follow[j] = np.clip(loose(hs['wi'][pick[j], 0], hs['ww'][pick[j], 0]) / np.maximum(.02, loose(A['wi'][at[j]], A['ww'][at[j]])), 0, 1)
+    B['col'] = np.clip(B['col'], 0, 2); save(who, dict(nv=nv, bones=73, head=int(G('head')[0]), lo=lo.tolist(), hi=hi.tolist(), uvs=us, draws=dr, garments=ga, K=K, K16=14, scale=sc.tolist(), cloth=int(c0), trims=len(trims), hair=dict(n=len(pick), k=len(pts), fine=nf, lo=hl.tolist(), hi=hh.tolist(), rad=float(rad.max()), col=dict(red=[.160, .106, .066], qa=[.104, .061, .038], orange=[.028, .020, .016])[who])), pos=np.concatenate([np.round((B['v'] - lo) / (hi - lo) * 65535), np.zeros((nv, 1))], 1).astype('u2'), nrm=np.concatenate([np.round(B['n'] * 32767), np.zeros((nv, 1))], 1).astype('i2'), uv=np.round(B['uv'] / us * 32767).astype('i2'), col=np.round(B['col'][:, :4] * 127).astype('u1'), bind=bind, ring=ring.astype('u2'), trim=np.array(trims, 'u4') if trims else np.zeros((1, 12), 'u4'), mean=off.astype('f4'), c16=Q[:14], c8=lo8, idx=np.concatenate(I).astype('u2'), sidx=s2.ravel().astype('u2'), hp=np.round((hp - hl) / (hh - hl) * 65535).astype('u2'), hn=np.concatenate([N8, np.round(np.clip(hd, 0, 1) * 255)[..., None]], 2).astype('u1'), hs=np.stack([root, np.round(rad / rad.max() * 65535), np.round(np.clip(tone / 2, 0, 1) * 65535), np.round(follow * 65535)], 1).astype('u2')); print(who, nv, 'verts', len(t), 'tris', len(s2), 'shadow tris', len(trims), 'trim points', flush=True)
 if 'people' in WHAT:
     for who in ('red', 'orange', 'qa'): person(who)
 # ------------------------------------------------------------------ each level: how the cloth moves, 12 times a second
@@ -174,7 +190,7 @@ if 'tex' in WHAT:
         elif im.shape[2] == 4 and (im[..., 3] == 255).all(): im = im[..., :3]
         else: meta['alpha'] = 1
         cv2.imwrite(f, im, [cv2.IMWRITE_WEBP_QUALITY, q]); done[k] = meta; return meta
-    BIG = {'signs': 2048, 'floor': 1024, 'labels': 1024, 'panel_text': 1024, 'strap_text': 768, 'fin': 1024, 'flag': 1024, 'door': 1024, 'screens': 1024}; out = []
+    BIG = {'signs': 2048, 'floor': 1024, 'labels': 1024, 'panel_face': 2048, 'panel_text': 1024, 'strap_text': 768, 'fin': 1024, 'flag': 1024, 'door': 1024, 'screens': 1024}; out = []
     for n, r in zip(MATS, MT):
         d = dict(name=n, r=[round(float(x), 5) for x in r[:28]]); person_ = '.' in n
         for slot, j in (('base', 9), ('tile', 10), ('nh', 11), ('trough', 12), ('nor', 13), ('micro', 14)):
@@ -191,7 +207,7 @@ if 'tex' in WHAT:
     keep = {f'{k}.webp' for k in refs}; [os.remove(f'{OUT}/tex/{f}') for f in os.listdir(OUT + '/tex') if f not in keep]
     agx = np.fromfile(f'{W}/film/agx.f32', 'f4'); a8 = np.clip(np.round(agx * 255), 0, 255).astype('u1').reshape(-1, 3); Z = np.load(f'{W}/set/props.npz'); json.dump(dict(mats=out, tex={k: {a: b for a, b in m.items() if a != 'f'} for k, m in refs.items()}), open(f'{OUT}/materials.json', 'w'), separators=(',', ':')); print(len(refs), 'textures', sum(os.path.getsize(f'{OUT}/tex/{f}') for f in keep) / 1e6, 'MB')
     # Tools and parts, with how enclosed each point is.
-    ao = {}; b = np.fromfile(f'{W}/pack/props_ao.bin', 'i4'); f4 = b.view('f4'); o = 0
+    subprocess.run([f'{W}/film/bake', W, 'level-1', 'props=1', f'to={W}/pack/props_ao.bin'], check=True, stderr=subprocess.DEVNULL); ao = {}; b = np.fromfile(f'{W}/pack/props_ao.bin', 'i4'); f4 = b.view('f4'); o = 0
     for p in PROPS: n = b[o]; ao[p] = f4[o + 1:o + 1 + n]; o += 1 + n
     V = {k: [] for k in ('pos', 'nrm', 'uv', 'c', 'idx')}; P = []; ov = oi = 0
     for p in PROPS:

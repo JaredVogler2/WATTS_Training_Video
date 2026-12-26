@@ -34,49 +34,49 @@
       "checksum": "33a436592a18d3237211369af3c4068a"
     },
     "static/assets/live/floor.pack": {
-      "checksum": "0156bdc9b5712773b4fde47f4b00cad4"
+      "checksum": "2bd40ff22dfd8140fda74ac31f1972c9"
     },
     "static/assets/live/hall.pack": {
-      "checksum": "54e5c0993695b4c6e8ca481d85b555ed"
+      "checksum": "43f60b4f99550c7c2d26227b99ea918e"
     },
     "static/assets/live/level-1.pack": {
-      "checksum": "ee0a76bcc604ba496b0925e0c1c57a64"
+      "checksum": "869b673cb52182cc8aad0e135f721793"
     },
     "static/assets/live/level-2.pack": {
-      "checksum": "58155bd98865fea50167c9ce8e59ef4e"
+      "checksum": "5bbc78392729909596f40abfabd910ca"
     },
     "static/assets/live/level-3.pack": {
-      "checksum": "fe146414f2eb4218d589701ee8983fc7"
+      "checksum": "820780044fa63ead71dade44650a7f42"
     },
     "static/assets/live/light.pack": {
-      "checksum": "6a4b6a8f803c96a57941fdbc490de424"
+      "checksum": "a23fda355113fb33f96c5f45736513cf"
     },
     "static/assets/live/materials.json": {
-      "checksum": "2ccef4183ded83c61795bad689edcfbb"
+      "checksum": "ec2e3a48e6d15ec21a18cdc21694dcb7"
     },
     "static/assets/live/orange.pack": {
-      "checksum": "eadc0b0ae41b8cfcbf2d16a9077360cc"
+      "checksum": "af9fb82424db4127aa70ee5301656a17"
     },
     "static/assets/live/panel8.pack": {
-      "checksum": "177bb0520c4a452d2008278326441181"
+      "checksum": "ca94561bea516f0030c32be944444791"
     },
     "static/assets/live/props.pack": {
-      "checksum": "b49d2680b779f2a44f08d2b0ca018843"
+      "checksum": "bd369a4b912b815bb09cedd8ec156c9c"
     },
     "static/assets/live/qa.pack": {
-      "checksum": "ceaf774bce53d0080629fdf6131aca1e"
+      "checksum": "0eb3b7ef3c03c0d00cec1bf1e6a33ed7"
     },
     "static/assets/live/red.pack": {
-      "checksum": "85173f17a69f9263145ebeb875a30f97"
+      "checksum": "95a205ff93e7015b3cd95489f7500d1b"
     },
     "static/assets/live/rigs.json": {
-      "checksum": "2f4844d52bd98a726dcbd4b202da9dd6"
+      "checksum": "b8067df12aa740a69892165606ecdba1"
     },
     "static/assets/live/strap4.pack": {
-      "checksum": "18f3eac2fbd6f53c9b9f825188e0e692"
+      "checksum": "e6088c1d811b293eebc05542edb9803e"
     },
     "static/assets/live/strap6.pack": {
-      "checksum": "1b4c5a019ad8910d6e66892d1d8542a2"
+      "checksum": "66312c9a7a89b152b5678d090c528636"
     },
     "static/assets/live/tex/Hair_bun_brown.webp": {
       "checksum": "1ff362f961bfa36f7744748f49b394e5"
@@ -169,7 +169,7 @@
       "checksum": "a90509fde886371ba764771e3689a526"
     },
     "static/assets/live/tex/labels.webp": {
-      "checksum": "fa45e0fc57801d2dbc4418af8f21334d"
+      "checksum": "06879ec455f1af18e57a8dcec1837724"
     },
     "static/assets/live/tex/metal_d.webp": {
       "checksum": "f0a49f3ea702e44148b6bfcca9cfb816"
@@ -181,28 +181,28 @@
       "checksum": "947db3ba45ec25a33f7db3752616b8db"
     },
     "static/assets/live/tex/orange_shirt_c.webp": {
-      "checksum": "b2c3bf3521345905c80a275c0e2ad404"
+      "checksum": "1fe0a6b1726ad8751a6d6f7db9b3fed6"
     },
     "static/assets/live/tex/orange_shirt_c_512.webp": {
-      "checksum": "df8cbfe2ae21de42a0290a97a3221094"
+      "checksum": "03ee7c87d80659b93b7895856b015840"
     },
     "static/assets/live/tex/orange_shirt_n_d.webp": {
-      "checksum": "b8d33194ba9b4369e5b2015782d29589"
+      "checksum": "86d26d1d31160635eab9548835ae7f81"
     },
     "static/assets/live/tex/orange_skin_h.webp": {
-      "checksum": "e65d4f79c3a4eff1d693ad840499530c"
+      "checksum": "fcef09bdf82884802283525be30f1f95"
     },
     "static/assets/live/tex/orange_skin_n_d.webp": {
-      "checksum": "fb2b18cab3c9d57394b6ccfc3a554ce6"
+      "checksum": "e1351f9aaf10765a5a6aac0f7017fd40"
     },
     "static/assets/live/tex/orange_trousers_c.webp": {
-      "checksum": "da0fc78dccf4cbcb35ac6006e93a7ad4"
+      "checksum": "c23836ebbb37ae494123ca2aa5b1bb42"
     },
     "static/assets/live/tex/orange_trousers_c_512.webp": {
-      "checksum": "0e917a80eff3973ac94012e8b69d019a"
+      "checksum": "176883b27938d565dd6eec29d28dcea8"
     },
     "static/assets/live/tex/orange_trousers_n_d.webp": {
-      "checksum": "7e8c21d3455d5b3bd9a0ef7490b94ad4"
+      "checksum": "14289ae604586ddb1c62434c96b8a0d5"
     },
     "static/assets/live/tex/paint_d.webp": {
       "checksum": "0dbdb3c9bcec83013fee7dac01fdfdc2"
@@ -213,8 +213,11 @@
     "static/assets/live/tex/paint_h_512.webp": {
       "checksum": "e7182fb1c9c3e236498a12da2ad0ab34"
     },
+    "static/assets/live/tex/panel_face.webp": {
+      "checksum": "92d3d956346569b685fe050751ca4642"
+    },
     "static/assets/live/tex/panel_text.webp": {
-      "checksum": "5954963853a5b6031a5b8e364d4be130"
+      "checksum": "147a7826e58f4b98220e9776bd94fcb5"
     },
     "static/assets/live/tex/plastic_d.webp": {
       "checksum": "095f1095346ab41ec093398860929aab"
@@ -226,28 +229,28 @@
       "checksum": "fa229374796c891154481a12cd87dc0a"
     },
     "static/assets/live/tex/qa_shirt_c.webp": {
-      "checksum": "d4d434719f3a2aad0465e804a6981946"
+      "checksum": "b7a5bb1ff44d3691889ffea6df23c03f"
     },
     "static/assets/live/tex/qa_shirt_c_512.webp": {
-      "checksum": "ed2f0d10cf80825cea930554880c3b4c"
+      "checksum": "08075d3f0059a60efb77117051a12c57"
     },
     "static/assets/live/tex/qa_shirt_n_d.webp": {
-      "checksum": "e6eabbd1bd55004ce06ed9e14cac278e"
+      "checksum": "c5a11d7004b4c702bac63e27835c92b5"
     },
     "static/assets/live/tex/qa_skin_h.webp": {
-      "checksum": "05076e36faf7328e90db85a7e799acf8"
+      "checksum": "170a5ac48381324714cf2623e4be8118"
     },
     "static/assets/live/tex/qa_skin_n_d.webp": {
-      "checksum": "156cd647285c11ff15cb9a4534e60bf6"
+      "checksum": "7788c78b7c8044ffe99d5abc8819def8"
     },
     "static/assets/live/tex/qa_trousers_c.webp": {
-      "checksum": "8e799f012f29cd074a33b6e40c2eb96d"
+      "checksum": "0f44f5b55dcab2c69ca7a4e47198cf93"
     },
     "static/assets/live/tex/qa_trousers_c_512.webp": {
-      "checksum": "1f1fa1c30c47ff45d201a35ea8bea1d0"
+      "checksum": "d5f4ad6f9c5cb3b2ff0e56253f6c2464"
     },
     "static/assets/live/tex/qa_trousers_n_d.webp": {
-      "checksum": "024283f062e39732e50679db15e6587b"
+      "checksum": "45c194d72a1d1bdd62cf9ffba3aea5ac"
     },
     "static/assets/live/tex/qa_vest_c.webp": {
       "checksum": "86f31916bdcae512bb806448d06f2f94"
@@ -256,28 +259,28 @@
       "checksum": "7554657554af838405add93c3bbc2db6"
     },
     "static/assets/live/tex/red_shirt_c.webp": {
-      "checksum": "a45fd8bff7442102978be9c17b298517"
+      "checksum": "56dccc6890a22c4d525a54d45f2554ea"
     },
     "static/assets/live/tex/red_shirt_c_512.webp": {
-      "checksum": "1ab44443e2bba66843f7c5fd21f163c8"
+      "checksum": "f3df5d1891f37253a0150291a0900583"
     },
     "static/assets/live/tex/red_shirt_n_d.webp": {
-      "checksum": "d2bd4ae9146b351e6ce5d6de704bbbac"
+      "checksum": "6cc9ca575360dec51a6a7d1606a5b1b9"
     },
     "static/assets/live/tex/red_skin_h.webp": {
-      "checksum": "815b72b9c83c7fccca064a3244b5f6cc"
+      "checksum": "94ff88ea54a732badf3e94b566b0ac0b"
     },
     "static/assets/live/tex/red_skin_n_d.webp": {
-      "checksum": "0b7ad5eb8a0be8719f17fd905eac57d3"
+      "checksum": "b7b4fe6aec4d76b2e8b01562b5c5fa0f"
     },
     "static/assets/live/tex/red_trousers_c.webp": {
-      "checksum": "d1e589df52233aa60d55525dc428ce0f"
+      "checksum": "4640a09a5854c97ea179c8ea6c4bef33"
     },
     "static/assets/live/tex/red_trousers_c_512.webp": {
-      "checksum": "29b3dc20c0cebc1e7dd640937db1f7a5"
+      "checksum": "f3a675e6d116cda936362f8d8199a95d"
     },
     "static/assets/live/tex/red_trousers_n_d.webp": {
-      "checksum": "1a7b862f4f318e6a33f5a8aab1a410f7"
+      "checksum": "77be8c735179ddcb88b4859cdc1628a7"
     },
     "static/assets/live/tex/ribs_d.webp": {
       "checksum": "e0bdca5dbf4919f76c9e2d80c601ff6f"
@@ -301,7 +304,7 @@
       "checksum": "40a226cbdfba68323e5c7570e2b2b4f6"
     },
     "static/assets/live/tex/signs.webp": {
-      "checksum": "ccea945cd8f14ef3981d348eb9733843"
+      "checksum": "09093e1dbe1b7a4c94a4b24aaf06bcfd"
     },
     "static/assets/live/tex/skin.webp": {
       "checksum": "7388b04d368fe16b1db102b61ff0cc23"
@@ -397,52 +400,52 @@
       "checksum": "e20b2203a93f73a838c1c79fcf33c73d"
     },
     "static/js/core/gait.js": {
-      "checksum": "2177560179c6b236899099fa9404f431"
+      "checksum": "2813829a18c21729affa25e2edd1fcbf"
     },
     "static/js/core/grade.js": {
       "checksum": "23366c315609b4bccede4c061cd9ac41"
     },
     "static/js/core/layout.js": {
-      "checksum": "0fb2cb5eac8d240eeba6a94ac730f880"
+      "checksum": "6bc22240e3fee78fab46b135a6a4cf7f"
     },
     "static/js/core/mapping.js": {
       "checksum": "d0958854c4eeb3afab1a0f1c3d23ffff"
     },
     "static/js/core/path.js": {
-      "checksum": "1cdcc418e17e106793b34e2ce8cdac3c"
+      "checksum": "23e27381d8e31f4c5ddcd7a41bd22a29"
     },
     "static/js/core/poses.js": {
-      "checksum": "a67a513df317977dbf1c4f107b8ae832"
+      "checksum": "07c48e926e68c510b79684119ec2c9b8"
     },
     "static/js/core/timeline.js": {
-      "checksum": "ea1f6dba305211334fabb63450dd2f0b"
+      "checksum": "a5cbd497bb3779e05efaaf0354a90f30"
     },
     "static/js/core/vec.js": {
-      "checksum": "0a62a709dcebe07fe5901d98908dccfa"
+      "checksum": "dde9eeefc0cc50d0c0accc4859cb36f4"
     },
     "static/js/render/assets.js": {
       "checksum": "e6ef0021edbcbbe53e06c7aacb4cd35f"
     },
     "static/js/render/camera.js": {
-      "checksum": "daadb203bea82c7e05844f056c4610ba"
+      "checksum": "fe72710638d3201dab5197b05a68134d"
     },
     "static/js/render/crew.js": {
-      "checksum": "aae82f778f1d317046a4a7e50e936ecc"
+      "checksum": "c8ff848b235f907b68983e02f6b80a9f"
     },
     "static/js/render/glsl.js": {
-      "checksum": "62ef8f9e5d7507829c265213bcf654a8"
+      "checksum": "845e11dbd90bea3325bc6fed5f0fe5ca"
     },
     "static/js/render/hand.js": {
-      "checksum": "36855174d8e326662f510ec04ee34699"
+      "checksum": "40cdfdde08059b346e2479867eceb539"
     },
     "static/js/render/handling.js": {
-      "checksum": "d37dda54319912266e0c1853314cc99d"
+      "checksum": "cd0f538e2e1b11128cd2d6b79e176561"
     },
     "static/js/render/human.js": {
-      "checksum": "70df588636969effe83a15557d537cee"
+      "checksum": "9727e5c9cda38fb32142c3ef7ae12120"
     },
     "static/js/render/scene3d.js": {
-      "checksum": "537a0319360507aaacbdf0405c85564b"
+      "checksum": "9aa0e19d02c1d2e4167bfa9fbb050b6f"
     },
     "static/js/render/screens.js": {
       "checksum": "49014676a789a9a1d309c1b75eb4d04f"
@@ -451,10 +454,10 @@
       "checksum": "aa5a88ed22a36cf3ac5a65cac61c81b6"
     },
     "static/js/render/stage.js": {
-      "checksum": "f80928ae64933a459d43c0b1b31d439c"
+      "checksum": "1614712500b0d771cc8ff2f33af20274"
     },
     "static/js/render/toolmeta.js": {
-      "checksum": "7e960ed785511e197972b230a6e5af1b"
+      "checksum": "f02be44dbf60c1560677e9224e21d87d"
     },
     "static/js/render/workstate.js": {
       "checksum": "e8d28b0b0cc9c22373d0a08884a81d59"
@@ -466,7 +469,7 @@
       "checksum": "2dd0c91ce4723136f1517d58a38a2145"
     },
     "static/js/scenarios/level1.js": {
-      "checksum": "601e5ed7182bbf33278243739167b5b0"
+      "checksum": "1f7d2de95ac7d38edb658848be9c8a72"
     },
     "static/js/scenarios/level2.js": {
       "checksum": "95fe52851bdf218108efeee81969e1f4"
@@ -508,7 +511,7 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "bdfffea86915e516c7248d2bbd2a82f1"
+      "checksum": "e7c1d597df41dce6e519c4a1c7e30cd9"
     },
     "static/js/ui/tags.js": {
       "checksum": "8a31bb538ec15ddafebe1432bebbf1cc"

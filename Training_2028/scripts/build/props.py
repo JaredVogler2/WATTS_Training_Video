@@ -5,8 +5,9 @@
 Each tool's origin is on its working axis, +Z is the working direction and +Y is up, so a bit still
 lands on its hole. Sizes follow the grip-to-tip lengths in core/poses.js.
 """
-import sys, numpy as np
+import sys, numpy as np, job
 from PIL import Image, ImageDraw, ImageFont
+from scipy.spatial import Delaunay
 from kit import Kit, rotX, rotY, rotZ, unit
 D = sys.argv[1]; K = Kit(); X, Y, Z = np.eye(3); rng = np.random.default_rng(5)
 YC, RF = 3.9, 2.9
@@ -22,9 +23,13 @@ class Sheet:
     def text(s, xy, t, **k): s.d.text((xy[0] * SS, xy[1] * SS), t, **k)
 G = Sheet(); F0 = FNT; FNT = lambda s, b=True: F0(s * SS, b); HAND = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/breip/Breip.ttf', s * SS)
 def cell(name, x, y, w, h, bg, draw): G.rectangle([x, y, x + w - 1, y + h - 1], fill=bg); draw(x, y, w, h); CELL[name] = ((x / 1024, 1 - (y + h) / 1024), ((x + w) / 1024, 1 - y / 1024))
+def upto(t, size, w, b=True):
+    """The largest font up to a size in which a line stays clear of what stands next to it."""
+    while FNT(size, b).getlength(t) > w * SS: size -= 1
+    return FNT(size, b)
 def asset(model, num, col):
     def f(x, y, w, h):
-        G.rectangle([x, y, x + w, y + h], fill=col); G.rectangle([x + 5, y + 5, x + w - 6, y + h - 6], fill='#e2e1d8'); G.text((x + 16, y + 12), model, fill='#1b2023', font=FNT(38)); G.text((x + 16, y + 62), num, fill='#1b2023', font=FNT(30, False)); r = np.random.default_rng(len(num) + ord(num[-1])); q = x + w - 178
+        G.rectangle([x, y, x + w, y + h], fill=col); G.rectangle([x + 5, y + 5, x + w - 6, y + h - 6], fill='#e2e1d8'); G.text((x + 16, y + 34), model, fill='#1b2023', font=upto(model, 38, w - 214), anchor='lm'); G.text((x + 16, y + 78), num, fill='#1b2023', font=upto(num, 28, w - 214, False), anchor='lm'); r = np.random.default_rng(len(num) + ord(num[-1])); q = x + w - 178
         while q < x + w - 20: t = int(r.integers(2, 6)); G.rectangle([q, y + 18, q + t - 1, y + h - 24], fill='#15191b'); q += t + int(r.integers(2, 5))
     return f
 cell('drill', 0, 0, 448, 112, '#d9d9d2', asset('AIR DRILL', 'AT-1402   2700 RPM', '#17435e')); cell('driver', 0, 120, 448, 112, '#d9d9d2', asset('DRIVER', 'AT-3156   18 V', '#8a6a10')); cell('seal', 0, 240, 448, 112, '#d9d9d2', asset('SEALANT B-2', 'LOT 212   EXP 06/28', '#3b4043'))
@@ -46,7 +51,15 @@ def tag(kind):
     return f
 for i, k in enumerate(('accept', 'final', 'reject')): cell('tag_' + k, 0, 380 + i * 168, 460, 160, '#ffffff', tag(k))
 def tot(x, y, w, h): G.text((x + 14, y + 8), 'STAND 14', fill='#ffffff', font=FNT(52)); G.text((x + 14, y + 66), 'TOOL CONTROL  T-14-02', fill='#dfe6ee', font=FNT(28, False))
-cell('tote', 480, 640, 420, 110, '#173e6c', tot); IMG.save(f'{D}/tex/labels.png')
+cell('tote', 480, 640, 420, 110, '#173e6c', tot)
+def plaque(rows, bar=0):
+    def f(x, y, w, h):
+        G.rectangle([x + 2, y + 2, x + w - 3, y + h - 3], outline='#3a4043', width=1)
+        for t, q, s, b in rows: G.text((x + 12, y + q), t, fill='#1c2023', font=upto(t, s, w - bar - 30, b))
+        r = np.random.default_rng(7); q = x + w - bar - 12
+        while bar and q < x + w - 14: t = int(r.integers(1, 4)); G.rectangle([q, y + 14, q + t - 1, y + h - 16], fill='#15191b'); q += t + int(r.integers(1, 4))
+    return f
+cell('panel', 480, 770, 330, 132, '#eceee9', plaque((('ACCESS PANEL 141AL', 10, 24, 1), ('P/N 141Z4412-7', 44, 21, 0), ('S/N 00218', 70, 21, 0), ('INSP  27   DATE 11/28', 98, 17, 0)), 96)); cell('unit', 480, 912, 320, 80, '#d9dbd6', plaque((('P2417  LIGHTING CONTROL', 8, 20, 1), ('28 VDC   4 A   S/N 3307', 40, 19, 0)))); IMG.save(f'{D}/tex/labels.png')
 def wrapped(name, r, z0, z1, a0, a1, y=0.0, n=14):
     """A decal bent round a barrel along Z."""
     (u0, v0), (u1, v1) = CELL[name]; a = np.linspace(a0, a1, n); z = np.array([z0, z1]); P = np.stack([np.stack([r * np.cos(a), y + r * np.sin(a), np.full(n, k)], -1) for k in z]); uv = np.stack(np.broadcast_arrays(np.array([u0, u1])[:, None], np.linspace(v0, v1, n)[None]), -1) if z0 < z1 or 1 else None; N = np.stack([np.cos(a), np.sin(a), 0 * a], -1); V = P.reshape(-1, 3); i = np.arange(n - 1); T = np.concatenate([np.stack([i, i + 1, i + n], 1), np.stack([i + 1, i + n + 1, i + n], 1)]); e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * np.r_[N, N][T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]; K.add('labels', V, np.r_[N, N], T, uv.reshape(-1, 2))
@@ -94,7 +107,7 @@ def twist(z0, z1, r, tip, turns=5.2):
 def driver():
     K.zone = 'driver'
     lz('tool_gray', [(.001, -.088), (.020, -.088), (.0265, -.085), (.0295, -.079), (.0305, -.070), (.0305, -.052), (.0298, -.050), (.001, -.050)]); lz('tool_yellow', [(.001, -.050), (.0312, -.050), (.0318, -.046), (.0318, .040), (.0310, .046), (.001, .046)]); lz('tool_gray', [(.001, .046), (.0312, .046), (.0305, .062), (.0282, .074), (.001, .074)]); knurl('grip', .0278, .074, .101, 9); lz('tool_steel', [(.001, .101), (.0225, .101), (.0205, .106), (.0125, .112), (.0118, .131), (.0132, .133), (.0132, .149), (.0118, .151), (.001, .151)], seg=30)
-    lz('tool_steel', [(.001, .15), (.0037, .15), (.0037, .245), (.0031, .249), (.0031, .262), (.0009, .270), (.001, .270)], seg=6)
+    lz('tool_steel', [(.001, .15), (.0037, .15), (.0037, .249), (.0047, .253), (.0047, .257), (.001, .2585)], seg=6); K.extrude('tool_steel', slots(.90, 1), (0, 0, .255), (0, 0, .270))
     for s in (-1, 1): [K.box('bore', (s * .0290, .0055 * (k - 2), -.069), (.004, .0022, .015), .0008) for k in range(5)]; wrapped('driver', .03195, .034, -.040, -.32, .32) if s > 0 else wrapped('driver', .03195, -.040, .034, np.pi + .32, np.pi - .32); screw((s * .0245, -.017, .030), (s, 0, 0)); screw((s * .0245, -.017, -.030), (s, 0, 0))
     K.loft('tool_yellow', [((0, -.020, -.036), X, Z, .0195, .038, 2.6), ((0, -.034, -.040), X, Z, .0178, .0285, 2.6), ((0, -.046, -.043), X, Z, .0170, .0235, 2.7)], 32); fist('grip', -.043, -.140, .0170, .0218, -.0415, .14, 16, grooves=6)
     K.loft('tool_red', [((0, -.041, -.0125), X, Z, .0068, .0075, 3), ((0, -.052, -.0085), X, Z, .0072, .0066, 3), ((0, -.064, -.0125), X, Z, .0068, .0060, 3)], 18)
@@ -140,8 +153,8 @@ def fasteners(n, w, d, y, L, r, head, hexed):
         a, e = rng.uniform(0, 2 * np.pi), rng.uniform(-.35, .35); ax = np.array([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)]); lim = np.array([w, 0, d]) / 2 - L * .42; c = np.array([rng.uniform(-1, 1) * lim[0], y + rng.uniform(0, .012), rng.uniform(-1, 1) * lim[2]]); K.lathe(head, [(.0004, -L / 2 - r * .7), (r * 1.7, -L / 2 - r * .6), (r * 1.75, -L / 2 - r * .1), (r, -L / 2), (r, L / 2 - r * .5), (r * .7, L / 2), (.0004, L / 2)], c, ax, 10)
         if hexed: c = np.array([rng.uniform(-1, 1) * lim[0], y + rng.uniform(.004, .016), rng.uniform(-1, 1) * lim[2]]); K.lathe('collar_gold', [(r * 1.05, 0), (r * 1.7, 0), (r * 1.7, r * 2.2), (r * 1.05, r * 2.2), (r * 1.05, 0)], c, unit(rng.normal(size=3)), 6)
 def bin_(name, col, lab, items):
-    K.zone = name; w, d, h, t = .172, .125, .086, .0032; y0 = -.054; K.box(col, (0, y0 + t / 2, 0), (w, t, d), .0012); K.box(col, (0, y0 + h / 2, -d / 2), (w, h, t), .0012); K.box(col, (0, y0 + .026, d / 2), (w, .052, t), .0012, rotX(.12)); [K.extrude(col, [(-d / 2, 0), (d / 2, 0), (d / 2 + .006, .052), (d / 2 - .022, .060), (d / 2 - .045, h), (-d / 2, h)], (s * w / 2 - t / 2, y0, 0), (s * w / 2 + t / 2, y0, 0)) for s in (-1, 1)]; [K.box(col, (0, y0 + h - .002, -d / 2 - .002), (w + .004, .008, .008), .002)]; K.plate('labels', (0, y0 + .028, d / 2 + .0032), X, unit(np.array([0, 1, .12])), .112, .042, CELL[lab], .001); items()
-def case(name, col, lab): K.zone = name; K.box(col, (0, -.0125, 0), (.212, .023, .125), .005); K.box(col, (0, .0118, 0), (.212, .0235, .125), .005); K.box('plastic_black', (0, 0, 0), (.206, .003, .119), .0008); [K.box('steel', (x, -.001, .0635), (.022, .017, .003), .001) for x in (-.066, .066)]; [K.box('plastic_black', (x, .003, .068), (.012, .008, .012), .002) for x in (-.024, .024)]; K.box('plastic_black', (0, .003, .0745), (.060, .010, .008), .003); K.plate('labels', (0, .0236, -.004), X, -Z, .128, .048, CELL[lab], .0004)
+    K.zone = name; w, d, h, t = .172, .125, .086, .0032; y0 = -.054; K.box(col, (0, y0 + t / 2, 0), (w, t, d), .0012); K.box(col, (0, y0 + h / 2, -d / 2), (w, h, t), .0012); K.box(col, (0, y0 + .026, d / 2), (w, .052, t), .0012, rotX(.12)); [K.extrude(col, [(-z, y) for z, y in ((-d / 2, 0), (d / 2, 0), (d / 2 + .006, .052), (d / 2 - .004, .060), (d / 2 - .014, h), (-d / 2, h))], (s * w / 2 - t / 2, y0, 0), (s * w / 2 + t / 2, y0, 0)) for s in (-1, 1)]; [K.box(col, (0, y0 + h - .002, -d / 2 - .002), (w + .004, .008, .008), .002)]; K.plate('labels', (0, y0 + .028, d / 2 + .0032), X, unit(np.array([0, 1, .12])), .112, .042, CELL[lab], .001); items()
+def case(name, col, lab): K.zone = name; K.box(col, (0, -.0125, 0), (.212, .023, .125), .005); K.box(col, (0, .0118, 0), (.212, .0235, .125), .005); K.box('plastic_black', (0, 0, 0), (.206, .003, .119), .0008); [K.box('steel', (x, -.001, .0635), (.022, .017, .003), .001) for x in (-.066, .066)]; [K.box('plastic_black', (x, .003, .0640), (.012, .008, .005), .0015) for x in (-.024, .024)]; K.box('plastic_black', (0, .003, .0655), (.060, .010, .0045), .0018); K.plate('labels', (0, .0236, -.004), X, -Z, .128, .048, CELL[lab], .0004)
 # ------------------------------------------------------------------ workpieces
 def arc(u, v, r): f = v / RF; return np.stack(np.broadcast_arrays(u, r * np.sin(f), r * np.cos(f) - RF), -1)
 def patch(mat, w, h, out, nu=24, nv=18, uv=1.0, flip=False, ox=0, oy=0, rnd=0.0):
@@ -150,52 +163,105 @@ def patch(mat, w, h, out, nu=24, nv=18, uv=1.0, flip=False, ox=0, oy=0, rnd=0.0)
     P = arc(u + ox, v + oy, RF + out); K.grid(mat, P if flip else P[::-1], np.stack([u, v], -1) * uv if flip else np.stack([u, v], -1)[::-1] * uv); return P
 def border(mat, P, d):
     R = np.concatenate([P[:, 0], P[-1, 1:], P[-2::-1, -1], P[0, -2:0:-1]]); R = np.vstack([R, R[:1]]); n = unit(R * [0, 1, 1] + [0, 0, RF]); q = np.stack([R, R - n * d]); N = np.cross(np.gradient(R, axis=0), n); c = R - R.mean(0); N = unit(N) * np.sign((N * c).sum(1))[:, None]; m = len(R); i = np.arange(m - 1); T = np.concatenate([np.stack([i, i + 1, i + m], 1), np.stack([i + 1, i + m + 1, i + m], 1)]); V = q.reshape(-1, 3); W = np.r_[N, N]; e = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fl = (e * W[T].mean(1)).sum(1) < 0; T[fl] = T[fl][:, ::-1]; K.add(mat, V, W, T)
-HOLES = [(.36, .24), (.43, 0), (.36, -.24), (0, -.24), (0, .24), (-.36, .24), (-.36, -.24), (-.43, 0)]
+# ------------------------------------------------------------------ access panel and the opening it closes
+W, H, RND, RISE, RAMP = .9, .62, .045, .0013, .14       # the panel and its corners; how far the skin round it rises to meet its face, and over what distance
+HOLES = job.HOLES
 def on_arc(u, v, out=0.0): f = v / RF; n = np.array([0, np.sin(f), np.cos(f)]); return np.array([u, 0, -RF]) + n * (RF + out), n
+def outline(e=0.0, w=W, h=H, r=RND, nu=34, nv=48):
+    """A rounded rectangle, e metres larger all round, counter-clockwise. It has the same number of corners whatever its size."""
+    w, h, r = w / 2 + e, h / 2 + e, r + e; a = np.linspace(0, np.pi / 2, 13); C = [np.array([x * (w - r), y * (h - r)]) + r * np.stack([np.cos(a + t), np.sin(a + t)], 1) for x, y, t in ((1, 1, 0), (-1, 1, np.pi / 2), (-1, -1, np.pi), (1, -1, np.pi * 1.5))]
+    return np.concatenate([q for i in range(4) for q in (C[i], C[i][-1] + (C[(i + 1) % 4][0] - C[i][-1]) * np.linspace(0, 1, (nu, nv)[i % 2] + 1)[1:-1, None])])
+def beyond(p, w=W, h=H, r=RND): q = np.abs(p) - [w / 2 - r, h / 2 - r]; return np.hypot(*np.maximum(q, 0).T) + np.minimum(q.max(1), 0) - r      # how far outside such a rectangle a point lies
+def circle(c, r, n=40): a = np.arange(n) * 2 * np.pi / n; return np.asarray(c) + r * np.stack([np.cos(a), np.sin(a)], 1)
+def swell(p): k = np.clip(1 - beyond(p) / RAMP, 0, 1); return RISE * k * k * (3 - 2 * k)      # height of the skin round the opening
+def lean(p, h=1e-4): f = p[:, 1] / RF; a, b = ((swell(p + d) - swell(p - d)) / (2 * h) for d in np.eye(2) * h); return unit(np.stack([-a, np.sin(f) - b * np.cos(f), np.cos(f) + b * np.sin(f)], 1))
+def face_uv(p): return p / [W, H] + .5
+def skin_uv(p): x0, x1, _, y0, y1, _ = job.SKIN; a, b, c = (np.arccos((y - YC) / RF) for y in (y0, y1, job.CY['panel8'])); return np.stack([(p[:, 0] + job.CX - x0) / (x1 - x0), 1 - (c - p[:, 1] / RF - a) / (b - a)], 1)
+def band(mat, rings, uv=None, n=None, tint=None):
+    """Surface between outlines [(corners, height)] that follow each other outwards along the skin or up towards it. It is seen from outside, or from the middle."""
+    P = np.stack([arc(q[:, 0], q[:, 1], RF + o) for q, o in rings]); m, k = P.shape[:2]; N = unit(np.cross(np.gradient(P, axis=0), np.roll(P, -1, 1) - np.roll(P, 1, 1))).reshape(-1, 3) if n is None else np.concatenate([n(q) for q, _ in rings]); i, j = (x.ravel() for x in np.meshgrid(np.arange(m - 1), np.arange(k), indexing='ij')); a, b = i * k + j, i * k + (j + 1) % k
+    K.add(mat, P.reshape(-1, 3), N, np.concatenate([np.stack([a, a + k, b + k], 1), np.stack([a, b + k, b], 1)]), None if uv is None else np.concatenate([uv(q) for q, _ in rings]), tint)
+def sheet(mat, P, keep, out=0.0, uv=None, n=None, back=False):
+    """Skin over scattered corners: every triangle between them whose middle passes keep()."""
+    P = np.concatenate(P); T = Delaunay(P).simplices; T = T[keep(P[T].mean(1))]; V = arc(P[:, 0], P[:, 1], RF + out); f = P[:, 1] / RF; N = np.stack([0 * f, np.sin(f), np.cos(f)], 1) if n is None else n(P); K.add(mat, V, -N if back else N, T[:, ::-1] if back else T, None if uv is None else uv(P))
+def net(step, keep, w=.8, h=.6): u, v = (np.arange(-r, r + step / 2, step) for r in (w, h)); p = np.stack(np.meshgrid(u, v, indexing='ij'), -1).reshape(-1, 2); return p[keep(p)]
+def clear(p, r): return np.min([np.hypot(*(p - c).T) for c in HOLES], 0) > r      # further than r from every fastener
 def panel():
-    w, h = .9, .62; K.zone = 'panel'; P = patch('panel_face', w, h, 0, 40, 28, 1, rnd=.045); border('panel_edge', P, .0052); patch('cfrp', w, h, -.0052, 40, 28, 1, True, rnd=.045)
-    for v in (-.12, .12):          # hat stiffeners bonded to the inner face
-        for a, b, c, d in ((-.034, -.0052, -.018, -.0056), (-.018, -.0056, -.012, -.024), (-.012, -.024, .012, -.024), (.012, -.024, .018, -.0056), (.018, -.0056, .034, -.0052)): u = np.linspace(-.37, .37, 12); K.grid('cfrp', np.stack([np.stack([arc(u, v + a, RF + b), arc(u, v + c, RF + d)])]).squeeze(0).transpose(1, 0, 2), double=True)
-    for u, v in HOLES:
-        c, n = on_arc(u, v); K.lathe('bore', [(.0068, .0004), (.0003, .0004)], c, n, 24); K.lathe('bright_rim', [(.0066, .0002), (.0104, .0007), (.0110, .0003)], c, n, 28)
-    p, n = on_arc(.0, .06, .0006); K.plate('panel_text', p, X, np.cross(n, X), .34, .085)
-    K.zone = 'opening'             # airframe behind the access panel: doubler, rebated land, ribs, wiring and ducts
-    P = patch('frame_dark', w + .012, h + .012, .0006, 40, 28, rnd=.05)
-    K.parts.pop(); U = np.linspace(0, 1, 2)
-    def ring(mat, w0, h0, r0, w1, h1, r1, o0, o1):
-        def loop(w, h, r, o): a = np.linspace(0, 2 * np.pi, 97)[:-1]; q = []; [q.extend(np.stack([sx * (w / 2 - r) + r * np.cos(t), sy * (h / 2 - r) + r * np.sin(t)], -1)) for sx, sy, t in ((1, 1, np.linspace(0, np.pi / 2, 10)), (-1, 1, np.linspace(np.pi / 2, np.pi, 10)), (-1, -1, np.linspace(np.pi, 1.5 * np.pi, 10)), (1, -1, np.linspace(1.5 * np.pi, 2 * np.pi, 10)))]; q = np.array(q + q[:1]); D2 = []; [D2.extend(q[i] + (q[i + 1] - q[i]) * t for t in np.linspace(0, 1, 9)[:-1]) if np.linalg.norm(q[i + 1] - q[i]) > .05 else D2.append(q[i]) for i in range(len(q) - 1)]; q = np.array(D2 + [q[0]]); return arc(q[:, 0], q[:, 1], RF + o)
-        A, C = loop(w0, h0, r0, o0), loop(w1, h1, r1, o1); K.grid(mat, np.stack([A, C]), np.stack([A[:, :2], C[:, :2]]), double=False)
-    ring('skin_flat', w + .060, h + .060, .07, w + .044, h + .044, .064, .0002, .0012); ring('skin_flat', w + .044, h + .044, .064, w + .006, h + .006, .047, .0012, .0012); ring('primer', w + .006, h + .006, .047, w + .006, h + .006, .047, .0012, -.0075); ring('rib_primer', w + .006, h + .006, .047, w - .135, h - .135, .035, -.0075, -.0075); ring('rib_primer', w - .135, h - .135, .035, w - .135, h - .135, .035, -.0075, -.028)
-    for u, v in HOLES: c, n = on_arc(u, v, -.0072); K.lathe('bore', [(.0052, .0004), (.0003, .0004)], c, n, 20); K.lathe('titanium', [(.0050, .0002), (.0052, .0014), (.0105, .0014), (.0112, .0002)], c, n, 24)
-    for z in (-.55,): K.box('frame_dark', (0, 0, z), (1.5, 1.2, .02), .001)
-    [K.box('frame_dark', (0, s * .5, -.29), (1.5, .02, .52), .001) for s in (-1, 1)]; [K.box('frame_dark', (s * .72, 0, -.29), (.02, 1.0, .52), .001) for s in (-1, 1)]
-    for u in (-.21, .21): K.box('rib_primer', (u, 0, -.105), (.004, .74, .13), .001); K.box('rib_primer', (u + .02, 0, -.042), (.044, .74, .004), .001); K.box('rib_primer', (u + .02, 0, -.168), (.044, .74, .004), .001)
-    for v in (-.09, .13): K.channel('rib_primer', (-.7, v, -.20), (.7, v, -.20), .06, .03, .003)
-    K.pipe('alu', [(-.7, .02, -.34), (.7, .02, -.34)], .062, 24); [K.lathe('steel', [(.0635, -.012), (.066, -.011), (.066, .011), (.0635, .012)], (x, .02, -.34), X, 28) for x in (-.33, .05, .40)]
-    for i in range(7): K.pipe(['cable_blue', 'line_white', 'cable_yellow', 'plastic_black', 'line_white', 'line_green', 'line_red'][i], [(x, -.165 + .006 * (i % 3) - .010 * np.sin(np.pi * (x + .7) / .47) ** 2, -.115 - .006 * (i // 3)) for x in np.linspace(-.7, .7, 26)], .0029, 8)
-    [K.box('plastic_black', (x, -.166, -.115), (.012, .030, .026), .003) for x in (-.21, .21, .0)]
+    """Sandwich panel in the paint of the skin around it: eight countersunk holes, a rounded edge, a thick middle behind."""
+    K.zone = 'panel'; r, t = .0008, .0052; q = np.linspace(0, np.pi / 2, 5); holes = lambda r: [circle(c, r) for c in HOLES]
+    sheet('panel_face', [outline(-r), *holes(.0101), *[circle(c, .0158, 24) for c in HOLES], net(.025, lambda p: (beyond(p) < -.012) & clear(p, .024))], lambda p: clear(p, .01005), 0, face_uv); band('panel_face', [(outline(-r * (1 - np.sin(a))), -r * (1 - np.cos(a))) for a in q] + [(outline(0), -.0030)], face_uv); band('cfrp', [(outline(0), -.0030), (outline(0), -.0047), (outline(-.0005), -t)])
+    for c in HOLES: band('csk', [(circle(c, .0053), -.0041), (circle(c, .0101), 0)]); band('csk', [(circle(c, .0053), -.0066), (circle(c, .0053), -.0041)]); p, n = on_arc(*c); K.lathe('cad_steel', [(.0053, -.0066), (.0037, -.0066)], p, n, 28); K.lathe('bore', [(.0038, -.0067), (.0003, -.0067)], p, n, 20); K.lathe('cad_steel', [(.0068, -t), (.0068, -.0078), (.0060, -.0084), (.0003, -.0084)], p, n, 24)
+    pad = dict(w=.70, h=.36, r=.05); foot = outline(.022, **pad); sheet('cfrp', [outline(-.0005), foot, net(.045, lambda p: (beyond(p) < -.02) & (beyond(p, **pad) > .045))], lambda p: beyond(p, **pad) > .0219, -t, back=True)
+    band('cfrp', [(foot, -t), (outline(.021, **pad), -.0056), (outline(.001, **pad), -.0184), (outline(0, **pad), -.0190)]); sheet('cfrp', [outline(0, **pad), net(.05, lambda p: beyond(p, **pad) < -.02)], lambda p: beyond(p, **pad) < 1e-5, -.0190, back=True); p, n = on_arc(-.20, .10, -.0194); K.plate('labels', p, -X, np.cross(n, X), .105, .042, CELL['panel'])
+def opening():
+    """Airframe behind the access panel: skin that rises to its edge, painted rim, landing frame with a nut behind every hole, and what runs behind that."""
+    K.zone = 'opening'; x, y = job.squares(); cut = lambda q, n: np.concatenate([a + (b - a) * np.arange(n) / n for a, b in zip(q[:-1], q[1:])] + [q[-1:]]); U, V = cut(x, 6), cut(y, 4); ease = lambda k: k * k * (3 - 2 * k)
+    rim = np.concatenate([np.stack([U, U * 0 + y[0]], 1), np.stack([U, U * 0 + y[-1]], 1), np.stack([V[1:-1] * 0 + x[0], V[1:-1]], 1), np.stack([V[1:-1] * 0 + x[-1], V[1:-1]], 1)]); P = [outline(RAMP), rim, net(.028, lambda p: (beyond(p) > RAMP + .015) & (p > [x[0] + .012, y[0] + .012]).all(1) & (p < [x[-1] - .012, y[-1] - .012]).all(1))]; p = np.concatenate(P)
+    k = np.clip(np.searchsorted(y, p[:, 1], 'right') - 1, 0, len(y) - 2); flat = RF * (np.cos((y[k + 1] - y[k]) / 2 / RF) / np.cos((p[:, 1] - (y[k + 1] + y[k]) / 2) / RF) - 1)      # the squares beside this sheet are flat across the arc
+    sheet('skin_work', P, lambda p: beyond(p) > RAMP - 2e-4, flat * (1 - ease(np.clip(np.minimum(p[:, 0] - x[0], x[-1] - p[:, 0]) / .1, 0, 1))), skin_uv, lean); E = [outline(e) for e in (.0010, .004, .010, .020, .032, .045, .058, .071, .084, .097, .110, .122, .132, RAMP)]; band('skin_work', [(q, swell(q)) for q in E], skin_uv, lean)
+    for e, s in ((.021, 0), (.047, .5)):      # flush fasteners through the frame, painted over
+        q = outline(e); q = np.vstack([q, q[:1]]); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; m = round(L[-1] / .032); a = (np.arange(m) + s) * L[-1] / m
+        for c in np.stack([np.interp(a, L, q[:, 0]), np.interp(a, L, q[:, 1])], 1): p, _ = on_arc(*c, swell(c[None])[0]); K.lathe('skin_flat', [(.0048, .00006), (.0041, .00006)], p, lean(c[None])[0], 18, tint=.80)
+    d = RISE - .0005; band('primer', [(outline(.0005), -.0040), (outline(.0005), -.0016)]); band('skin_flat', [(outline(.0005), -.0016), (outline(.0005), d), (outline(.00065), d + .00035), (outline(.0010), RISE)]); band('sealant', [(outline(-.0040), -.0040), (outline(-.0014), -.0034), (outline(.0005), -.0017)])
+    band('gasket', [(outline(0), -.0001), (outline(.0003), .0006), (outline(.0006), .0014), (outline(.0015), .0014)])      # the seal that fills the gap round the panel
+    way = dict(w=.77, h=.41, r=.05); sheet('rib_primer', [outline(.0005), outline(0, **way), *[circle(c, .0053, 24) for c in HOLES], net(.03, lambda p: (beyond(p) < -.012) & (beyond(p, **way) > .014) & clear(p, .018))], lambda p: (beyond(p, **way) > 1e-5) & clear(p, .0052), -.0040); band('rib_primer', [(outline(-.0035, **way), -.034), (outline(-.0035, **way), -.0075), (outline(-.0025, **way), -.0050), (outline(0, **way), -.0040)])
+    for c in HOLES:
+        p, n = on_arc(*c, -.0040); band('csk', [(circle(c, .0053, 24), -.0085), (circle(c, .0053, 24), -.0040)]); K.lathe('cad_steel', [(.0053, -.0030), (.0034, -.0030)], p, n, 24); K.lathe('bore', [(.0035, -.0032), (.0003, -.0032)], p, n, 16); s = X * .0125 if abs(c[1]) > .1 else np.cross(n, X) * .0125; [K.lathe('titanium', [(.0026, 0), (.0022, .0003), (.0003, .0004)], p + s * k, n, 12) for k in (-1, 1)]
+    p, n = on_arc(-.17, -.258, -.0038); K.plate('panel_text', p, X, np.cross(n, X), .20, .025); behind()
+def hoop(mat, prof, v0=-.47, v1=.47):
+    """A frame: its section [(u, height)] swept up the arc."""
+    v = np.linspace(v0, v1, 15); [K.grid(mat, np.stack([arc(np.full(15, a), v, RF + b), arc(np.full(15, c), v, RF + d)]), double=True) for (a, b), (c, d) in zip(prof, prof[1:])]
+def behind():
+    """Insulation, a frame, a duct, tubes, a wire bundle and a control box, seen through the opening until the panel is on."""
+    r = np.random.default_rng(41); u, v = np.meshgrid(np.linspace(-.80, .80, 81), np.linspace(-.50, .50, 51), indexing='ij'); e = np.clip((np.abs(v) - .40) / .10, 0, 1); z = -.235 + .042 * np.abs(np.sin(np.pi * (u - .10) / .61)) ** .6 + .016 * np.abs(np.sin(np.pi * (v + .07) / .26)) ** .7 + .005 * np.sin(9 * u + 4 * v) * np.sin(17 * v - 3 * u); K.grid('blanket', arc(u, v, RF + z * (1 - e) + (-.03) * e), np.stack([u, v], -1), double=True)
+    for c in (-.51, .10, .71): hoop('rib_primer', [(c + .034, -.044), (c, -.044), (c, -.150), (c - .026, -.150)]); [K.lathe('titanium', [(.0052, 0), (.0050, .0030), (.0034, .0040), (.0003, .0040)], *on_arc(c + .020, q, -.0438), 10) for q in np.arange(-.45, .46, .030)]
+    K.pipe('duct', [arc(.30, q, RF - .150) for q in np.linspace(-.46, .46, 9)], .052, 24); [K.lathe('steel', [(.0535, -.006), (.0550, -.005), (.0550, .005), (.0535, .006)], arc(.30, q, RF - .150), unit(arc(.30, q + .01, RF) - arc(.30, q, RF)), 28) for q in (-.13, .12)]
+    for q, s, a in ((.040, .0080, -.32), (.066, .0064, -.27)): K.pipe('alu', [(-.8, q, -.084), (.8, q, -.084)], s, 14); K.lathe('steel', [(s * 1.05, -.022), (s * 1.75, -.022), (s * 1.75, -.004), (s * 1.3, -.003), (s * 1.3, .003), (s * 1.75, .004), (s * 1.75, .022), (s * 1.05, .022)], (a, q, -.084), X, 6)
+    [K.box('plastic_black', (c + .017, .053, -.079), (.020, .062, .030), .003) for c in (-.51, .10, .71)]; t = np.linspace(-.8, .8, 40); way = lambda t: np.stack([t, -.098 - .010 * np.sin(np.pi * (t - .10) / .61) ** 2, -.080 + 0 * t], 1)
+    for i in range(19): a = i * 2.39996; k = .0029 * np.sqrt(i + .4); K.pipe(['nozzle', 'nozzle', 'powder_gray', 'nozzle', 'cable_blue', 'nozzle', 'plastic_black', 'nozzle', 'cable_yellow', 'nozzle'][i % 10], way(t) + np.stack([0 * t, k * np.cos(a + 5 * t), k * np.sin(a + 5 * t)], 1), .0023, 7)
+    for q in np.arange(-.72, .8, .085): K.lathe('nozzle', [(.0143, -.0018), (.0152, -.0012), (.0152, .0012), (.0143, .0018)], way(np.array([q]))[0], X, 20)
+    [K.lathe('plastic_black', [(.0145, -.006), (.0172, -.005), (.0172, .005), (.0145, .006)], (c + .017, -.098, -.080), X, 20) for c in (-.51, .10, .71)]; K.box('gray', (-.215, .015, -.150), (.19, .15, .07), .004); [K.bolt('steel', (-.215 + a * .082, .015 + b * .062, -.115), Z, .0035, .003) for a in (-1, 1) for b in (-1, 1)]; K.plate('labels', (-.215, .040, -.1147), X, Y, .10, .025, CELL['unit'])
+    for c in (-.255, -.185): K.lathe('steel', [(.0003, -.024), (.0110, -.024), (.0110, -.006), (.0135, -.006), (.0135, 0), (.0003, 0)], (c, -.060, -.138), Y, 20); K.pipe('nozzle', [(c, -.078, -.138), (c, -.092, -.128), (c + .03, -.098, -.098), (c + .10, -.099, -.084)], .0058, 10, bend=.03)
+def lid():
+    """Only for the film renderer, which lays people and tools over a background: the face of the panel in its place with every countersink,
+    so that a screw sinks into it and the pixels along the gap agree. It closes the opening."""
+    K.zone = 'lid'; z = .0015; sheet('lid', [outline(.0008), *[circle(c, r, n) for c in HOLES for r, n in ((.0101, 40), (.0158, 24))], net(.025, lambda p: (beyond(p) < -.012) & clear(p, .024))], lambda p: clear(p, .01005), z)
+    for c in HOLES: band('lid', [(circle(c, .0053), z - .0041), (circle(c, .0101), z)]); band('lid', [(circle(c, .0053), z - .0066), (circle(c, .0053), z - .0041)]); sheet('lid', [circle(c, .0053)], lambda p: np.ones(len(p), bool), z - .0066)
 def strap(name, L, holes, sp):
     w = .14; K.zone = name; e = .0009; P = patch('strap_primer', L - 2 * e, w - 2 * e, .0030, 44, 8, rnd=.0115); rim = lambda P: (lambda R: np.vstack([R, R[:1]]))(np.concatenate([P[:, 0], P[-1, 1:], P[-2::-1, -1], P[0, -2:0:-1]])); A = rim(P); k0 = len(K.parts); Q = patch('strap_primer', L, w, .0030 - e, 44, 8, rnd=.012); del K.parts[k0:]; B = rim(Q); g = np.stack([A, B]); n_ = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0)); K.grid('strap_primer', g, flip=(n_ * (g - g.mean((0, 1)))).sum() < 0, tint=1.06); border('strap_primer', Q, .0024)
     for i in range(holes):
         u = (i - (holes - 1) / 2) * sp
         for v in (-.046, .046): c, n = on_arc(u + sp / 2, v, .0030); (i < holes - 1) and K.lathe('titanium', [(.0004, .0012), (.0048, .0012), (.0064, .0004), (.0066, -.0004)], c, n, 18)
     c, n = on_arc(L / 2 - .10, 0, .0033); K.plate('strap_text', c, X, np.cross(n, X), .13, .030)
+def slots(k=1.0, step=.0011):
+    """Outline of a three-wing recess: each arm stands a little to one side of the middle."""
+    w = np.array([(.0052, -.0003), (.0055, 0), (.0055, .0015), (.0052, .0018), (-.00069, .0018)]) * k; q = np.concatenate([w @ rotZ(-t)[:2, :2] for t in np.arange(3) * 2 * np.pi / 3]); return np.concatenate([a + (b - a) * np.linspace(0, 1, max(1, int(np.ceil(np.hypot(*(b - a)) / step))), endpoint=False)[:, None] for a, b in zip(q, np.roll(q, -1, 0))])
 def fast():
     K.zone = 'pilot'; K.lathe('bore', [(.0026, 0), (.0003, 0)], (0, 0, 0), Z, 16); [K.box('mark', (x, y, .0001), (sx, sy, .0002), .00005) for x, y, sx, sy in ((.012, 0, .012, .0011), (-.012, 0, .012, .0011), (0, .012, .0011, .012), (0, -.012, .0011, .012))]
-    K.zone = 'hole'; K.lathe('bore', [(.86, 0), (.0002, 0)], (0, 0, 0), Z, 32); K.lathe('bright_rim', [(.84, 0), (1.0, .06), (1.16, .02)], (0, 0, 0), Z, 40)
+    # A drilled hole of radius 1, scaled by workstate. The part under it is solid, so the depth lies in the shading: a broken edge of bare metal,
+    # then the wall of the bore leaning in, then the dark. It is flat enough to read as a hole from every side.
+    K.zone = 'hole'; a = np.linspace(0, 2 * np.pi, 57); u = np.stack([np.cos(a), np.sin(a), 0 * a], -1)
+    def cup(mat, R): n = len(R); k = np.arange(56); T = np.concatenate([np.concatenate([np.stack([i * 57 + k, (i + 1) * 57 + k, (i + 1) * 57 + k + 1], 1), np.stack([i * 57 + k, (i + 1) * 57 + k + 1, i * 57 + k + 1], 1)]) for i in range(n - 1)]); K.add(mat, np.concatenate([u * r + [0, 0, z] for r, z, _ in R]), np.concatenate([np.array([0, 0, np.cos(np.radians(e))]) - u * np.sin(np.radians(e)) for *_, e in R]), T, np.concatenate([u[:, :2] * r * .007 for r, *_ in R]))
+    cup('bore', [(.0002, .002, 0), (.80, .004, 25)]); cup('bore_wall', [(.80, .004, 34), (1.0, .012, 46)]); cup('bright_rim', [(1.0, .012, 40), (1.10, .034, 22), (1.17, .004, 4)])
     K.zone = 'pin'; K.lathe('titanium', [(.0056, -.004), (.0056, .0022)] + [q for i in range(8) for q in ((.0056, .0024 + i * .001), (.00515, .0029 + i * .001))] + [(.0052, .0104), (.0044, .0112), (.0030, .0112), (.0026, .0086), (.0003, .0086)], (0, 0, 0), Z, 28, .2)
     K.zone = 'collar'; K.lathe('collar_gold', [(.0060, -.0048), (.0108, -.0048), (.0114, -.0040), (.0112, -.0022), (.0092, .0018), (.0086, .0032), (.0062, .0034)], (0, 0, 0), Z, 32)
     K.zone = 'collar_hex'; K.lathe('collar_gold', [(.0060, .0030), (.0074, .0034), (.0104, .0042), (.0104, .0098), (.0094, .0108), (.0060, .0108)], (0, 0, 0), Z, 6, .9)
-    K.zone = 'screw'; K.lathe('screw_head', [(.0055, -.012), (.0055, -.0052), (.0104, -.0002), (.0106, .0005), (.0098, .0010), (.0060, .0016), (.0004, .0018)], (0, 0, 0), Z, 36); [K.box('bore', (0, 0, .0016), s, .0002) for s in ((.0098, .0021, .0004), (.0021, .0098, .0004))]
-    K.zone = 'seal'; n, m = 18, 40; a = np.linspace(0, 2 * np.pi, m); P = []
-    for i in range(n): f = i / (n - 1); th = f * np.pi / 2; r = .0182 * np.cos(th) ** .82 * (1 + .012 * np.sin(2 * a + .8) + .007 * np.sin(5 * a) * (1 - f)) + .0016 * (1 - f) ** 6; P.append(np.stack([r * np.cos(a), r * np.sin(a), np.full(m, .0178 * np.sin(th) ** 1.04) * (1 + .008 * np.sin(3 * a))], -1))
-    K.grid('sealant', np.array(P)); [K.box('tag', (0, 0, 0), (.001, .001, .001), 0)] if 0 else None
+    # Flush screw. Its origin is the middle of its top face, which ends level with the panel; the three offset slots take the bit of the driver.
+    K.zone = 'screw'; g = slots(); h = np.arctan2(g[:, 1], g[:, 0]); o = np.argsort(h); far = lambda p: np.hypot(*p.T) - np.interp(np.arctan2(p[:, 1], p[:, 0]), h[o], np.hypot(*g[o].T), period=2 * np.pi); O = (0, 0)
+    sheet('screw_head', [circle(O, .0092), circle(O, .0070, 24), g], lambda p: far(p) > 2e-6, -.0001); band('steel_dark', [(g * .84, -.0026), (g, -.0001)]); sheet('bore', [g * .84, np.zeros((1, 2))], lambda p: far(p / .84) < 0, -.0026)
+    band('screw_head', [(circle(O, .0092 + .0006 * np.sin(q)), -.0001 - .0006 * (1 - np.cos(q))) for q in np.linspace(0, np.pi / 2, 4)]); K.lathe('screw_head', [(.0098, -.0007), (.0050, -.0047), (.0050, -.0085)] + [q for i in range(9) for q in ((.0050, -.0092 - i * .0012), (.0044, -.0098 - i * .0012))] + [(.0038, -.0210), (.0003, -.0210)], O + (0,), Z, 28, .3)
+    # Sealant over a fastener: a dab from the nozzle, dressed with a spatula. Its foot runs out thin on the part and a faint twist is left where the nozzle came away.
+    K.zone = 'seal'; f, a = np.linspace(0, 1, 28)[:, None], np.linspace(0, 2 * np.pi, 57)[None]; k = np.cos(f * np.pi / 2); r = .0172 * k ** .9 * (1 + k * (.016 * np.sin(2 * a + .8) + .009 * np.sin(5 * a + 2 * f))) + .0026 * (1 - f) ** 7
+    K.grid('sealant', np.stack([r * np.cos(a), r * np.sin(a), .0178 * np.sin(f * np.pi / 2) ** 1.1 * (1 - .05 * k * np.sin(a + 1.9)) + .0011 * k * (1 - k) * np.sin(a + 9 * k)], -1))
     for k in ('accept', 'final', 'reject'): K.zone = 'tag_' + k; u, v = np.meshgrid(np.linspace(-.5, .5, 9), np.linspace(-.5, .5, 5), indexing='ij'); z = .0012 + .0045 * np.clip(np.abs(u) * 2 - .72, 0, 1) ** 2 * (1 + v); (u0, v0), (u1, v1) = CELL['tag_' + k]; K.grid('labels', np.stack([u * .16, v * .0556, z], -1), np.stack([u0 + (u + .5) * (u1 - u0), v0 + (v + .5) * (v1 - v0)], -1), double=True)
-    for j in range(5):
-        K.zone = f'chip{j}'; q = np.linspace(0, 1, 16 + 5 * j); r0 = .0014 + .0005 * j; w = .0014; tt = q * 2 * np.pi * (1.1 + .5 * j); A = np.stack([r0 * np.cos(tt), r0 * np.sin(tt), .0028 * q * (1 + j * .5)], -1); K.grid('swarf', np.stack([A, A + [0, 0, w]], 1), double=True)
+    # Swarf of a half inch drill: tight curls of aluminium ribbon, bright on the side that slid over the drill and dull on the other. Each turn overlaps the last,
+    # so that even a curl no larger than a pixel fills it evenly and does not twinkle. Radius at both ends, rise per turn, turns, width of the ribbon.
+    for j, (ra, rb, rise, turns, w) in enumerate(((.0020, .0022, .0022, 2.6, .0029), (.0009, .0028, .0010, 2.2, .0034), (.0023, .0026, .0027, 1.7, .0036), (.0026, .0030, .0008, .8, .0032), (.0028, .0014, .0021, 2.4, .0030))):
+        K.zone = f'chip{j}'; q = np.linspace(0, 1, int(15 * turns) + 4); a = q * 2 * np.pi * turns; r = ra + (rb - ra) * q; u = np.stack([np.cos(a), np.sin(a), 0 * a], -1); A = u * r[:, None] + [0, 0, 1] * (rise * turns * (q - .5) - w / 2)[:, None]; b = np.minimum(1, np.minimum(q, 1 - q) * 9 + .25)[:, None]; B = A + b * (u * w * .16 + [0, 0, w]) * (1 + .07 * np.sin(a * 9)[:, None])
+        K.grid('swarf', np.stack([A, (A + B) / 2 + u * .0001, B], 1)); K.grid('swarf_back', np.stack([A, (A + B) / 2 + u * .0001, B], 1) - u[:, None] * .00014, flip=True)
 drill(); driver(); wrench(); sealgun(); cutter(); flashlight(); tablet(); tote()
 bin_('hikit', 'plastic_yellow', 'hikit', lambda: fasteners(34, .160, .112, -.043, .026, .0032, 'titanium', True)); bin_('boltkit', 'plastic_blue', 'boltkit', lambda: fasteners(40, .160, .112, -.043, .024, .0030, 'cad_steel', False)); case('bitcase', 'tool_gray', 'bits'); case('oversize', 'tool_red', 'oversize')
-panel(); strap('strap6', 1.5, 6, .22); strap('strap4', 1.2, 4, .26); fast()
+panel(); opening(); lid(); strap('strap6', 1.5, 6, .22); strap('strap4', 1.2, 4, .26); fast()
 if __name__ == '__main__':
     G2 = {}
     for z, mt, v, n, t, uv, c in K.parts: G2.setdefault((z, mt), []).append((v, n, t, uv, c))

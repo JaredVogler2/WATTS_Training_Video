@@ -38,7 +38,10 @@ export class SceneRenderer {
   constructor(canvas, tl, { quality = 'medium' } = {}) {
     this.q = QUALITY[quality] || QUALITY.medium; this.qualityName = quality; this.tl = tl; this.canvas = canvas; this.gone = false;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
-    if (!r.getContext().getExtension('EXT_color_buffer_float')) throw new Error('This graphics card cannot draw the 3D view');
+    const gl = r.getContext(); let name = gl.getParameter(gl.RENDERER);
+    if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This graphics card cannot draw the 3D view');
+    if (/^WebKit/.test(name)) { const real = gl.getExtension('WEBGL_debug_renderer_info'); if (real) name = gl.getParameter(real.UNMASKED_RENDERER_WEBGL); }
+    this.software = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(name);
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.setPixelRatio(1); r.info.autoReset = false;
     this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.08, 220);
     this.director = new Director(this.camera, canvas, tl);
@@ -102,6 +105,7 @@ export class SceneRenderer {
     delete e.key;
     const defines = { [where]: 1, CAPS: where === 'HALL' ? this.bodies * LIMB_COUNT : 0, BODIES: this.bodies, ...defs }, blend = kind === KIND.DECAL || (kind === KIND.HAIR && where === 'PERSON') || kind === KIND.GLASS;
     if (!blend && this.q.samples) defines.SQUASH = 1;
+    if (where === 'HALL' && this.software) defines.THIN = 1;
     const u = { ...e, ...extra.uniforms, haze: U.haze, beamP: U.beamP, beamD: U.beamD, col: val(new V3(r[0], r[1], r[2])), tint2: val(new V3(r[24], r[25], r[26])), rough: val(r[3]), metal: val(r[4]), clearc: val(r[5]), spec: val(r[6]), emit: val(r[7]), mscale: val(r[15]), tscale: val(r[16]), tvar: val(r[17]), wear: val(r[20]), sheen: val(r[21]), mstr: val(r[22]), nstr: val(r[23]), nhk: val(0), stitched: val(r[27]) };
     if (where === 'HALL') Object.assign(u, { capA: U.capA, capB: U.capB, capBound: U.capBound, capRange: U.capRange, emax: val(12) });
     if (r[18] > 0.5 && where !== 'HALL') defines.TRI = 1;

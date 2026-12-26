@@ -59,15 +59,15 @@ def set_mat(n):
 def wear_mats(who):
     C = f'{W}/ctex/{who}_'; g = lambda n: dict(base=tex(C + n + '_c.webp'), nor=tex(C + n + '_n.webp')); sz = {n: float(np.load(f'{W}/cloth/{who}_{n}.npz')['size']) for n in ('shirt', 'trousers', 'vest') if os.path.exists(f'{W}/cloth/{who}_{n}.npz')}; m = {}
     knit = {'red': ('stretch_poplin', .06), 'orange': ('cotton_jersey', .05), 'qa': ('waffle_pique_cotton', .06)}[who]
-    m['skin'] = mat(who + '.skin', kind=1, rough=.5, spec=.5, base=tex(C + 'skin_h.webp'), nor=tex(C + 'skin_n.webp')); m['trousers'] = mat(who + '.trousers', kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=sz['trousers'] / .11, mstr=.55, **g('trousers')); m['shirt'] = mat(who + '.shirt', kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=sz['shirt'] / knit[1], mstr=.6, **g('shirt'))
+    m['skin'] = mat(who + '.skin', kind=1, rough=.5, spec=.5, base=tex(C + 'skin_h.webp'), nor=tex(C + 'skin_n.webp')); m['trousers'] = mat(who + '.trousers', kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=sz['trousers'] / .11, mstr=.55, **g('trousers')); m['shirt'] = mat(who + '.shirt', kind=2, rough=.86, sheen=.04, spec=.30, micro=poly_nor(knit[0]), mscale=sz['shirt'] / knit[1], mstr=.6, **g('shirt'))
     if 'vest' in sz: m['vest'] = mat(who + '.vest', kind=2, rough=.8, sheen=.15, spec=.4, micro=poly_nor('waffle_pique_cotton'), mscale=sz['vest'] / .055, mstr=.8, **g('vest'))
     cs = dict(red='#84282a', orange='#b9582a', qa='#2a4f85')[who]; ct = dict(red='#232c42', orange='#6a5b45', qa='#33363d')[who]
-    m['trim_collar'] = mat(who + '.trim_collar', col=cs, kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6, tint2=dict(red='#b4585a', orange='#d98a5c', qa='#5f86bd')[who]); MATS[m['trim_collar']][27] = 1; m['trim_shirt'] = m['trim_rib'] = mat(who + '.trim_shirt', col=cs, kind=2, rough=.90, sheen=.16, spec=.26, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6); m['trim_trousers'] = mat(who + '.trim_trousers', col=ct, kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=1 / .11, tri=1, mstr=.55)
+    m['trim_collar'] = mat(who + '.trim_collar', col=cs, kind=2, rough=.86, sheen=.04, spec=.30, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6, tint2=dict(red='#b4585a', orange='#d98a5c', qa='#5f86bd')[who]); MATS[m['trim_collar']][27] = 1; m['trim_shirt'] = m['trim_rib'] = mat(who + '.trim_shirt', col=cs, kind=2, rough=.86, sheen=.04, spec=.30, micro=poly_nor(knit[0]), mscale=1 / knit[1], tri=1, mstr=.6); m['trim_trousers'] = mat(who + '.trim_trousers', col=ct, kind=2, rough=.88, sheen=.12, spec=.28, micro=poly_nor('denim_fabric'), mscale=1 / .11, tri=1, mstr=.55)
     m['eye'] = mat(who + '.eye', kind=4, rough=.35, base=tex(MH + 'eyes/materials/' + dict(red='brownlight', orange='brown', qa='green')[who] + '_eye.png'), clear=1); br = dict(red='eyebrow001', orange='eyebrow006', qa='eyebrow010')[who]; la = 'eyelashes04' if who == 'qa' else 'eyelashes01'
     hair = lambda n, p, c, **k: mat(who + '.' + n, col=c, kind=3, rough=.42, base=tex(p), **k); find = lambda d: [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.png') and 'norm' not in f.lower() and 'thumb' not in f.lower()][0]
     m['brow'] = hair('brow', find(MH + 'eyebrows/' + br), dict(red='#6b4a33', orange='#2a1d17', qa='#7a5a44')[who]); m['lash'] = hair('lash', find(MH + 'eyelashes/' + la), '#1a1412'); m['hair'] = hair('hair', find(MH + 'hair/' + ('rehmanpolanski_hair_bun_brown' if who == 'qa' else 'short02')), dict(red='#7a5a42', qa='#8a6446', orange='#201813')[who])
     lea = dict(micro=poly_nor('brown_leather'), tri=1); m['leather'] = mat('leather', col='#241d19', rough=.55, mscale=1 / .16, mstr=.7, **lea); m['boot'] = mat(who + '.boot', col=dict(red='#6d4a30', orange='#8a6a45', qa='#2b2826')[who], rough=.62, mscale=1 / .14, mstr=.9, **lea); m['rubber'] = mat('sole', col='#1d1c1b', rough=.8, tile=tex(T + 't_rubber.jpg'), nh=height_normal(T + 't_rubber_h.jpg', .0008, .12 / 2048), scale=1 / .12, tri=1)
-    m['lace'] = mat(who + '.lace', col=dict(red='#3b2c20', orange='#c8b184', qa='#23201f')[who], kind=2, rough=.85, sheen=.2); m['steel'] = mat('trim_steel', col='#a9a79f', rough=.32, metal=1); m['button'] = mat(who + '.button', col=dict(red='#5b1412', orange='#777', qa='#1d3f70').get(who) if who != 'orange' else '#777777', rough=.32, clear=.3); m['plastic'] = mat('frames', col='#1a1c1e', rough=.28, clear=.4); m['glass'] = mat('lens', col='#dfe6e8', kind=5, rough=.03, spec=.6, clear=1)
+    m['lace'] = mat(who + '.lace', col=dict(red='#3b2c20', orange='#c8b184', qa='#23201f')[who], kind=2, rough=.85, sheen=.2); m['steel'] = mat('trim_steel', col='#a9a79f', rough=.32, metal=1); m['button'] = mat(who + '.button', col=dict(red='#5b1412', orange='#777', qa='#1d3f70').get(who) if who != 'orange' else '#777777', rough=.32, clear=.3); m['plastic'] = mat('frames', col='#17191b', rough=.40); m['glass'] = mat('lens', col='#dfe6e8', kind=5, rough=.03, spec=.6, clear=1)
     m['glove'] = mat(who + '.glove', col='#7b8082', kind=8, rough=.82, sheen=.2, micro=knit_nor(), mscale=1 / .0204, mstr=1.0, tint2=dict(red='#1c2023', orange='#23262a', qa='#1c2023')[who]); m['cap'] = mat('cap', col='#1c2740', kind=2, rough=.86, sheen=.25, spec=.35, micro=poly_nor('denim_fabric_03'), mscale=1 / .07, tri=1, mstr=1.1, tint2='#424b61'); MATS[m['cap']][27] = 1
     return m
 def weld(P, n):
@@ -140,7 +140,7 @@ if only_set:
     k = next(i for i, n in enumerate(names_) if n in M); MATS[:] = list(get(next(l for l in L if l.startswith('mats ')))[1][:k].copy()); MID.update({n: i for i, n in enumerate(names_[:k])})
 for who in () if only_set else ('red', 'orange', 'qa'):
     P = pickle.load(open(f'{W}/wear/{who}.pkl', 'rb')); P = P if isinstance(P, list) else P['parts']; mm = wear_mats(who)
-    hairy = [q for q in P if q['name'] == 'hair']; P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
+    hairy = [q for q in P if q['name'] == 'hair']; P = [q for q in P if q['name'] not in ('brows', 'hair')]; hs = np.load(f'{W}/wear/hair_{who}.npz'); [put(f'h.{who}.{k}', hs[k]) for k in ('p', 'n', 'root', 'rad', 'tone', 'dark', 'lone', 'wi', 'ww')]; so = sum(len(q['v']) for q in P[:[q['name'] for q in P].index('skin')]); put(f'h.{who}.o', np.array([so, hs['p'].shape[1]], 'i4'))
     if False: mm['crop'] = mat('crop', col='#17110e', kind=9, rough=.6, base=tex('coils', coils()), mscale=26); P.append(crop_hair(who, next(p for p in P if p['name'] == 'skin')))
     if who == 'orange':   # the T-shirt hangs over the belt
         for p in P:
@@ -153,12 +153,14 @@ for who in () if only_set else ('red', 'orange', 'qa'):
             C1 = np.load(f"{W}/cloth/{who}_{p['name']}.npz"); cov = np.zeros(len(C1['v'])); cnt = 0
             for lv in (1, 2, 3):
                 O1, O2 = (np.memmap(f'{W}/take/level-{lv}_{who}_{g}.f32', 'f4', 'r').reshape(-1, len(c['v']), 3) for g, c in ((p['name'], C1), ('vest', C2)))
-                for fr in range(0, len(O1), 450): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .035) & (edge[j] > .045); cnt += 1
+                for fr in range(0, len(O1), 120): d, j = cKDTree(C2['v'] + O2[fr]).query(C1['v'] + O1[fr]); cov += (d < .035) & (edge[j] > .045); cnt += 1
             always, some = cov == cnt, cov > 0; ci = p['ci']; p['v'] = (p['v'] - p['n'] * (some[ci] * .001)[:, None]).astype(p['v'].dtype); t = p['t'].copy(); t[always[ci][t].all(1)] = 0; p['t'] = t; print('under the vest', p['name'], int(always.sum()), 'of', len(always))
     A = {k: [] for k in ('v', 'n', 'uv', 'wi', 'ww', 'ci', 'g', 'col', 't', 'm', 'ng')}; o = 0; info = []
     for p in P:
         n = len(p['v']); gi = {'': -1, 'shirt': 0, 'trousers': 1, 'vest': 2}[p['garment']]; A['v'].append(p['v']); A['n'].append(p['n']); A['uv'].append(p['uv']); A['wi'].append(p['wi'].astype('u1')); A['ww'].append(p['ww']); A['ci'].append(p['ci'].astype('i4')); A['g'].append(np.full(n, gi, 'i4')); A['col'].append(p['col']); A['t'].append(p['t'] + o); A['m'].append(np.full(len(p['t']), mm[p['mat']], 'i4'))
-        soft = p['name'] in ('shirt', 'trousers', 'vest'); A['ng'].append((weld(p['ci'] + 1, p['n']) + o) if soft else np.full(n, -1)); info.append(f"{p['name']}:{o}:{n}"); o += n
+        soft = p['name'] in ('shirt', 'trousers', 'vest'); A['ng'].append((weld(p['ci'] + 1, p['n']) + o) if soft else np.full(n, -1)); info.append(f"{p['name']}:{o}:{n}")
+        if p['name'] == 'buttons': k = np.flatnonzero(np.diff(p['ci'], prepend=-1)); put(f'{who}.buttons', np.stack([o + k, np.diff(k, append=n)], 1).astype('i4'))     # first corner and number of corners of each
+        o += n
     for k, L in A.items(): put(f'{who}.{k}', np.concatenate(L).astype({'v': 'f4', 'n': 'f4', 'uv': 'f4', 'wi': 'u1', 'ww': 'f4', 'ci': 'i4', 'g': 'i4', 'col': 'f4', 't': 'i4', 'm': 'i4', 'ng': 'i4'}[k]))
     # Indirect light is gathered at points spread over the body and shared by the vertices around them.
     V, N = np.concatenate(A['v']), np.concatenate(A['n']); r = np.random.default_rng(0); q = np.concatenate([V, N * .035], 1); left = np.ones(len(V), bool); pick = []; tree = cKDTree(q)
@@ -181,13 +183,13 @@ import job
 Z = np.load(f'{W}/set/set.npz'); sk = [(z, m, *(Z[f'{i}_{k}'] for k in ('v', 'n', 't', 'uv', 'c'))) for i, (z, m) in enumerate(Z['names']) if m == 'skin_work']
 for wp in ('strap6', 'strap4', 'panel8'):
     A = [[] for _ in range(6)]; o = 0
-    for z, mn, v, n, t, uv, c in [((z, m) + (job.cut(*r) if wp == 'panel8' else tuple(r))) for z, m, *r in sk] + job.extras(f'{W}/set', wp):
+    for z, mn, v, n, t, uv, c in [((z, m) + (job.cut(*r) if wp == 'panel8' else tuple(r))) for z, m, *r in sk] + job.extras(f'{W}/set', wp) + (job.extras(f'{W}/set', 'lid') if wp == 'panel8' else []):
         for L, a in zip(A, (v, n, uv, t + o, c, np.full(len(t), set_mat(mn), 'i4'))): L.append(a)
         o += len(v)
     for k, L, ty in zip(('v', 'n', 'uv', 't', 'c', 'm'), A, ('f4', 'f4', 'f4', 'i4', 'f4', 'i4')): put(f'x.{wp}.{k}', np.concatenate(L).astype(ty))
 import json, glob
 for f in glob.glob(f'{W}/take/*_props.json'): d = json.load(open(f)); open(f[:-4] + 'txt', 'w').write(f"{d['workpiece']} {len(d['slots'])}\n" + '\n'.join(q['model'] + ' ' + q['key'] for q in d['slots']))
-names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'strap6', 'strap4')]
+names = [n for n in dict.fromkeys(np.load(f'{W}/set/props.npz')['names'][:, 0]) if n not in ('opening', 'lid', 'strap6', 'strap4')]
 for z in names: mesh('p.' + z, f'{W}/set/props.npz', lambda q, _: q == z)
 mat('hose', col='#7e1a16', rough=.48, tile=tex(T + 't_rubber.jpg'), scale=6, spec=.5); put('mats', np.array(MATS)); put('head', np.array([[str(b) for b in np.load(f'{W}/people/red.npz')['bones']].index('head')], 'i4'))
 json.dump({str(i): str(k) for k, i in TEX.items()}, open(f'{W}/pack/tex.json', 'w'), indent=0)

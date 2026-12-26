@@ -105,7 +105,7 @@ def signs():
     im, d = panel(480, 240, '#0c7a3d'); fit(d, (190, 20, 460, 220), 'EXIT', 'inter', '#fff', 'mm', 130); d.ellipse([92, 38, 124, 70], fill='#fff'); d.line([(108, 78), (90, 130), (120, 165), (98, 205)], fill='#fff', width=18, joint='curve'); d.line([(90, 130), (62, 170), (40, 172)], fill='#fff', width=17, joint='curve'); d.line([(104, 88), (140, 112), (152, 96)], fill='#fff', width=13, joint='curve'); A.put('exit', im)
     im, d = panel(2000, 200, '#222a30'); fit(d, (60, 20, 1940, 180), 'FINAL ASSEMBLY   ·   SAFETY  QUALITY  DELIVERY', 'inter', '#eef1f2', 'mm', 110); A.put('hall_sign', im)
     im, d = panel(600, 68, '#e9eaea'); fit(d, (10, 6, 590, 62), 'ACCESS PANELS · L/H', 'inter', '#16181a', 'mm', 46); A.put('rack', im)
-    parts = ['BACB30VM8-6', 'BACC30BL8', 'BMS5-95 CL B', 'HL11VAZ8-7', 'BIT SET 100°', 'WASHER #10', 'CLECO 3/16', 'SHIM .020']
+    parts = ['BACB30VM8-6', 'BACC30BL8', 'BMS5-95 CL B', 'HL11VAZ8-7', 'BIT SET 100°', 'WASHER #10', 'CLECO 3/16', 'SHIM .020', 'DRILLS / DRIVERS', 'SEALANT GUN']
     for i, p in enumerate(parts): im, d = panel(420, 150, '#eceae2'); d.rectangle([2, 2, 417, 147], outline='#8b8b86', width=2); fit(d, (12, 8, 408, 62), p, 'inter', '#16181a', 'lm', 46); bars(d, 14, 72, 250, 60, seed=i); fit(d, (280, 70, 410, 134), f'C3-{i + 11}', 'mono', '#16181a', 'mm', 40); A.put(f'label{i}', im)
     for n, c, t in (('fod', '#1b4e92', 'FOD'), ('waste', '#c98c10', 'WIPES')): im, d = panel(300, 300, c); d.ellipse([20, 20, 280, 280], outline='#fff', width=12); fit(d, (40, 90, 260, 210), t, 'inter', '#fff', 'mm', 96); A.put(n, im)
     im, d = panel(480, 330, '#f3f3f1'); d.rectangle([0, 0, 480, 110], fill='#b5201c'); fit(d, (20, 10, 460, 100), 'DANGER', 'inter', '#fff', 'mm', 84); fit(d, (20, 130, 460, 220), '480 VOLTS', 'inter', '#16181a', 'mm', 76); fit(d, (20, 230, 460, 310), 'KEEP CLEAR 36 IN', 'interm', '#16181a', 'mm', 44); A.put('danger', im)
@@ -125,6 +125,10 @@ def signs():
         k = np.zeros((H, W), 'u1'); [cv2.fillConvexPoly(k, np.int32(np.round(np.stack(px2(q[:, 0], q[:, 1]), 1))), 255) for q in np.load(f'{OUT}/board.npy')]; k = cv2.dilate(k, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))); k = (cv2.GaussianBlur(k, (0, 0), 5) > 118).astype('u1'); c = cv2.findContours(k, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]; k[:] = 0; cv2.drawContours(k, c, -1, 255, -1); k = cv2.GaussianBlur(k, (0, 0), .8); im.paste(Image.new('RGB', (W, H), Y), (0, 0), Image.fromarray(k)); d = ImageDraw.Draw(im)
     for z, y, t in ((9.1, 1.945, 'WRENCH SET'), (9.1, 1.165, 'DRIVERS'), (8.8, 1.425, 'TORQUE WRENCH  TW-14'), (8.55, 1.172, 'BIT CASE  B-07'), (8.9, .975, 'CALIPER'), (8.5, 1.615, 'MIRROR'), (9.14, .975, 'TAPE'), (8.55, .975, 'FEELER GAUGE')): cx, cy = px2(z, y); f_ = F(25, 'inter'); w = f_.getlength(t); d.rectangle([cx - w / 2 - 9, cy - 17, cx + w / 2 + 9, cy + 17], fill='#eceae2'); d.text((cx, cy), t, font=f_, fill='#16181a', anchor='mm')
     a = np.asarray(im, 'f4') + noise(H, W, 6, 2, 3)[..., None] * 3; A.put('shadow', Image.fromarray(np.clip(a, 0, 255).astype('u1')))
+    # The sheet in the cover pocket of a ring binder.
+    ink = '#17191b'; im, d = panel(408, 528, '#f2f1ec'); d.rectangle([0, 0, 408, 116], fill='#12324f'); fit(d, (28, 16, 380, 72), 'STAND 14', 'inter', '#fff', 'lm', 60); fit(d, (28, 74, 380, 104), 'FORWARD FUSELAGE L/H', 'interm', '#a9c0d4', 'lm', 26); fit(d, (28, 142, 380, 192), 'INSPECTION', 'inter', ink, 'lm', 52); fit(d, (28, 194, 380, 244), 'RECORDS', 'inter', ink, 'lm', 52)
+    for i, (t, v) in enumerate((('Line', '29 / 787-9'), ('Volume', '5 of 5'), ('First order', '29-14-0301'), ('Last order', '29-14-0420'))): y = 276 + i * 38; d.text((28, y + 16), t, font=F(21, 'interm'), fill='#51585b', anchor='lm'); d.text((176, y + 16), v, font=F(23, 'inter'), fill=ink, anchor='lm'); d.line([28, y + 34, 380, y + 34], fill='#a7adae', width=2)
+    bars(d, 28, 452, 190, 46, seed=33); fit(d, (236, 452, 380, 498), 'QA-14-5', 'mono', ink, 'mm', 30); A.put('cover', im)
     # Keyboard legends, one cap each.
     from keys import layout
     L, w, h = layout(); q = 64; im, d = panel(int(w * q), int(h * q), '#17181a')
@@ -132,6 +136,27 @@ def signs():
         x0, y0 = x * q + 13, y * q + 11; two = '\n' in t; f = F(22 if two or len(t) == 1 else 13, 'interm')
         for i, c in enumerate(t.split('\n')): d.text((x0, y0 + i * 20), c, font=F(17, 'interm') if two else f, fill='#c4c7c9', anchor='lt')
     A.put('keys', im)
+    # Fire point: the label round the cylinder, gauge dial, monthly check card and the plate on the stand.
+    red, ink = '#b0201b', '#17191b'; im, d = panel(480, 530, '#eeeade'); d.rectangle([0, 0, 480, 92], fill=red); fit(d, (16, 10, 464, 84), 'FIRE EXTINGUISHER', 'inter', '#fff', 'mm', 60); fit(d, (16, 98, 464, 134), 'DRY CHEMICAL   10 LB   4-A:80-B:C', 'inter', ink, 'mm', 30)
+    for i, (t, c, w) in enumerate((('A', '#1c7d3f', 'WOOD PAPER'), ('B', red, 'LIQUIDS'), ('C', '#1d56a0', 'ELECTRICAL'))):
+        x = 88 + i * 152; q = [(x, 144), (x + 56, 238), (x - 56, 238)] if i == 0 else [(x - 46, 146), (x + 46, 146), (x + 46, 238), (x - 46, 238)]; d.ellipse([x - 47, 145, x + 47, 239], fill=c) if i == 2 else d.polygon(q, fill=c); d.text((x, 205 if i == 0 else 193), t, font=F(56 if i == 0 else 66, 'inter'), fill='#fff', anchor='mm'); fit(d, (x - 70, 242, x + 70, 268), w, 'inter', ink, 'mm', 21)
+    for i, t in enumerate(('PULL PIN', 'AIM AT BASE OF FIRE', 'SQUEEZE LEVER', 'SWEEP SIDE TO SIDE')): y = 284 + i * 46; d.rounded_rectangle([18, y, 462, y + 40], 6, fill='#dcd6c4'); d.ellipse([24, y + 3, 58, y + 37], fill=ink); d.text((41, y + 20), str(i + 1), font=F(26, 'inter'), fill='#fff', anchor='mm'); fit(d, (74, y + 3, 452, y + 37), t, 'inter', ink, 'lm', 29)
+    d.rectangle([0, 476, 480, 530], fill=ink); fit(d, (14, 480, 466, 526), 'CHECK MONTHLY - RECHARGE AFTER USE', 'inter', '#eeeade', 'mm', 26); A.put('ext_label', im)
+    im, d = panel(160, 160, '#e9e9e4'); [d.pieslice([8, 8, 152, 152], a, b, fill=c) for a, b, c in ((150, 235, red), (235, 305, '#1d8a45'), (305, 390, '#c98c10'))]; d.ellipse([42, 42, 118, 118], fill='#f2f2ee'); d.line([80, 92, 86, 18], fill=ink, width=8); d.ellipse([68, 68, 92, 92], fill=ink); fit(d, (40, 112, 120, 140), '195 PSI', 'inter', ink, 'mm', 20); A.put('ext_gauge', im)
+    im, d = panel(150, 260, '#e9c93a'); d.rectangle([0, 34, 150, 72], fill=ink); fit(d, (6, 36, 144, 70), 'INSPECTED', 'inter', '#fff', 'mm', 24); d.ellipse([67, 8, 83, 24], fill='#5b5130')
+    for i, t in enumerate(('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN')): y = 82 + i * 28; d.line([8, y + 26, 142, y + 26], fill='#8a7a2c', width=1); d.text((12, y + 13), t, font=F(18, 'inter'), fill=ink, anchor='lm'); d.line([(66, y + 18), (76, y + 6), (84, y + 20), (96, y + 8), (118, y + 16)], fill='#22408a', width=3, joint='curve') if i < 5 else None
+    A.put('ext_tag', im)
+    im, d = panel(300, 300, red); d.rectangle([9, 9, 290, 290], outline='#fff', width=6); d.rounded_rectangle([62, 92, 122, 222], 20, fill='#fff'); d.rectangle([84, 66, 100, 96], fill='#fff'); d.line([78, 64, 128, 52], fill='#fff', width=9); d.line([(86, 76), (52, 88), (46, 150)], fill='#fff', width=9, joint='curve')
+    d.polygon([(212, 214), (168, 146), (196, 146), (196, 70), (228, 70), (228, 146), (256, 146)], fill='#fff'); fit(d, (20, 236, 280, 276), 'FIRE EXTINGUISHER', 'inter', '#fff', 'mm', 34); A.put('ext_sign', im)
+    # Office machines: type plates, the printer's display and the form it has just printed.
+    im, d = panel(300, 130, '#d5d8d8'); fit(d, (10, 6, 290, 36), 'LASER PRINTER  LP-340', 'inter', ink, 'lm', 24); fit(d, (10, 36, 290, 58), '120 V~  60 Hz  5.2 A', 'interm', ink, 'lm', 19); bars(d, 10, 64, 180, 34, seed=21); fit(d, (10, 100, 290, 124), 'S/N LP34-0071839', 'mono', ink, 'lm', 19); A.put('rating', im)
+    im, d = panel(240, 80, '#122a35'); fit(d, (10, 6, 230, 44), 'READY', 'inter', '#9fe0ea', 'lm', 32); fit(d, (10, 44, 230, 74), 'Tray 1   Letter', 'interm', '#7fb6c0', 'lm', 21); A.put('lcd', im)
+    im, d = panel(408, 528, '#f4f3ee'); d.rectangle([24, 24, 384, 62], fill='#0f5c4a'); fit(d, (32, 26, 376, 60), 'INSPECTION REQUEST', 'inter', '#fff', 'lm', 25); r = np.random.default_rng(6)
+    for i, (t, v) in enumerate((('Job', 'TRN-101'), ('Station', 'Stand 14, left side'), ('Work order', '29-14-0381'), ('Hold point', 'After drilling'))): y = 78 + i * 30; d.text((28, y + 12), t, font=F(16, 'interm'), fill='#51585b', anchor='lm'); d.text((140, y + 12), v, font=F(17, 'inter'), fill=ink, anchor='lm'); d.line([24, y + 27, 384, y + 27], fill='#a7adae', width=1)
+    for i, t in enumerate(('Hole size', 'Edge distance', 'Spacing', 'Surface finish', 'Burrs removed', 'Parts clean')): y = 222 + i * 34; d.rectangle([28, y, 48, y + 20], outline='#30363a', width=2); d.line([(31, y + 9), (37, y + 16), (46, y + 3)], fill='#1c7d4e', width=4) if i < 4 else None; d.text((62, y + 10), t, font=F(17, 'interm'), fill=ink, anchor='lm')
+    d.line([28, 480, 200, 480], fill=ink, width=2); d.text((28, 496), 'Inspector stamp', font=F(14, 'interm'), fill='#51585b', anchor='lm'); bars(d, 250, 452, 130, 40, seed=9); A.put('sheet', im)
+    im, d = panel(300, 108, '#d9dcdb'); d.rectangle([0, 0, 300, 34], fill='#12324f'); fit(d, (8, 2, 292, 33), 'KIOSK 14', 'inter', '#fff', 'lm', 24); bars(d, 10, 42, 158, 33, seed=14); fit(d, (178, 40, 292, 77), '7-20418', 'mono', ink, 'mm', 25); fit(d, (10, 80, 292, 104), 'IT service: ext. 4417', 'interm', ink, 'lm', 19); A.put('asset', im)
+    im, d = panel(236, 88, '#22262a'); fit(d, (8, 4, 228, 30), 'DISPLAY  27 IN', 'inter', '#c9ced1', 'lm', 20); fit(d, (8, 30, 228, 50), '100-240 V~  50/60 Hz  1.5 A', 'interm', '#aab0b3', 'lm', 15); bars(d, 8, 55, 132, 24, '#c9ced1', 5); fit(d, (148, 55, 230, 79), 'D27-4410', 'mono', '#c9ced1', 'mm', 16); A.put('rating2', im)
     A.im.save(f'{OUT}/tex/signs.png'); return A.map
 def screens():
     A = Atlas(2048, 1024)
@@ -162,6 +187,12 @@ def door():
     for y in (330, 1400, 1700): d.rounded_rectangle([440, y, 700, y + 56], 10, outline='#8b908f', width=4)
     r = np.random.default_rng(3); [d.ellipse([x - 6, y - 6, x + 6, y + 6], fill='#b3b6ac', outline='#83877f', width=2) for x in (72, W - 73) for y in range(160, H - 140, 62)]; [d.ellipse([x - 6, y - 6, x + 6, y + 6], fill='#b3b6ac', outline='#83877f', width=2) for y in (72, H - 73) for x in range(170, W - 150, 62)]
     im.putalpha(al); im.save(f'{OUT}/tex/door.png'); hg.filter(__import__('PIL.ImageFilter', fromlist=['x']).GaussianBlur(3)).save(f'{OUT}/tex/door_h.jpg')
+def stencils():
+    """Ink on the access panel, which is painted like the skin round it, and the stamp on the frame it lands on."""
+    s = 3128; W, H = round(.9 * s), round(.62 * s); im, d = panel(W, H, '#f0f0ef'); ink = '#3d4347'; line = lambda u, v, t, cap: d.text(((u + .45) * s, (.31 - v) * s), t, font=F(cap / .729 * s), fill=ink, anchor='ls')
+    line(-.128, .078, 'ACCESS PANEL  141AL', .0135); line(-.128, .058, 'P/N 141Z4412-7    S/N 00218', .0080); line(-.128, .042, '8 TRI-WING NO. 5    TORQUE 50-60 IN-LB', .0080); line(-.092, .020, 'FWD        THIS SIDE OUT', .0095)
+    d.polygon([((u + .45) * s, (.31 - v) * s) for u, v in ((-.128, .0248), (-.114, .0310), (-.114, .0268), (-.097, .0268), (-.097, .0228), (-.114, .0228), (-.114, .0186))], fill=ink); im.save(f'{OUT}/tex/panel_face.png')
+    im = Image.new('RGBA', (1600, 200), (46, 52, 44, 0)); ImageDraw.Draw(im).text((20, 100), '141Z4410-3  REV B     141AL', font=F(96, 'mono'), fill=(46, 52, 44, 225), anchor='lm'); im.save(f'{OUT}/tex/panel_text.png')
 def fin():
     """The tail arrives painted: white with a deep-blue sweep. No airline or maker marks."""
     W, H = 3000, 2200; Y, X = np.mgrid[0:H, 0:W].astype('f4'); u, v = X / W, 1 - Y / H; col = np.ones((H, W, 3), 'f4') * [232, 234, 232]
@@ -192,6 +223,7 @@ go = lambda n: only is None or n in only
 if go('signs'): json.dump({**signs(), **screens()}, open(f'{OUT}/signs.json', 'w'))
 if go('flag'): flag()
 if go('door'): door(); fin()
+if go('panel'): stencils()
 if go('tiles'): tiles(); soft_tiles()
 if go('skin'): skin('skin', X0, X1, -np.pi, np.pi, 8192, 2410)
 if go('work'): skin('skin_work', -20.2, -9.6, np.arccos((5.45 - YC) / R), np.arccos((1.25 - YC) / R), 8192, 3835, True)

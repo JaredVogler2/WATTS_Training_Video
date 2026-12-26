@@ -61,7 +61,7 @@ float occlusion(vec3 p, vec3 n) { return 1.; }
 
 const BEAM = /* glsl */`
 uniform vec4 beamP; uniform vec3 beamD;
-vec3 beam(vec3 p, vec3 n) { if (beamP.w < .5) return vec3(0); vec3 d = beamP.xyz - p; float r = length(d); vec3 l = d / max(r, 1e-4); float c = -dot(l, beamD), nl = dot(n, l); if (c < .9 || nl <= 0.) return vec3(0); nl *= smoothstep(.05, .16, r); float a = acos(min(c, 1.)) * 57.2958; return vec3(1., .97, .9) * (nl * (2.6 * exp(-a * a / 18.) + .7 * exp(-a * a / 110.)) * smoothstep(24., 15., a) / (r * r + .02)); }
+vec3 beam(vec3 p, vec3 n) { if (beamP.w < .5) return vec3(0); vec3 d = beamP.xyz - p; float r = length(d); vec3 l = d / max(r, 1e-4); float c = -dot(l, beamD), nl = dot(n, l); if (c < .9 || nl <= 0.) return vec3(0); nl *= smoothstep(.05, .16, r); float a = acos(min(c, 1.)) * 57.2958; return vec3(1., .97, .9) * (nl * (.6 * exp(-a * a / 16.) + .16 * exp(-a * a / 110.)) * smoothstep(24., 15., a) / (r * r + .02)); }
 `;
 
 /** Vertex stage. Where the point is depends on what is drawn: hall, person or tool. */
@@ -153,6 +153,10 @@ vec4 base(vec2 u) {
 }
 #define FLIP(u) vec2((u).x, 1. - (u).y)
 void main() {
+#ifdef THIN
+  // Without a graphics card, a triangle far thinner than a pixel gets a wrong depth and sparkles through whatever hides it.
+  { float w = gl_FragCoord.w; if (max(abs(dFdx(w)), abs(dFdy(w))) > w * .3) discard; }
+#endif
 #ifdef SPREAD
   envP = vP;
 #endif
@@ -211,7 +215,12 @@ void main() {
 #ifdef MICRO
   { vec3 q = texture(tMicro, FLIP(u * mscale)).rgb; float cv = max(coat, fz), st = mstr * (1. - .72 * cv); d = (q.xy * 2. - 1.004) * st; bc *= mix(1., clamp(q.z * 2., .4, 1.7), .8 * (1. - cv)); }
 #endif
-  if (stitched > .5 && vC.y < 1.5) { float e = vC.x * .012, g = exp(-e * e / 1e-6), l = exp(-(e - .0036) * (e - .0036) / 1.6e-7); bc = mix(bc * (1. - .45 * g), tint2, l * .75); }
+  // A cap's seams, each between two rows of stitches, and the rows that quilt the bill. Lines finer than a pixel fade, they do not break up.
+  if (stitched > .5) {
+    bool bill = vC.y > 1.5; float e = bill ? .0094 * (fract(vC.x * 7.) - .5) : vC.x * .012, w = .35 * max(dot(px, px), dot(py, py)), a = 1e-6, b = 1.6e-7, d = bill ? e : e - .0036;
+    if (!bill) bc *= 1. - .45 * sqrt(a / (a + w)) * exp(-e * e / (a + w));
+    if (!bill || (vC.x > .14 && vC.x < .98)) bc = mix(bc, tint2, sqrt(b / (b + w)) * exp(-d * d / (b + w)) * (bill ? .42 : .75));
+  }
 #if defined(HALL) || defined(PROP)
   bc *= vC.x;
 #endif
@@ -226,7 +235,8 @@ void main() {
 #endif
   }
 #ifdef SKIN
-  bc = mix(bc, lum(bc) * vec3(1.06, 1., .92), .34); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.)); sp = .5; bc = mix(bc, mix(bc, lum(bc) * vec3(1.10, .98, .92), .35), clamp(vC.x, 0., 1.));
+  bc = mix(bc, lum(bc) * vec3(1.06, 1., .92), .34); r = mix(r, .34, clamp(vC.x, 0., 1.) * .7); r = mix(r, .28, clamp(vC.y, 0., 1.));
+  float scalp = clamp((1. - b.a) * 1.275, 0., 1.); sp = .5 * (1. - .85 * scalp); r = mix(r, .8, scalp);   // no shine on the scalp between the hairs
 #endif
 #ifdef EYE
   if (b.a < .5) discard; bc *= vec3(.72, .70, .68); r = .5; sp = .2; n = nd = n0;
@@ -239,8 +249,8 @@ void main() {
 #ifdef PERSON
   vec3 e0 = shIrr(bodySH, n0), e1 = shIrr(bodySH, nd); float open = clamp(lum(E) / max(lum(e0), .02), 0., 1.3);
 #ifdef SKIN
-  // Light travels a little under skin: shadows soften, red the most.
-  { vec3 k = e1 / max(e0, vec3(.02)); E *= mix(k, vec3(1), vec3(.32, .18, .12)); vec3 back = shIrr(bodySH, v) * open; E = mix(E, back, vec3(.13, .07, .05)); }
+  // Light travels a little under skin: shadows soften, red a trace more. A face in the shade stays the color of skin.
+  { vec3 k = e1 / max(e0, vec3(.02)); E *= mix(k, vec3(1), vec3(.24, .20, .18)); vec3 back = shIrr(bodySH, v) * open; E = mix(E, back, vec3(.09, .08, .075)); }
 #else
   E *= e1 / max(e0, vec3(.02));
 #endif
@@ -251,6 +261,9 @@ void main() {
 #endif
 #endif
   float occ = 1.;
+#ifdef SKIN
+  occ = vC.w; E *= min(1., .1 + 3. * occ);   // One lip shades the other, and its reflections most.
+#endif
 #ifdef HALL
   occ = occlusion(vP, n0); E *= mix(vec3(occ), vec3(1), .04);
 #endif
@@ -266,7 +279,7 @@ void main() {
 #endif
   L += q * envBrdf(F0, r, nv);
 #ifdef SKIN
-  L += env(R, .3) * so * envBrdf(F0, .3, nv) * .25;
+  L += env(R, .3) * so * envBrdf(F0, .3, nv) * (.25 * (1. - scalp));
 #endif
   if (sh > 0.) L += (bc * 2. + .1) * E * (sh * .11 * pow(1. - nv, 3.)) + mix(vec3(1), bc * 3., .6) * E * (sh * .035);
   if (fz > 0.) L += E * (.10 * fz);
@@ -282,6 +295,9 @@ void main() {
     float F = fres(max(.02, dot(g, v)), .04) * clearc; L = L * (1. - F) + c * F;
   }
   if (!(lum(L) >= 0. && lum(L) < 1e4)) L = E * bc / PI; if (!(lum(L) >= 0.)) L = vec3(0);
+#ifdef SKIN
+  { float l = max(lum(L), 1e-5); L = l * pow(max(L, 1e-6) / l, vec3(mix(.88, 1., smoothstep(.06, .17, l)))); }   // the display curve makes dark skin too red
+#endif
   L += em; float dist = length(cameraPosition - vP), f = exp(-haze * dist); L = L * f + vec3(.40, .43, .455) * (1. - f);
 #ifdef DECAL
   o = vec4(L * al, al);
@@ -308,7 +324,19 @@ void main() {
 #ifdef EYE
   if (texture(tBase, vec2(vUV.x, 1. - vUV.y)).a >= .5) discard;
 #endif
-  float c = max(.05, dot(n, v)), F = fres(c, .035); vec3 q = min(env(reflect(-v, n), .02), vec3(12)); o = vec4(q * vec3(.85, 1., 1.05) * F * .8, 1. - (1. - F) * .955); }
+  float c = max(.05, dot(n, v));
+#ifdef PERSON
+#ifdef EYE
+  float F = fres(c, .025);
+#else
+  // Light that got caught in a lens comes out at its cut edge. The soft bridge on the nose is milky.
+  if (vC.x < .5) { bool edge = vC.x < .2; float a = edge ? .45 * clamp(.002 / max(length(dFdx(vP)), length(dFdy(vP))), 0., 1.) : .58; vec3 b = edge ? vec3(.59, .63, .65) : vec3(.22, .25, .26); o = vec4((b * vE * (edge ? .5 : .32) + min(env(reflect(-v, n), edge ? .35 : .5), vec3(4)) * fres(c, .045)) * a, a); return; }
+  float F = fres(c, .045);
+#endif
+#else
+  float F = fres(c, .045);
+#endif
+  o = vec4(min(env(reflect(-v, n), .02), vec3(12)) * F, 1. - (1. - F) * .992); }
 `;
 
 /** Monitors: they glow with the app's own screen. */

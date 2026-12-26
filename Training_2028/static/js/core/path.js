@@ -54,15 +54,24 @@ function isStairs(a, b) {
 
 /**
  * Build a walk: polyline points with cumulative "time-distance" so stair legs take longer.
- * Corners are softened with a short fillet so heading changes read naturally.
+ * Corners are softened with a short fillet so heading changes read naturally. `end` moves the last
+ * point a little off its node. `study` is the plain route over the graph, which the times come from.
  */
-export function buildWalk(from, to) {
+export function buildWalk(from, to, end = { x: 0, z: 0 }) {
   const names = route(from, to);
-  const poly = filletCorners(floorPath(names), 0.55);
+  const way = floorPath(names), last = way[way.length - 1];
+  way[way.length - 1] = { ...last, x: last.x + end.x, z: last.z + end.z };
+  const plain = filletCorners(names.map((n, i) => ({ x: NODES[n].x, z: NODES[n].z, stairs: i > 0 && isStairs(names[i - 1], n) })), 0.55);
+  const poly = filletCorners(way, 0.55);
   // Going round something takes no longer than the straight line of the study: every stretch of
   // floor between stairs is mapped to its original distance, so travel time, step count and the
   // sound of each landing stay as they were.
-  const drawn = stretches(poly), studied = stretches(filletCorners(names.map((n, i) => ({ x: NODES[n].x, z: NODES[n].z, stairs: i > 0 && isStairs(names[i - 1], n) })), 0.55));
+  return { from, to, nodes: names, ...measure(poly, stretches(plain)), study: measure(plain, stretches(plain)) };
+}
+
+/** Distance, time and gait phase along a path whose stretches count as long as `studied` says. */
+function measure(poly, studied) {
+  const drawn = stretches(poly);
   let length = 0;
   let natural = 0;
   let phase = 0;
@@ -76,7 +85,7 @@ export function buildWalk(from, to) {
     phase += seg / (poly[i].stairs ? STAIR_STRIDE : STRIDE);
     cum.push({ s: length, tn: natural, ph: phase });
   }
-  return { from, to, nodes: names, points: poly, cum, length, natural, phase };
+  return { points: poly, cum, length, natural, phase };
 }
 
 /** Lengths of the alternating floor and stair parts of a path. */
@@ -103,13 +112,26 @@ function floorPath(names) {
     else if (name === 'rack' && beside('wa_ne')) way = [rack, node];
     // Come up to the cart square on, so a tote at the side does not graze the drawers.
     else if (name === 'stairs_appr' && prev === 'crib' && next === 'bench') way = [node, { x: BENCH.x - 0.6, z: BENCH.z - 1.15 }];
+    // Round the foot of the stairs in one wide turn, until the way ahead is clear.
+    else if (name === 'stairs_appr' && beside('stairs_bot')) way = aroundStairs(NODES[next === 'stairs_bot' ? prev : next] || node);
     // Step back from the keyboard before rounding its end.
     else if (name === 'kiosk' && beside('crib')) way = [node, { x: kx + 0.23, z: kz - 0.83 }, { x: kx - 0.66, z: kz - 1.09 }];
     // Written for one direction of travel; the other way round they are passed in reverse.
-    const reversed = name === 'wa_n' ? prev === 'bench' : name === 'rack' ? !prev : name === 'kiosk' && prev === 'crib';
+    const reversed = name === 'wa_n' ? prev === 'bench' : name === 'rack' ? !prev : name === 'kiosk' ? prev === 'crib' : name === 'stairs_appr' && next === 'stairs_bot';
     if (reversed) way.reverse();
     way.forEach((p, k) => out.push({ x: p.x, z: p.z, stairs: !k && i > 0 && isStairs(prev, name) }));
   });
+  return out;
+}
+
+/** Off the stairs, heading -x, and round to the left until `to` lies straight ahead. */
+function aroundStairs(to) {
+  const { x, z } = NODES.stairs_bot, R = 0.72, out = [];
+  for (let k = 1; k <= 12; k++) {
+    const a = k * Math.PI / 12, p = { x: x - R * Math.sin(a), z: z + R * (1 - Math.cos(a)) };
+    out.push(p);
+    if (Math.cos(a) * (to.z - p.z) + Math.sin(a) * (to.x - p.x) < 0.02) break;
+  }
   return out;
 }
 

@@ -83,6 +83,9 @@ export class Director {
       if (s.shot === 'crib') { before = 1.05; after = 0.23; }
       if (s.shot === 'stand-wide') { before = 2.4; after = 0; }
       if (s.shot === 'outro') { before = 0; after = 2.6; }
+      // Go in on a job only when the mechanic has got there, boots and all.
+      const arrive = tl.actors[tl.primary].segs.find((g) => g.t0 === s.t && g.params?.arrive)?.params.arrive || 0;
+      before -= arrive; after += arrive;
       const start = Math.max(s.t - before, ((shots[i - 1]?.t ?? -Infinity) + s.t) / 2);
       const end = Math.min(s.t + after, ((shots[i + 1]?.t ?? Infinity) + s.t) / 2);
       return { ...s, start, end };
@@ -167,7 +170,7 @@ export class Director {
     if (kind === 'track') {
       // A small lead leaves room in the direction of travel. Keep the view
       // broadside on stairs and clear the cart and kiosk on the floor.
-      const route = this.tl.actors[arg].segs.find((s) => (s.at ?? s.t0) === shot.t)?.walk;
+      const route = this.tl.actors[arg].segs.find((s) => s.t0 === shot.t)?.walk;
       if (route?.to === 'standby' && route.from === 'work') return pairShot(this.tl, 'qa', t);
       const cart = route?.from === 'bench' || route?.to === 'bench';
       const crib = route?.from === 'crib' || route?.to === 'crib';
