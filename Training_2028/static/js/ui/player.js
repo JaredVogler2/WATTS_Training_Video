@@ -553,6 +553,8 @@ export function renderPlayer(root, tl, opts = {}) {
 
     // name chips & speech bubbles
     const pt = { x: 0, y: 0, visible: false }, near = [], lift = {};
+    // At the side of the picture a tag or a speech bubble stays whole beside its owner.
+    const whole = (x, w) => Math.max(w / 2 + 4, Math.min(stage.clientWidth - w / 2 - 4, x));
     // A hair above the crown, whether the person fills the picture or stands across the hall.
     const above = (id) => {
       if (r.video) { r.anchor(id, pt); return true; }
@@ -568,7 +570,7 @@ export function renderPlayer(root, tl, opts = {}) {
       if (!chipSize[id]?.w) chipSize[id] = { w: el.offsetWidth, h: el.offsetHeight };
       // Close to the top edge the tag, and what its owner says, stay whole and rest on the hair instead.
       const says = bubbles.find(({ b, el: said }) => b.actor === id && !said.hidden);
-      near.push({ id, el, x: pt.x, y: Math.max(pt.y, 4 + (says ? 34 + says.el.offsetHeight : chipSize[id].h)), from: pt.y, ...chipSize[id] });
+      near.push({ id, el, x: whole(pt.x, chipSize[id].w), y: Math.max(pt.y, 4 + (says ? 34 + says.el.offsetHeight : chipSize[id].h)), from: pt.y, ...chipSize[id] });
     }
     for (const { id, el, x, y, from } of spreadTags(near)) {
       lift[id] = y - from;
@@ -580,7 +582,7 @@ export function renderPlayer(root, tl, opts = {}) {
       if (!on) { el.hidden = true; continue; }
       el.hidden = !above(b.actor) || !pt.visible;
       el.style.left = '0'; el.style.top = '0';
-      el.style.transform = `translate(${pt.x}px, ${pt.y + (lift[b.actor] || 0)}px) translate(-50%, calc(-100% - 34px))`;
+      el.style.transform = `translate(${whole(pt.x, el.offsetWidth)}px, ${pt.y + (lift[b.actor] || 0)}px) translate(-50%, calc(-100% - 34px))`;
     }
     if (prefs.map && minimap) minimap.draw(samples);
 

@@ -14,10 +14,23 @@ const stage = new Stage(tl, rigs), work = new WorkState(tl, stage);
 const n = Math.round((tl.duration + tl.preroll) * fps) + 1, S = work.slots.length;
 const buf = new Float32Array(n * S * ROW), states = { kiosk: [], qa: [] }, keys = { kiosk: new Map(), qa: new Map() };
 const head = new Float32Array(n * stage.actors.length * 3);
+// What he packs from the belt slides out from behind the hip into the hand, instead of being there from one picture to the next.
+const DRAW = 0.3, HIDE = 0.2, draws = Object.entries(tl.props).flatMap(([id, { keys }]) => keys.flatMap((k, i) => (k.mode === 'hand' && keys[i - 1]?.mode === 'pouch' && keys[i + 1]?.mode === 'in' ? [{ id, ...k }] : [])));
+const draw = (t) => {
+  for (const { id, t: t0, actor, hand } of draws) {
+    const u = 1 - (t0 - t) / DRAW;
+    if (u < 0 || u >= 1) continue;
+    const { pos, quat } = stage.humans[actor].hands[hand], { yaw } = stage.samples[actor], far = HIDE * (1 - u * u * (3 - 2 * u)) * (hand === 'R' ? 1 : -1), at = pos.clone();
+    at.x += Math.cos(yaw) * far; at.z -= Math.sin(yaw) * far;
+    for (const slot of [work.tool[id].base, work.tool[id].spin]) if (slot != null) work.put(slot, at, quat);
+  }
+};
 for (let f = 0; f < n; f++) {
   const t = -tl.preroll + f / fps;
   stage.setTime(t);
-  buf.set(work.update(t), f * S * ROW);
+  const rows = work.update(t);
+  draw(t);
+  buf.set(rows, f * S * ROW);
   const scr = work.screens(t);
   for (const k of ['kiosk', 'qa']) {
     const id = JSON.stringify(scr[k]);

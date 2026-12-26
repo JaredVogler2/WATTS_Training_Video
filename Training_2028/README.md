@@ -82,9 +82,9 @@ are for the built-in mapping; splitting or merging elements in the configuration
 
 ## Hangar signs
 
-The bay signs hang over the aisle and each station carries its own board. The tool crib
-shot includes the full header and shadow board. Zoom in with the free camera
-to read smaller or more distant signs.
+The bay signs hang over the aisle and each station carries its own board. In the Interactive
+3D view the tool crib shot includes the full header and shadow board. Zoom in with its free
+camera to read smaller or more distant signs.
 
 ![Tool crib and tool control board during pickup](docs/screenshots/tool-crib.jpg)
 
