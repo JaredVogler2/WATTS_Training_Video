@@ -355,34 +355,34 @@
       "checksum": "3277c8e4e2f19465c96c9364e925a19c"
     },
     "static/film/level-1.json": {
-      "checksum": "879b26e08bfe823df56f5db5be069bb0"
+      "checksum": "b0d5d3f8870cd557474b2f66cd363a78"
     },
     "static/film/level-1.mp4": {
-      "checksum": "b6f7cdb32ab4bafcc568ca8b6669b23b"
+      "checksum": "1213e27d68207cbeb239f1f7f49ab57e"
     },
     "static/film/level-2.json": {
-      "checksum": "e16bd9899c2fd4f9aa92638b220f7573"
+      "checksum": "b5ab232fefbbd5c0c1643427e56514e3"
     },
     "static/film/level-2.mp4": {
-      "checksum": "2043fae0282e26ea2dc2b6bb36914e1f"
+      "checksum": "480e5ffe06e873bf1b81a282d8084f9d"
     },
     "static/film/level-3.json": {
-      "checksum": "ea444e8be0891d0bf147dbd6debc6bad"
+      "checksum": "ea359b145e2b3fb0a74c09ab1776d154"
     },
     "static/film/level-3.mp4": {
-      "checksum": "4b9ad151e47978838d54850ea88d6d41"
+      "checksum": "7709d61c618e6a26617658ba37cc678d"
     },
     "static/img/icon.svg": {
       "checksum": "9fc32669cd327bdd1fb7c80c975575ae"
     },
     "static/img/level-1.jpg": {
-      "checksum": "dfacf67399e8eb22f9a31d149fda05d5"
+      "checksum": "81e6afc68114280415a98626f33cc400"
     },
     "static/img/level-2.jpg": {
-      "checksum": "fcbc371f7c7b2838064d4140b5f2ec4d"
+      "checksum": "8a4144e59ec25a969c704ac93cdf011f"
     },
     "static/img/level-3.jpg": {
-      "checksum": "e7872b2966b97d9de971b16301c61de4"
+      "checksum": "43e1a4129a93c509ef2233ccaf959e42"
     },
     "static/js/main.js": {
       "checksum": "ce40ce8173102f499d98ad702aabc40a"
@@ -511,7 +511,7 @@
       "checksum": "1eb5188f2063ddd1c67a2ca35b0d29db"
     },
     "static/js/ui/player.js": {
-      "checksum": "e7c1d597df41dce6e519c4a1c7e30cd9"
+      "checksum": "4f2a4933cc12f2b3fb085e6799a4dca9"
     },
     "static/js/ui/tags.js": {
       "checksum": "8a31bb538ec15ddafebe1432bebbf1cc"
