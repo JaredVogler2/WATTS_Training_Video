@@ -1,0 +1,43 @@
+WATTS TRAINING 2028 GRAPHICS ASSETS
+
+The hall, the 787-9, the work stand, the stations, every tool, the clothing and everything the
+workers wear were modelled for this project by the scripts in scripts/build. The painted surfaces,
+signs, labels, screens and the metal, paint, concrete, rubber and plastic grain are drawn there too.
+No photographs of real people, products or facilities are included.
+
+The following public domain material is built into the files in static/assets/live and the films
+in static/film. No attribution is required. It is credited here with thanks.
+
+MAKEHUMAN AND MPFB (CC0 1.0)
+
+The three people are fictional. Their bodies start from the MakeHuman base mesh and its shape
+targets. Skin texture, eyebrows, eyelashes, eyes and hair come from the MakeHuman asset packs,
+reduced and recolored for this project.
+
+makehuman_system_assets: middleage_caucasian_male, short02, eyebrow001, eyebrow006, eyebrow010,
+  eyelashes01, eyelashes04, brown_eye, brownlight_eye, green_eye
+skins01: onlytheghosts_middle_aged_eurasian_female
+skins02: mindfront_skin_male_african_middleage
+hair01: rehmanpolanski_hair_bun_brown
+https://static.makehumancommunity.org/assets/assetpacks.html
+
+POLY HAVEN (CC0 1.0)
+
+Weave and leather relief in the clothing, reduced for browser use.
+
+Cotton Jersey, Denim Fabric 03, Stretch Poplin, Waffle Pique Cotton by colormass and Rico Cilliers
+Denim Fabric, Brown Leather by Rob Tuytel
+https://polyhaven.com/textures
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+LETTERING
+
+Signs, labels and screens are pictures of text set in Inter, Liberation Sans, Liberation Mono and
+DejaVu Sans. The handwriting on the inspection labels is set in Breip (SIL Open Font License).
+No font files are included.
+
+TRADEMARKS
+
+Boeing and 787 are trademarks of The Boeing Company. This is an independent visual model for
+time-study practice. It is not a Boeing product and is not endorsed by Boeing.

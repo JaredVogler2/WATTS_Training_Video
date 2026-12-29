@@ -1,0 +1,877 @@
+{
+  "level-1": [
+    {
+      "id": "walk-kiosk-start",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "log-on",
+      "element": "Log on to the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Reading Work Instr",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-crib",
+      "element": "Walk to the tool crib",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "gather-tools",
+      "element": "Gather tools & fasteners",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        },
+        {
+          "task": "Kit Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart",
+      "element": "Walk to the work area tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "setup",
+      "element": "Tool & job set-up",
+      "category": "Delays",
+      "task": "Setting Up Equip",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Setup/Positioning",
+          "category": "Rework/Other",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "climb-stand",
+      "element": "Climb the work stand to the aircraft",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "drill-holes",
+      "element": "Drill 6 holes through the splice strap",
+      "category": "Fastener Installation",
+      "task": "Drilling Hole",
+      "lean": "VA",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "install-hiloks",
+      "element": "Install 6 Hi-Lok fasteners",
+      "category": "Fastener Installation",
+      "task": "Installing Hi-Lok",
+      "lean": "VA",
+      "alt": [
+        {
+          "task": "Installing Rivet",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Installing Bolt",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Torquing Fastener",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-ipi",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "call-qa-ipi",
+      "element": "Call QA — in-process inspection",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-back-ipi",
+      "element": "Walk back to the work stand",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "wait-ipi",
+      "element": "Wait for QA",
+      "category": "Delays",
+      "task": "Waiting for QA",
+      "lean": "NVAD",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "qa-ipi",
+      "element": "QA in-process inspection — accepted",
+      "category": "Quality",
+      "task": "QA Buyoff",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Dimensional Check",
+          "category": "Quality",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Torque Verification",
+          "category": "Quality",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Peer Inspection",
+          "category": "Quality",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "apply-sealant",
+      "element": "Apply sealant over the 6 fasteners",
+      "category": "Fastener Installation",
+      "task": "Applying Wet Sealant",
+      "lean": "VA",
+      "alt": [
+        {
+          "task": "Fay Surface Sealing",
+          "category": "Assembly Operations",
+          "lean": "VA"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "cure-wait",
+      "element": "Wait for sealant cure (accelerated 1:00)",
+      "category": "Quality",
+      "task": "Sealant Cure Check",
+      "lean": "NVAN",
+      "alt": [],
+      "altLean": [
+        "NVAD"
+      ]
+    },
+    {
+      "id": "walk-kiosk-final",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "call-qa-final",
+      "element": "Call QA — final inspection",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-back-final",
+      "element": "Walk back to the work stand",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "wait-final",
+      "element": "Wait for QA (10 s)",
+      "category": "Delays",
+      "task": "Waiting for QA",
+      "lean": "NVAD",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "qa-final",
+      "element": "QA final inspection — OK for final buy-off",
+      "category": "Quality",
+      "task": "QA Buyoff",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Sealant Cure Check",
+          "category": "Quality",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Dimensional Check",
+          "category": "Quality",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart-end",
+      "element": "Walk down to the tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "breakdown",
+      "element": "Break down & gather tools",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Area Cleanup",
+          "category": "Support",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-end",
+      "element": "Leave the work area — walk to the kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "buy-off",
+      "element": "Final buy-off & log off the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    }
+  ],
+  "level-2": [
+    {
+      "id": "walk-kiosk-start",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "log-on",
+      "element": "Log on to the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Reading Work Instr",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-crib",
+      "element": "Walk to the tool crib",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "gather-tools",
+      "element": "Gather tools & fasteners",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        },
+        {
+          "task": "Kit Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart",
+      "element": "Walk to the work area tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "setup",
+      "element": "Tool set-up",
+      "category": "Delays",
+      "task": "Setting Up Equip",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Setup/Positioning",
+          "category": "Rework/Other",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "climb",
+      "element": "Go to the aircraft (climb the work stand)",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "position",
+      "element": "Position the panel on the aircraft (with assist)",
+      "category": "Assembly Operations",
+      "task": "Panel Installation",
+      "lean": "VA",
+      "alt": [
+        {
+          "task": "Part Fitting",
+          "category": "Assembly Operations",
+          "lean": "VA"
+        },
+        {
+          "task": "Component Install",
+          "category": "Assembly Operations",
+          "lean": "VA"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "fasten",
+      "element": "Install 8 panel fasteners (orange holds)",
+      "category": "Fastener Installation",
+      "task": "Installing Bolt",
+      "lean": "VA",
+      "alt": [
+        {
+          "task": "Installing Hi-Lok",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Installing Rivet",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Torquing Fastener",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Panel Installation",
+          "category": "Assembly Operations",
+          "lean": "VA"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-qa",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "call-qa",
+      "element": "Call QA for inspection",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-back-qa",
+      "element": "Walk back to the work stand",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "wait-qa",
+      "element": "Wait for QA",
+      "category": "Delays",
+      "task": "Waiting for QA",
+      "lean": "NVAD",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "qa-buyoff",
+      "element": "QA inspects & buys off the job",
+      "category": "Quality",
+      "task": "QA Buyoff",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Dimensional Check",
+          "category": "Quality",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Torque Verification",
+          "category": "Quality",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-end",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "buy-off",
+      "element": "Final buy-off & log off the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart-end",
+      "element": "Walk back to the tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "breakdown",
+      "element": "Gather tools (breakdown)",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Area Cleanup",
+          "category": "Support",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "leave-area",
+      "element": "Leave the work area",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    }
+  ],
+  "level-3": [
+    {
+      "id": "walk-kiosk-start",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "log-on",
+      "element": "Log on to the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Reading Work Instr",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-crib",
+      "element": "Walk to the tool crib",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "gather-tools",
+      "element": "Gather tools & fasteners",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        },
+        {
+          "task": "Kit Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "search-bit",
+      "element": "Search for the missing drill bit",
+      "category": "Material Handling",
+      "task": "Searching for Tools",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart",
+      "element": "Walk to the work area tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "setup",
+      "element": "Tool & job set-up",
+      "category": "Delays",
+      "task": "Setting Up Equip",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Setup/Positioning",
+          "category": "Rework/Other",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "climb-stand",
+      "element": "Climb the work stand to the aircraft",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "drill-holes",
+      "element": "Drill 4 holes",
+      "category": "Fastener Installation",
+      "task": "Drilling Hole",
+      "lean": "VA",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "install-hiloks",
+      "element": "Install 4 Hi-Lok fasteners",
+      "category": "Fastener Installation",
+      "task": "Installing Hi-Lok",
+      "lean": "VA",
+      "alt": [
+        {
+          "task": "Installing Rivet",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        },
+        {
+          "task": "Installing Bolt",
+          "category": "Fastener Installation",
+          "lean": "VA"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-ipi",
+      "element": "Walk to the job kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "call-qa-ipi",
+      "element": "Call QA — in-process inspection",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-back-ipi",
+      "element": "Walk back to the work stand",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "wait-qa",
+      "element": "Wait for QA",
+      "category": "Delays",
+      "task": "Waiting for QA",
+      "lean": "NVAD",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "qa-reject",
+      "element": "QA in-process inspection — fastener 3 rejected",
+      "category": "Quality",
+      "task": "QA Buyoff",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Dimensional Check",
+          "category": "Quality",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Torque Verification",
+          "category": "Quality",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "remove-fastener",
+      "element": "Remove the rejected fastener",
+      "category": "Rework/Other",
+      "task": "Rework - Fastener",
+      "lean": "NVAW",
+      "alt": [
+        {
+          "task": "Disassembly",
+          "category": "Rework/Other",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "ream-hole",
+      "element": "Ream the hole to the next oversize",
+      "category": "Rework/Other",
+      "task": "Rework - Drilling",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "install-oversize",
+      "element": "Install the oversize Hi-Lok",
+      "category": "Rework/Other",
+      "task": "Rework - Fastener",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "qa-reinspect",
+      "element": "QA re-inspection — accepted",
+      "category": "Quality",
+      "task": "QA Buyoff",
+      "lean": "NVAN",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "walk-cart-end",
+      "element": "Walk down to the tool cart",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "breakdown",
+      "element": "Break down & gather tools",
+      "category": "Delays",
+      "task": "Gathering Tools",
+      "lean": "NVAD",
+      "alt": [
+        {
+          "task": "Area Cleanup",
+          "category": "Support",
+          "lean": "NVAN"
+        },
+        {
+          "task": "Tool Retrieval",
+          "category": "Material Handling",
+          "lean": "NVAW"
+        }
+      ],
+      "altLean": []
+    },
+    {
+      "id": "walk-kiosk-end",
+      "element": "Leave the work area — walk to the kiosk",
+      "category": "Material Handling",
+      "task": "Walking/Travel",
+      "lean": "NVAW",
+      "alt": [],
+      "altLean": []
+    },
+    {
+      "id": "buy-off",
+      "element": "Final buy-off & log off the job",
+      "category": "Support",
+      "task": "MES/System Entry",
+      "lean": "NVAN",
+      "alt": [
+        {
+          "task": "Paperwork/Stamps",
+          "category": "Support",
+          "lean": "NVAN"
+        }
+      ],
+      "altLean": []
+    }
+  ]
+}

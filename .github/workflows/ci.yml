@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, claude/eloquent-newton-6ij8k8]
+    branches: [main, claude/eloquent-newton-6ij8k8, training-2029]
   pull_request:
 
 jobs:
@@ -18,6 +18,8 @@ jobs:
             directory: .
           - edition: Training_2027
             directory: Training_2027
+          - edition: Training_2029
+            directory: Training_2029
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -42,7 +44,16 @@ jobs:
         run: |
           pip install -r requirements.txt
           python -m unittest discover -s tests/python -v
+      - name: Check 2029 film delivery and decode every frame
+        if: matrix.edition == 'Training_2029'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python scripts/check_films.py --decode
+          # The Ubuntu runner ships Chrome with H.264 support.
+          echo "CHROMIUM=$(which google-chrome)" >> "$GITHUB_ENV"
       - name: Install Chromium for Playwright
+        if: matrix.edition != 'Training_2029'
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
         run: npm run test:e2e
