@@ -37,7 +37,11 @@ They do not represent a single clean run of the entire suite.
   restart, transport, overlays, minimap and answer-key navigation. Four
   interactive retries passed for playback, review, quality changes and
   switching views while paused. The phone-size test initially timed out
-  waiting for the end card after a seek.
+  waiting for the end card after a seek. Updating the card on the manual
+  seek instead of waiting for a GPU frame fixed this. All three levels
+  passed the 393 × 852 Low quality test on the next run. Each of the 22
+  original browser cases therefore passed at least once across runs.
+  The additional three substep and cut checks also passed.
 
 ## Startup through a local path prefix
 
