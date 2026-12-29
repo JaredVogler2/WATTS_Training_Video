@@ -1,0 +1,55 @@
+/goal Build Training_2029, a cinematic, near-photorealistic graphics overhaul of the existing WATTS Time Study Trainer.
+
+Repository https://github.com/JaredVogler2/WATTS_Training_Video
+
+Start from the latest main branch, specifically Training_2028. The default branch is outdated. Create Training_2029 in a separate directory and work on a dedicated branch. Preserve all previous editions.
+
+Act as an elite AAA game studio, professional VFX production team, animation director, cinematographer and industrial engineering software team. Produce something that would impress professionals in each discipline.
+
+Use parallel subagents wherever beneficial. Assign specialists to character realism, biomechanics, environment modeling, materials, lighting, cinematography, rendering optimization, application integration and independent quality assurance.
+
+NONNEGOTIABLE FUNCTIONAL REQUIREMENTS
+
+Preserve all existing scenarios, timestamps, substeps, answer keys, classifications, configurable mappings, grading, test/review modes, playback controls, camera modes, minimap, sound, overlays, exports, administration and Posit Connect functionality.
+
+Level 1 — 409 seconds, 25 elements
+Level 2 — 241 seconds, 19 elements
+Level 3 — 283 seconds, 23 elements
+
+Preserve all 126 substeps and original timing fixtures. The existing scenario engine remains authoritative. Graphics must conform to the timeline. Never adjust timing to accommodate animation.
+
+VISUAL OBJECTIVES
+
+Target the visual fidelity of modern AAA cinematics and professional industrial training films. Study real-world photographic and video references before designing improvements.
+
+Rebuild or substantially enhance:
+
+- Photorealistic characters with believable anatomy, skin, pores, hair, eyes, expressions and natural blinking.
+- Physically convincing walking, acceleration, balance, weight transfer, reaching, grasping and posture.
+- Individual finger articulation, glove deformation, tool contact and realistic mechanical resistance.
+- Clothing simulation with believable thickness, stitching, folds, gravity and inertia.
+- Detailed aircraft surfaces, fasteners, sealant, tooling, hoses, equipment and manufacturing environments.
+- Physically based materials, realistic reflections, global illumination, contact shadows, ambient occlusion and subtle imperfections.
+- Natural camera operation, professional composition, appropriate depth of field and motion blur.
+
+Every movement must have a physical motivation. Eliminate robotic motion, clipping, floating objects, sliding feet, unnatural joints, flicker and inconsistent geometry. Preserve instructional visibility and clear element boundaries.
+
+PRODUCTION STRATEGY
+
+Audit the existing Blender, Embree, Three.js and rendering pipelines. Reuse strong components and replace weak ones. Use the best available free, open-source technologies. No paid APIs, commercial generation credits or external runtime dependencies.
+
+Begin with the Level 1 drilling sequence from 98 to 107.5 seconds. Render it, inspect individual frames, compare against real references, examine adjacent frames and improve repeatedly. Establish the quality standard before rebuilding all three complete films.
+
+Preserve both cinematic video and interactive 3D. Optimize H.264 MP4 delivery for Safari, desktops, classroom projectors and Posit Connect. Target 1080p or better where practical. Preserve synchronized camera tracks and overlays. Respect GitHub file limits.
+
+Make rendering resumable and reproducible. Correct hard-coded paths, document dependencies, manage caches and checkpoint progress. Never substitute old footage and claim it is newly rendered.
+
+QUALITY ASSURANCE
+
+Run regression tests for every original timestamp, answer, grading rule, interaction and camera transition. Extend CI to Training_2029. Test browser compatibility, seeking, buffering and deployed-path behavior.
+
+When you believe the graphics are excellent, have independent agents criticize them as professional animators and cinematographers. Fix the most visible weaknesses, render again and repeat.
+
+Deliver the complete application, rendered films, editable sources, build scripts, deployment manifest, validation results and before/after visual comparisons.
+
+Work autonomously. Make creative decisions yourself. Prioritize quality over speed. Report genuine limitations honestly. Do not declare completion until all three scenarios are rebuilt, integrated and verified.
